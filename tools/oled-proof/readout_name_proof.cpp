@@ -350,7 +350,7 @@ int main(int argc, char** argv) {
 
   // Specimen lines in Myrtle 7X12 at the ink gap of B1 and B2.
   const char* const lines[] = {"8 SPRING REVERB", "8 CHASM REVERB", "1 INPUT GATE", "6 DISTORTION",
-                               "3 OCTAVE  SEMITONES", "0123456789", "-12 st  250 ms  100 %  -40 dB",
+                               "3 PITCH SHIFT  SEMITONES", "0123456789", "-12 st  250 ms  100 %  -40 dB",
                                "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "bm !\"#&'(),-./:"};
   FILE* lineList = std::fopen((dir + "/readout-name-lines.txt").c_str(), "w");
   if (!lineList) {

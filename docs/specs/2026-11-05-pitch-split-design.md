@@ -3,6 +3,7 @@
 Date 2026-11-05. Owner picked option A for chain-order audit entries 4 and 5
 (`build/audit/2026-11-05-chain-order-audit.md`). Autotune, Octave, Formant and Yawn each run in their
 own slot on that slot's input, in slot order. Mob keeps its exemption (root `CLAUDE.md`, "Chain order").
+Display names since 2026-11-17 (owner): Pitch Shift (was Octave; id `octave`) and Formant Shift (was Formant; id `formant`); this spec keeps the old words.
 Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. Code state read: main at 7b0bf92.
 
 ## Goal

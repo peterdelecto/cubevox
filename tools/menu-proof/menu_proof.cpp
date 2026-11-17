@@ -121,7 +121,7 @@ Frame menuScreen(int cursor, const Settings& s) {
 
 // Read-only chain view: the eight slots in order, same grid, no cursor.
 Frame chainScreen() {
-  const char* slots[8] = {"1 INPUT GATE", "2 AUTOTUNE", "3 OCTAVE", "4 UNISON",
+  const char* slots[8] = {"1 INPUT GATE", "2 AUTOTUNE", "3 PITCH SHIFT", "4 UNISON",
                           "5 SLAPBACK", "6 DISTORTION", "7 GATE", "8 SPRING REVERB"};
   Frame f;
   for (int row = 0; row < 8; ++row) text(f, kPad, kRowTop + row * kRowPitch, slots[row]);

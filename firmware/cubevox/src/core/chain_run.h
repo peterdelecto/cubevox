@@ -58,7 +58,7 @@ struct ChainCycles {
 //   2. `adjacent` is true while nothing but Empty slots has been walked since it. The Formant engine joins
 //      Autotune's grain pass (its tracker and its input) only then.
 //   3. `upstream` is what Deepthroat and the Formant engine read: Autotune's tracker result, the shift the
-//      slots since have put on the pitch and the delay they have put on the audio. The Octave card adds its
+//      slots since have put on the pitch and the delay they have put on the audio. The Pitch Shift card adds its
 //      interval to the shift while its voice carries half the power, and its latency to the delay. The
 //      Formant engine adds the part of its lag that Autotune's latency does not already count: none once
 //      Autotune is settled on, since the Formant engine directly behind it cuts Autotune's input and waits

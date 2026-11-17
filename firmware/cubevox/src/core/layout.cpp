@@ -14,7 +14,7 @@ namespace {
 
 // Indexed by SwapSlot.
 constexpr std::array<SwapCards, static_cast<size_t>(SwapSlot::Count)> kSwapCards = {{
-    {3, {Card::Octave, Card::Formant, Card::FormantFollower}, {"OCTAVE", "FORMANT", "APRAXIA"}},
+    {3, {Card::Octave, Card::Formant, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
     {2, {Card::Unison, Card::Crowd, Card::Empty}, {"UNISON", "MOB", ""}},
     {2, {Card::Distortion, Card::Growl, Card::Empty}, {"DISTORTION", "DEEPTHROAT", ""}},
     {3, {Card::Gate, Card::Lofi, Card::Bloom}, {"GATE", "LO-FI", "CHATTER"}},
