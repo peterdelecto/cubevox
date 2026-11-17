@@ -161,7 +161,7 @@ struct CardRow {
 constexpr std::array<CardRow, 3> kSlot3Rows = {
     {{Card::Formant, "formant", "formant", "FORMANT", costs::kFormant},
      {Card::FormantFollower, "formant_follow", "apraxia", "APRAXIA", costs::kFormantFollower},
-     {Card::Octave, "octave", "octave", "OCTAVE", costs::kOctave}}};
+     {Card::Octave, "octave", "octave", "PITCH", costs::kOctave}}};
 constexpr std::array<CardRow, 2> kSlot6Rows = {{{Card::Growl, "growl", "growl", "DEEPTHROAT", costs::kGrowl},
                                                 {Card::Distortion, "distortion", "distortion", "DISTORTION",
                                                  costs::kDistortion}}};

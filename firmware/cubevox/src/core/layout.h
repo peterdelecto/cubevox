@@ -63,7 +63,7 @@ Card nextSwapCard(SwapSlot which, Card current);
 const char* swapWord(const Layout& layout, SwapSlot which);
 
 // Writes the word for card `c` in capitals into `out`, which holds `size` bytes, and returns its
-// length. A card of a swappable slot gives the menu's word for it (SPRING, OCTAVE). Any other card
+// length. A card of a swappable slot gives the menu's word for it (SPRING, PITCH). Any other card
 // gives its name in capitals.
 size_t cardWord(Card c, char* out, size_t size);
 

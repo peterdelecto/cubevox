@@ -82,7 +82,7 @@ bool slotLive(const ChainSnapshot& snap, const SlotFades& fades, int s) {
 // flag, the Crowd card reads the flag, and Autotune's input goes into the Crowd card's ring while one is
 // placed behind. The Formant engine directly behind takes Autotune's input every block the slot runs, on or
 // off, which it cuts its grains from, and a live one hands Autotune its grain grid, which a corrected voice
-// that starts takes up. At MIX 0 with its fade down the Formant card passes its input and reads no tracker;
+// that starts takes up. At MIX 0 with its fade down the Formant Shift card passes its input and reads no tracker;
 // Apraxia pins its MIX at 1.
 StageContext autotuneContext(const ChainEngines& engines, const ChainSnapshot& snap, const SlotFades& fades, int s) {
   StageContext ctx;
@@ -134,7 +134,7 @@ void runFormant(ChainEngines& engines, const float* in, float* out, int n, const
   engines.formant.process(in, out, n, params, reuse ? path.upstream : cv::UpstreamPitch{});
 }
 
-// Hands the Octave card's share of the pitch on. Its voice moves the pitch only while it carries half the
+// Hands the Pitch Shift card's share of the pitch on. Its voice moves the pitch only while it carries half the
 // power, and delays the audio by its wet share. With no Autotune ahead nothing reads either.
 void handOnOctave(const ChainEngines& engines, PitchPath& path) {
   if (!path.autotuneAhead) return;

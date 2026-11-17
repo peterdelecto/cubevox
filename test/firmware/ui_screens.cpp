@@ -1070,7 +1070,7 @@ void checkReadoutEdgeCases() {
   check(sameRows(c, titleBarOf("4 EMPTY"), 0, kCanvasHeight), "readout: a slot with no knob draws the title bar only");
 
   // Values no knob produces still draw the title bar and never fault.
-  const Canvas title = titleBarOf("3 OCTAVE");
+  const Canvas title = titleBarOf("3 PITCH SHIFT");
   bool stable = true;
   const float inf = std::numeric_limits<float>::infinity();
   const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -1737,7 +1737,7 @@ void checkOverloadText() {
   const Layout layout = defaultLayout();  // slot 2 Autotune, 3 Octave, 5 Echo, 8 Spring Reverb
   check(overloadOf(layout, 0).empty(), "overload: nothing held, no row");
   check(overloadOf(layout, slotBit(7)) == "OVERLOAD: SPRING", "overload: Spring Reverb reads by the menu's word, SPRING");
-  check(overloadOf(layout, slotBit(2)) == "OVERLOAD: OCTAVE", "overload: Octave reads OCTAVE");
+  check(overloadOf(layout, slotBit(2)) == "OVERLOAD: PITCH", "overload: Pitch Shift reads PITCH");
   check(overloadOf(layout, slotBit(1)) == "OVERLOAD: AUTOTUNE", "overload: Autotune has no SLOT row and reads its name");
   check(overloadOf(layout, slotBit(4)) == "OVERLOAD: ECHO", "overload: Echo has no SLOT row and reads its name");
   check(overloadOf(layout, slotBit(7) | slotBit(2)) == "OVERLOAD: 2 CARDS", "overload: two cards read the count");

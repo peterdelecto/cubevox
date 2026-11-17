@@ -30,7 +30,7 @@ shared stage, the first pitch-group slot or the shared grain grid are history.
 | upper (knob A) | SHIFT | stepped, 15 positions, −7 to +7 st | `SHIFT -3 st` |
 | lower (knob B) | MIX | continuous, 0..100 % | `MIX 100 %` |
 
-1. Card id `formant`, display name `Formant`, Group Pitch, Engine Pitch (like Octave), cost row
+1. Card id `formant`, display name `Formant Shift` (was Formant, owner 2026-11-17; Octave became Pitch Shift the same day), Group Pitch, Engine Pitch (like Octave), cost row
    `costs::kFormant`, card id 11 after Crowd.
 2. SHIFT is stepped like Octave's SEMITONES, so 0 is findable and the readout names whole
    semitones. SHIFT glides through the 20 ms one-pole in semitones, because a bare step reads

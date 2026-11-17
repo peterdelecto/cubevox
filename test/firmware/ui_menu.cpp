@@ -215,7 +215,7 @@ int MenuRig::row(int item) const { return rowOnScreen(listPos(layout, item)); }
 const char* const kLabel[kRowCount] = {"INPUT PAD",   "SLOT 3", "SLOT 4", "SLOT 6",          "SLOT 7",
                                        "SLOT 8",      "CLEANUP EQ", "OUTPUT PAD", "TOP SWITCH",
                                        "OLED BRIGHT", "DEBUG",  "UPDATE FIRMWARE", "EXIT"};
-const char* const kDefaultValue[kRowCount] = {"OFF", "OCTAVE", "UNISON", "DISTORTION", "GATE", "SPRING",
+const char* const kDefaultValue[kRowCount] = {"OFF", "PITCH", "UNISON", "DISTORTION", "GATE", "SPRING",
                                               "OFF", "OFF",    "MUTE",   "HIGH",       "OFF",  ">",      ""};
 
 // The row as the test names it: the label, then the value after a space.
@@ -344,7 +344,7 @@ void checkMenuListGeometry() {
   };
   const Values all[] = {
       {kInput, {"OFF", "ON"}},
-      {kOctaveFormant, {"OCTAVE", "FORMANT", "APRAXIA"}},
+      {kOctaveFormant, {"PITCH", "FORMANT", "APRAXIA"}},
       {kUnisonCrowd, {"UNISON", "MOB"}},
       {kDistortionGrowl, {"DISTORTION", "DEEPTHROAT"}},
       {kSlot7Card, {"GATE", "LO-FI", "CHATTER"}},
@@ -633,12 +633,12 @@ void checkMenuOctaveFormantValue() {
   Layout follower = defaultLayout();
   follower.card[kOctaveSlot] = Card::FormantFollower;
   const Case cases[] = {
-      {"Octave in slot 3", defaultLayout(), "SLOT 3", "OCTAVE"},
+      {"Octave in slot 3", defaultLayout(), "SLOT 3", "PITCH"},
       {"Formant in slot 3", formant, "SLOT 3", "FORMANT"},
       {"Apraxia in slot 3", follower, "SLOT 3", "APRAXIA"},
-      {"Octave in slot 1", moved, "SLOT 1", "OCTAVE"},
+      {"Octave in slot 1", moved, "SLOT 1", "PITCH"},
       {"Formant in slot 1", movedFormant, "SLOT 1", "FORMANT"},
-      {"a layout with neither card", none, "SLOT -", "OCTAVE"},
+      {"a layout with neither card", none, "SLOT -", "PITCH"},
   };
   for (const Case& c : cases) {
     MenuRig m;
@@ -660,7 +660,7 @@ void checkMenuOctaveFormantRedraw() {
   check(pagesClean(m.canvas), "menu: an unchanged Octave and Formant row is not redrawn");
   std::swap(m.layout.card[kOctaveSlot], m.layout.card[kOctaveSlot - 1]);  // Octave to slot 2, ahead of every other family
   m.draw();
-  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kOctaveFormant), "SLOT 2", "OCTAVE", true),
+  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kOctaveFormant), "SLOT 2", "PITCH", true),
         "menu: moving Octave to slot 2 repaints the row with the new slot and the same value");
 }
 
@@ -724,7 +724,7 @@ void checkMenuOctaveFormantClick() {
   none.layout.card[kOctaveSlot] = Card::Empty;
   none.openListAt(kOctaveFormant);
   none.draw();
-  check(listRowIs(none.canvas, none.row(kOctaveFormant), "SLOT -", "OCTAVE", true), "menu: the row reads SLOT - with no card to swap");
+  check(listRowIs(none.canvas, none.row(kOctaveFormant), "SLOT -", "PITCH", true), "menu: the row reads SLOT - with no card to swap");
   const Layout noneBefore = none.layout;
   const UiAction nothing = none.step(0, true);
   check(nothing == UiAction::SwapOctaveFormant && ui::applyAction(nothing, none.settings, none.layout) == ui::ApplyResult::None &&
@@ -1062,7 +1062,7 @@ void checkMenuSlotRowsInSlotOrder() {
   const Row rows[] = {{"SLOT 3", "SPRING", UiAction::SwapReverb, kOctaveSlot, SwapSlot::Reverb},
                       {"SLOT 4", "UNISON", UiAction::SwapUnisonCrowd, kUnisonSlot, SwapSlot::UnisonMob},
                       {"SLOT 7", "GATE", UiAction::CycleSlot7Card, kSlot7Slot, SwapSlot::Slot7},
-                      {"SLOT 8", "OCTAVE", UiAction::SwapOctaveFormant, kReverbSlot, SwapSlot::OctaveFormant},
+                      {"SLOT 8", "PITCH",UiAction::SwapOctaveFormant, kReverbSlot, SwapSlot::OctaveFormant},
                       {"SLOT -", "DISTORTION", UiAction::SwapDistortionGrowl, -1, SwapSlot::DistortionDeepthroat}};
 
   check(layoutValid(reorderedLayout()).ok(), "menu: the reordered test layout passes the placement rules");
@@ -1447,7 +1447,7 @@ void checkMenuRedraw() {
   clearAllDirty(m.canvas);
   m.step(1, false);
   m.draw();
-  check(!pagesClean(m.canvas) && listRowIs(m.canvas, 0, "INPUT PAD", "ON") && cursorRowIs(m.canvas, 1, kOctaveFormant, "OCTAVE"),
+  check(!pagesClean(m.canvas) && listRowIs(m.canvas, 0, "INPUT PAD", "ON") && cursorRowIs(m.canvas, 1, kOctaveFormant, "PITCH"),
         "menu: a cursor move repaints");
   clearAllDirty(m.canvas);
   m.step(3, false);  // the cursor passes the last row to item 4, so the window scrolls to start at item 1
@@ -1493,10 +1493,10 @@ void checkScreenshots() {
     octave.layout.card[kOctaveSlot] = formant ? Card::Formant : Card::Octave;
     octave.openListAt(kOctaveFormant);
     octave.draw();
-    check(cursorRowIs(octave.canvas, kOctaveFormant, kOctaveFormant, formant ? "FORMANT" : "OCTAVE") &&
+    check(cursorRowIs(octave.canvas, kOctaveFormant, kOctaveFormant, formant ? "FORMANT" : "PITCH") &&
               listRowIs(octave.canvas, kInput, kLabel[kInput], kDefaultValue[kInput]) &&
               listRowIs(octave.canvas, kUnisonCrowd, kLabel[kUnisonCrowd], kDefaultValue[kUnisonCrowd]),
-          formant ? "screens: menu rows with the cursor on SLOT 3 FORMANT" : "screens: menu rows with the cursor on SLOT 3 OCTAVE");
+          formant ? "screens: menu rows with the cursor on SLOT 3 FORMANT" : "screens: menu rows with the cursor on SLOT 3 PITCH");
     writePgm(octave.canvas, formant ? "oled-menu-formant.pgm" : "oled-menu-octave.pgm");
   }
 
