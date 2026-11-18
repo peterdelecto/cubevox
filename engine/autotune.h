@@ -129,7 +129,7 @@ class AutotuneVoiceT {
   }
 
   // How far the corrected voice lags the input at this period, in samples: the grain delay plus one
-  // period. The Formant card reads it to put its voice on the same sample.
+  // period. The Formant Shift card reads it to put its voice on the same sample.
   float voiceDelay(float period) const { return psola_.latency(period); }
 
  private:

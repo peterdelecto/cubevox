@@ -26,22 +26,22 @@
 //
 // 1. The drop. A grain voice cut from the card's own ring of its input plays the voice at a pitch ratio
 //    of 2^(pitchSt / 12) and a grain playback rate of 2^(throatSt / 12), an octave down with the throat
-//    5 st down at rest. The ring holds what reaches the slot, so Autotune, Octave, Formant, Unison, Echo
+//    5 st down at rest. The ring holds what reaches the slot, so Autotune, Pitch Shift, Formant Shift, Unison, Echo
 //    and any other stage ahead of the card are in the growl, at every MIX.
 //
 //    The grains sit on a period grid whose period is the one the slot's input carries. With an Autotune
 //    card ahead, the card reads Autotune's tracker, and the chain hands it the shift the slots between put
 //    on the pitch (`UpstreamPitch`): the period is the tracker's divided by 2^(shift / 12). The shift is
-//    Autotune's correction, plus the Octave card's glided SEMITONES while its voice holds at least half
-//    the card's output power (its MIX at 50 % or over). A SEMITONES move follows Octave's own 15 ms glide,
-//    and the shift steps when MIX crosses 50 %. Formant moves no pitch, and the Unison and Echo copies sit
+//    Autotune's correction, plus the Pitch Shift card's glided SEMITONES while its voice holds at least half
+//    the card's output power (its MIX at 50 % or over). A SEMITONES move follows Pitch Shift's own 15 ms glide,
+//    and the shift steps when MIX crosses 50 %. Formant Shift moves no pitch, and the Unison and Echo copies sit
 //    at the voice's pitch, so none of them changes the shift. With no Autotune ahead, the card runs a
 //    tracker of its own (coarse search) on its own ring, and the shift is 0.
 //
 //    The voice reads the ring at a lag that puts its read point where the tracker's frame stands. That
 //    is the grain delay plus a period behind the audio the tracker heard, less the delay the slots
-//    between have put on it (`UpstreamPitch::latency`). Autotune and Formant delay it by the grain delay
-//    plus a period, and Octave by half its grain window. The lag never drops under the voice's floor of
+//    between have put on it (`UpstreamPitch::latency`). Autotune and Formant Shift delay it by the grain delay
+//    plus a period, and Pitch Shift by half its grain window. The lag never drops under the voice's floor of
 //    1.5 periods and a pad, which a grain centred on a mark needs ahead of its read. With nothing ahead
 //    the lag is the grain delay plus a period, and with Autotune ahead it is the floor.
 //

@@ -65,10 +65,10 @@ std::array<bool, kSlotCount> allOnBut(int off) {
 // runs them, with a record of what the blocks did.
 struct Box {
   std::unique_ptr<cv::AutotuneFx> autotune = std::make_unique<cv::AutotuneFx>();
-  std::unique_ptr<cv::OctaveFx> octave = std::make_unique<cv::OctaveFx>();
+  std::unique_ptr<cv::PitchShiftFx> pitchShift = std::make_unique<cv::PitchShiftFx>();
   std::unique_ptr<cv::Unison> unison = std::make_unique<cv::Unison>();
   std::unique_ptr<cv::Distortion> distortion = std::make_unique<cv::Distortion>();
-  ChainEngines engines{*autotune, *octave, *unison, *distortion};
+  ChainEngines engines{*autotune, *pitchShift, *unison, *distortion};
   BlockFlow flow;
   ChainSnapshot held;
   ChainSnapshot next;
@@ -163,11 +163,11 @@ bool fades(const ChainSnapshot& before, const ChainSnapshot& after) {
 
 // A swap in a slot that is on fades as before, and so does a swap in an off slot whose card an on slot
 // reads: Autotune ahead of Mob, the Input gate ahead of Chatter, and a card placed between Autotune and the
-// Formant card it shares a grain cut with.
+// Formant Shift card it shares a grain cut with.
 void checkHeardSwapsFade() {
   const Layout base = defaultLayout();
   Layout formant = base;
-  formant.card[2] = Card::Formant;
+  formant.card[2] = Card::FormantShift;
   check(fades(snapshotWith(base, allOnBut(-1)), snapshotWith(formant, allOnBut(-1))),
         "swap at once: a swap in a slot that is on keeps the fade");
 
@@ -191,11 +191,11 @@ void checkHeardSwapsFade() {
 
   Layout pair = base;
   pair.card[2] = Card::Empty;
-  pair.card[3] = Card::Formant;
+  pair.card[3] = Card::FormantShift;
   Layout split = pair;
-  split.card[2] = Card::Octave;
+  split.card[2] = Card::PitchShift;
   check(fades(snapshotWith(pair, allOnBut(2)), snapshotWith(split, allOnBut(2))),
-        "swap at once: a card placed in the off slot between Autotune and Formant keeps the fade");
+        "swap at once: a card placed in the off slot between Autotune and Formant Shift keeps the fade");
 }
 
 // The layout-level rule on its own: what each card reads, and the engines that clear.
@@ -273,33 +273,33 @@ void checkToggleAfterSwap() {
         "swap at once: then it fades in one level a block, no layout fade, one engine clear a block at most");
 }
 
-// Runs Octave's slot from off: placed by a swap at block 50 (`swap`) or placed from the start, its toggle
-// up at block 51. `stale` writes a loud ring into the Octave engine at blocks 40 to 49.
-std::array<Block, 100> octaveFromOff(bool swap, bool stale) {
+// Runs Pitch Shift's slot from off: placed by a swap at block 50 (`swap`) or placed from the start, its toggle
+// up at block 51. `stale` writes a loud ring into the Pitch Shift engine at blocks 40 to 49.
+std::array<Block, 100> pitchShiftFromOff(bool swap, bool stale) {
   Layout formant = defaultLayout();
-  formant.card[2] = Card::Formant;
-  const Layout octave = defaultLayout();
-  auto box = std::make_unique<Box>(snapshotWith(swap ? formant : octave, allOnBut(2)));
+  formant.card[2] = Card::FormantShift;
+  const Layout pitchShift = defaultLayout();
+  auto box = std::make_unique<Box>(snapshotWith(swap ? formant : pitchShift, allOnBut(2)));
   Block loud{};
   for (int i = 0; i < kN; ++i) loud[static_cast<size_t>(i)] = (i & 8) ? 0.9f : -0.9f;
   std::array<Block, 100> out{};
   for (int k = 0; k < 150; ++k) {
-    if (stale && k >= 40 && k < 50) box->octave->idle(loud.data(), kN);
-    if (swap && k == 50) box->publish(snapshotWith(octave, allOnBut(2)));
-    if (k == 51) box->publish(snapshotWith(octave, allOnBut(-1)));
+    if (stale && k >= 40 && k < 50) box->pitchShift->idle(loud.data(), kN);
+    if (swap && k == 50) box->publish(snapshotWith(pitchShift, allOnBut(2)));
+    if (k == 51) box->publish(snapshotWith(pitchShift, allOnBut(-1)));
     const Block got = box->run(voice(k));
     if (k >= 50) out[static_cast<size_t>(k - 50)] = got;
   }
   return out;
 }
 
-// Whatever the Octave engine held before it was swapped in, none of it is heard: the output matches a box
+// Whatever the Pitch Shift engine held before it was swapped in, none of it is heard: the output matches a box
 // whose engine held nothing, bit for bit. The same stale ring in a slot placed with no swap is heard,
 // which shows the clear is what keeps it out.
 void checkNoStaleAudio() {
-  check(octaveFromOff(true, true) == octaveFromOff(true, false),
+  check(pitchShiftFromOff(true, true) == pitchShiftFromOff(true, false),
         "swap at once: a swapped-in card switched on plays nothing its engine held before the swap");
-  check(octaveFromOff(false, true) != octaveFromOff(false, false),
+  check(pitchShiftFromOff(false, true) != pitchShiftFromOff(false, false),
         "swap at once: the same stale ring with no swap to clear it is heard");
 }
 

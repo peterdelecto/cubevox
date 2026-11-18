@@ -519,7 +519,7 @@ void checkHelloReply() {
                        ",\"measured\":" + (autotune.cost.measured ? "true" : "false") + "}"),
         "proto: hello carries costs");
   check(has(w.out, "\"kind\":\"stepped\",\"positions\":25,\"min\":-12,\"max\":12,\"unit\":\"st\",\"curve\":\"linear\""),
-        "proto: hello carries the octave knob");
+        "proto: hello carries the pitch shift knob");
   check(has(w.out, "\"curve\":\"log\"") && has(w.out, "\"curve\":\"log_reversed\"") &&
             has(w.out, "\"min\":-12,\"max\":12,\"unit\":\"st\",\"curve\":\"zero_at_noon\""),
         "proto: hello carries curves");

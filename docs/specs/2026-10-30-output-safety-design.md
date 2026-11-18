@@ -25,7 +25,7 @@ engine.
 
 ## 2. DC blocker after Octave
 Octave's granular shifter can carry a DC offset into the compressor, which then pumps on it. It
-gets a one-pole high-pass at 5 Hz on its output, inside the engine header (`engine/octave.h`) so
+gets a one-pole high-pass at 5 Hz on its output, inside the engine header (`engine/pitch_shift.h`) so
 the emulator and `cubevox-render` carry it too. Distortion keeps its own at 10 Hz. Host tests: the
 engine's test feeds a 0.5 DC step and checks the output settles under -60 dBFS within 200 ms, and
 a 100 Hz tone passes within 0.05 dB; the level rule rows stay within their bands.

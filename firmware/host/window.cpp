@@ -376,7 +376,7 @@ constexpr std::array<GridCell, 2> kSlot8Cells = {{{"SPRING", 0.0f, 0, 0.5f}, {"C
 constexpr std::array<Card, 2> kSlot8Cards = {Card::ReverbSpring, Card::ReverbChasm};
 constexpr std::array<GridCell, kStackRows> kSlot3Cells = {
     {{"PITCH", 0.0f, 0, 1.0f}, {"FORMANT", 0.0f, 1, 1.0f}, {"APRAXIA", 0.0f, 2, 1.0f}}};
-constexpr std::array<Card, kStackRows> kSlot3Cards = {Card::Octave, Card::Formant, Card::FormantFollower};
+constexpr std::array<Card, kStackRows> kSlot3Cards = {Card::PitchShift, Card::FormantShift, Card::FormantFollower};
 
 // The cell of `cards` that `c` sits in, 0 when it sits in none.
 template <size_t N>
@@ -387,8 +387,8 @@ int activeCell(const std::array<Card, N>& cards, Card c) {
   return 0;
 }
 
-// The card switch at the foot of a slot, which follows the layout: the column that holds Octave,
-// Formant or APRAXIA, the column that holds Unison or MOB, the column that holds
+// The card switch at the foot of a slot, which follows the layout: the column that holds Pitch Shift,
+// Formant Shift or APRAXIA, the column that holds Unison or MOB, the column that holds
 // Distortion or Growl, the column that holds a reverb, and the column that holds Gate, Lo-fi or
 // Chatter. All but the reverb's are grids, and a click on a grid picks its card through the menu's own
 // action. The slot 3 stack is taller than the foot, so it rises into the gap above it and ends on the
@@ -396,7 +396,7 @@ int activeCell(const std::array<Card, N>& cards, Card c) {
 void drawSwapSwitch(Frame& f, int slot, ImVec2 topLeft) {
   const Layout& layout = f.box.layout();
   const Card card = layout.card[static_cast<size_t>(slot)];
-  if (slot == octaveFormantSlot(layout)) {
+  if (slot == pitchFormantSlot(layout)) {
     const ImVec2 stackTop = topLeft + ImVec2(0.0f, kGridH - kStackH);
     const int picked =
         segmentedGrid(f, "slot3Card", stackTop, kColInnerW, kStackRowH, kSlot3Cells, activeCell(kSlot3Cards, card));

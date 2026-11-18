@@ -39,7 +39,7 @@ constexpr float kScopeMinScale = 0.01f;
 constexpr float kScopeHysteresis = 0.05f;
 
 // The trigger looks for the start of a cycle in the samples from kScopeFrameSamples back to this
-// many back from the newest: one period at 44 Hz, which holds a whole cycle of Octave -12 on G2.
+// many back from the newest: one period at 44 Hz, which holds a whole cycle of Pitch Shift -12 on G2.
 constexpr int kScopeSearchBack = 1100 + kScopeFrameSamples;
 
 // The ring holds kScopeBlocks blocks. A read takes the newest kScopeReadBlocks complete ones and so

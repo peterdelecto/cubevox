@@ -14,17 +14,17 @@
 #include "core/slots.h"
 #include "engine/autotune_fx.h"
 #include "engine/formant_fx.h"
-#include "engine/octave_fx.h"
+#include "engine/pitch_shift_fx.h"
 #include "engine/upstream_pitch.h"
 
-// Gathers the engines the chain runs, each in reset state once constructed. AutotuneFx, OctaveFx, Unison
+// Gathers the engines the chain runs, each in reset state once constructed. AutotuneFx, PitchShiftFx, Unison
 // and Distortion are references because the board places them in DTCM.
 struct ChainEngines {
-  ChainEngines(cv::AutotuneFx& autotuneFx, cv::OctaveFx& octaveFx, cv::Unison& unisonFx, cv::Distortion& distortionFx)
-      : autotune(autotuneFx), octave(octaveFx), unison(unisonFx), distortion(distortionFx) {}
+  ChainEngines(cv::AutotuneFx& autotuneFx, cv::PitchShiftFx& pitchShiftFx, cv::Unison& unisonFx, cv::Distortion& distortionFx)
+      : autotune(autotuneFx), pitchShift(pitchShiftFx), unison(unisonFx), distortion(distortionFx) {}
 
   cv::AutotuneFx& autotune;  // its tracker also serves the Formant, Crowd and Growl engines behind it
-  cv::OctaveFx& octave;
+  cv::PitchShiftFx& pitchShift;
   cv::FormantFx formant;  // a plain global like the others; 26 kB with its ring, its own tracker and two voices
   cv::FormantFollower follower;  // sets the Formant voice's SHIFT ahead of each Formant call while Apraxia is placed
   cv::Gate inputGate;
@@ -156,7 +156,7 @@ void mixSlotFade(float* wet, const float* dry, int n, int from, int to);
 // crossfade. A slot settled off runs no engine and writes nothing, so the caller keeps its buffers
 // and the dry input passes. A stopped engine with a ring clears a slice of it each block (its `rest`), so
 // the clear at its next start is already done. A slot that starts a fade in has its engine cleared first,
-// except Autotune, Octave and the Formant engine, which clear themselves on their first call after a rest.
+// except Autotune, Pitch Shift and the Formant engine, which clear themselves on their first call after a rest.
 // A flip back during a fade-out leaves the running engine alone. The Input gate's engine runs while its slot
 // is off, because its detector feeds the status reply's `floor_dbfs` and keys the Chatter card; its own off
 // fade ends inside the slot fade, so the settled slot passes the input bit for bit.

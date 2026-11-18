@@ -38,7 +38,7 @@ constexpr int kHaveTagCols = kDisplayCols - static_cast<int>(sizeof(kHavePrefix)
 // The rows top to bottom.
 enum class Item : uint8_t {
   InputJack,
-  OctaveFormant,
+  PitchFormant,
   UnisonCrowd,
   DistortionGrowl,
   Slot7Card,
@@ -84,7 +84,7 @@ const char* slotLabel(int slot, char* buf, size_t size) {
 // The swappable slot a card row stands for. Only the five card rows call it.
 SwapSlot swapSlotOfItem(Item it) {
   switch (it) {
-    case Item::OctaveFormant: return SwapSlot::OctaveFormant;
+    case Item::PitchFormant: return SwapSlot::PitchFormant;
     case Item::UnisonCrowd: return SwapSlot::UnisonMob;
     case Item::DistortionGrowl: return SwapSlot::DistortionDeepthroat;
     case Item::Slot7Card: return SwapSlot::Slot7;
@@ -93,7 +93,7 @@ SwapSlot swapSlotOfItem(Item it) {
 }
 
 // The five card rows sit together in the enum, in the family order that breaks ties below.
-constexpr int kFirstCardPos = static_cast<int>(Item::OctaveFormant);
+constexpr int kFirstCardPos = static_cast<int>(Item::PitchFormant);
 constexpr int kCardRowCount = 5;
 static_assert(static_cast<int>(Item::Reverb) == kFirstCardPos + kCardRowCount - 1, "the card rows are contiguous");
 
@@ -121,7 +121,7 @@ Item itemAt(const Layout& layout, int pos) {
   return static_cast<Item>(pos);
 }
 
-// The label of `it`. The five card rows (Octave and Formant, Unison and Mob, Distortion and
+// The label of `it`. The five card rows (Pitch and Formant, Unison and Mob, Distortion and
 // Deepthroat, slot 7, reverb) name the slot that holds their card, or a dash when none does, and
 // build the text in `buf`.
 const char* itemLabel(Item it, const Layout& layout, char* buf, size_t size) {
@@ -131,7 +131,7 @@ const char* itemLabel(Item it, const Layout& layout, char* buf, size_t size) {
     case Item::TopSwitch: return "TOP SWITCH";
     case Item::Brightness: return "OLED BRIGHT";
     case Item::Reverb:
-    case Item::OctaveFormant:
+    case Item::PitchFormant:
     case Item::UnisonCrowd:
     case Item::DistortionGrowl:
     case Item::Slot7Card: return slotLabel(swapSlotOf(layout, swapSlotOfItem(it)), buf, size);
@@ -162,7 +162,7 @@ const char* itemValue(Item it, const UiContext& ctx) {
     case Item::TopSwitch: return s.topSwitch == TopSwitch::Bypass ? "BYPASS" : "MUTE";
     case Item::Brightness: return brightnessLevel(s.brightness).name;
     case Item::Reverb:
-    case Item::OctaveFormant:
+    case Item::PitchFormant:
     case Item::UnisonCrowd:
     case Item::DistortionGrowl:
     case Item::Slot7Card: return swapWord(ctx.layout, swapSlotOfItem(it));
@@ -247,7 +247,7 @@ UiAction Menu::onClick(const Layout& layout) {
         case Item::TopSwitch: return UiAction::CycleTopSwitch;
         case Item::Brightness: return UiAction::CycleBrightness;
         case Item::Reverb: return UiAction::SwapReverb;
-        case Item::OctaveFormant: return UiAction::SwapOctaveFormant;
+        case Item::PitchFormant: return UiAction::SwapPitchFormant;
         case Item::UnisonCrowd: return UiAction::SwapUnisonCrowd;
         case Item::DistortionGrowl: return UiAction::SwapDistortionGrowl;
         case Item::Slot7Card: return UiAction::CycleSlot7Card;

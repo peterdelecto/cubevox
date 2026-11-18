@@ -202,7 +202,7 @@ struct Probe {
 // Crowd card (the `readers` flag of PitchSeries::process, true unless a run says otherwise).
 cv::PitchCardParams passThrough() {
   cv::PitchCardParams pp;
-  pp.octave.on = false;
+  pp.pitchShift.on = false;
   return pp;
 }
 
@@ -1032,7 +1032,7 @@ bool testTrackerRuns() {
   int firstBlock[2] = {-1, -1};
   for (int flag = 0; flag < 2; ++flag) {
     cv::PitchCardParams pp;
-    pp.octave.on = false;
+    pp.pitchShift.on = false;
     pp.autotune.on = false;
     gFx.reset();
     float scratch[cv::kBlock];

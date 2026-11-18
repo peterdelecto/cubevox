@@ -20,7 +20,7 @@
 namespace {
 
 void checkDefaultLayout() {
-  const Card expected[kSlotCount] = {Card::InputGate, Card::Autotune, Card::Octave, Card::Unison,
+  const Card expected[kSlotCount] = {Card::InputGate, Card::Autotune, Card::PitchShift, Card::Unison,
                                      Card::Slapback, Card::Distortion, Card::Gate, Card::ReverbSpring};
   int reverbs = 0;
   const Layout layout = defaultLayout();
@@ -30,11 +30,11 @@ void checkDefaultLayout() {
     if (d.group == Group::Reverb) ++reverbs;
     // Autotune's row is the board's pair figure scaled by the host benches of the CPU pass and the
     // Autotune fix pass, with one extra worst point from the stress run, so it stays an estimate until
-    // a board bench of the pair. Octave's row is the host bench of its rewrite; the stress run reads it
+    // a board bench of the pair. Pitch Shift's row is the host bench of its rewrite; the stress run reads it
     // only together with the pitch stage. Distortion's row is the llvm-mca model of its stage-major
     // rewrite until a stress run with the Distortion sweeps reads it on the board. The Input gate's and
     // the Gate's rows are the model figures after the gate fix pass, and wait for the same run.
-    check(d.cost.measured || layout.card[s] == Card::Autotune || layout.card[s] == Card::Octave ||
+    check(d.cost.measured || layout.card[s] == Card::Autotune || layout.card[s] == Card::PitchShift ||
               layout.card[s] == Card::Distortion || layout.card[s] == Card::InputGate ||
               layout.card[s] == Card::Gate,
           "a default layout card's cost comes from the board");
@@ -59,7 +59,7 @@ void checkCrowdLayout() {
   Layout layout = defaultLayout();
   layout.card[3] = Card::Crowd;
   const costs::Cost rows[] = {
-      costs::kFixed,    costs::kInputGate,  costs::kAutotune,    costs::kOctave,  costs::kCrowd,
+      costs::kFixed,    costs::kInputGate,  costs::kAutotune,    costs::kPitchShift,  costs::kCrowd,
       costs::kSlapback, costs::kDistortion, costs::kReverbSpring, costs::kGate,   costs::kTracker,
   };
   int avg = 0;
@@ -83,7 +83,7 @@ Layout withoutAutotune() {
   return layout;
 }
 
-// The default layout with Autotune and Octave out (slots 2 and 3 empty), the base of the tracker cases.
+// The default layout with Autotune and Pitch Shift out (slots 2 and 3 empty), the base of the tracker cases.
 Layout withoutPitchCards() {
   Layout layout = withoutAutotune();
   layout.card[2] = Card::Empty;
@@ -99,23 +99,23 @@ void paysFor(const Layout& layout, int trackers, const char* what) {
   check(got.avg == want.avg && got.worst == want.worst, what);
 }
 
-// Autotune pays one tracker. Octave, Lo-fi and Chatter pay none of their own, so a layout of them
+// Autotune pays one tracker. Pitch Shift, Lo-fi and Chatter pay none of their own, so a layout of them
 // alone pays none.
 void checkTrackerCost() {
   const Layout none = withoutPitchCards();
   paysFor(none, 0, "tracker cost: no pitch card pays none");
 
-  Layout octave = none;
-  octave.card[2] = Card::Octave;
-  paysFor(octave, 0, "tracker cost: Octave alone pays no tracker, in both columns");
+  Layout pitchShift = none;
+  pitchShift.card[2] = Card::PitchShift;
+  paysFor(pitchShift, 0, "tracker cost: Pitch Shift alone pays no tracker, in both columns");
 
   Layout autotune = none;
   autotune.card[1] = Card::Autotune;
   paysFor(autotune, 1, "tracker cost: Autotune pays one");
 
-  Layout autotuneOctave = autotune;
-  autotuneOctave.card[2] = Card::Octave;
-  paysFor(autotuneOctave, 1, "tracker cost: Autotune with Octave pays one");
+  Layout autotunePitchShift = autotune;
+  autotunePitchShift.card[2] = Card::PitchShift;
+  paysFor(autotunePitchShift, 1, "tracker cost: Autotune with Pitch Shift pays one");
   paysFor(defaultLayout(), 1, "tracker cost: the default layout pays one");
 
   Layout lofi = none;
@@ -161,35 +161,35 @@ void checkTrackerCostMobAndGrowl() {
 
 // The Formant engine reads Autotune's tracker directly behind it, with Empty slots between allowed, and
 // runs its own anywhere else. Apraxia runs the same engine.
-void checkTrackerCostFormant() {
+void checkTrackerCostFormantShift() {
   const Layout none = withoutPitchCards();
   Layout formant = none;
-  formant.card[2] = Card::Formant;
-  paysFor(formant, 1, "tracker cost: Formant with no Autotune pays a tracker of its own");
+  formant.card[2] = Card::FormantShift;
+  paysFor(formant, 1, "tracker cost: Formant Shiftwith no Autotune pays a tracker of its own");
 
   Layout behind = formant;
   behind.card[1] = Card::Autotune;
-  paysFor(behind, 1, "tracker cost: Formant directly behind Autotune reads its tracker, and the layout pays one");
-  check(layoutCost(behind).avg == layoutCost(none).avg + costs::kAutotune.avg + costs::kFormant.avg + costs::kTracker.avg &&
+  paysFor(behind, 1, "tracker cost: Formant Shiftdirectly behind Autotune reads its tracker, and the layout pays one");
+  check(layoutCost(behind).avg == layoutCost(none).avg + costs::kAutotune.avg + costs::kFormantShift.avg + costs::kTracker.avg &&
             layoutCost(behind).worst ==
-                layoutCost(none).worst + costs::kAutotune.worst + costs::kFormant.worst + costs::kTracker.worst,
-        "tracker cost: Formant directly behind Autotune adds its row and Autotune's, and one tracker, in both columns");
+                layoutCost(none).worst + costs::kAutotune.worst + costs::kFormantShift.worst + costs::kTracker.worst,
+        "tracker cost: Formant Shiftdirectly behind Autotune adds its row and Autotune's, and one tracker, in both columns");
 
   Layout gap = none;
   gap.card[1] = Card::Autotune;
-  gap.card[3] = Card::Formant;
-  paysFor(gap, 1, "tracker cost: an Empty slot between Autotune and Formant leaves it directly behind");
+  gap.card[3] = Card::FormantShift;
+  paysFor(gap, 1, "tracker cost: an Empty slot between Autotune and Formant Shiftleaves it directly behind");
 
   Layout between = none;
   between.card[1] = Card::Autotune;
-  between.card[2] = Card::Octave;
-  between.card[3] = Card::Formant;
-  paysFor(between, 2, "tracker cost: a card between Autotune and Formant gives Formant a tracker of its own");
+  between.card[2] = Card::PitchShift;
+  between.card[3] = Card::FormantShift;
+  paysFor(between, 2, "tracker cost: a card between Autotune and Formant Shiftgives Formant Shift a tracker of its own");
 
   Layout ahead = none;
-  ahead.card[1] = Card::Formant;
+  ahead.card[1] = Card::FormantShift;
   ahead.card[2] = Card::Autotune;
-  paysFor(ahead, 2, "tracker cost: Formant ahead of Autotune pays its own beside Autotune's");
+  paysFor(ahead, 2, "tracker cost: Formant Shiftahead of Autotune pays its own beside Autotune's");
 
   Layout apraxia = behind;
   apraxia.card[2] = Card::FormantFollower;
@@ -201,11 +201,11 @@ void checkTrackerCostFormant() {
   Layout everything = behind;
   everything.card[3] = Card::Crowd;
   everything.card[5] = Card::Growl;
-  paysFor(everything, 1, "tracker cost: Formant, Mob and Deepthroat behind Autotune pay one tracker between them");
+  paysFor(everything, 1, "tracker cost: Formant Shift, Mob and Deepthroat behind Autotune pay one tracker between them");
 }
 
 // The default layout and MOB with Chasm place Autotune and pay its tracker once, and are accepted, as are
-// Octave alone and Formant alone. Mob and Deepthroat with no Autotune and Apraxia pay a tracker each, and
+// Pitch Shift alone and Formant Shift alone. Mob and Deepthroat with no Autotune and Apraxia pay a tracker each, and
 // the budget lines judge the sum.
 void checkTrackerLayouts() {
   Layout heavy = defaultLayout();
@@ -215,11 +215,11 @@ void checkTrackerLayouts() {
   paysFor(heavy, 1, "tracker cost: MOB with Chasm pays one");
   check(layoutValid(defaultLayout()).ok() && layoutValid(heavy).ok(), "tracker cost: both are accepted");
 
-  Layout octave = withoutPitchCards();
-  octave.card[2] = Card::Octave;
+  Layout pitchShift = withoutPitchCards();
+  pitchShift.card[2] = Card::PitchShift;
   Layout formant = withoutPitchCards();
-  formant.card[2] = Card::Formant;
-  check(layoutValid(octave).ok() && layoutValid(formant).ok(), "tracker cost: Octave alone and Formant alone are accepted");
+  formant.card[2] = Card::FormantShift;
+  check(layoutValid(pitchShift).ok() && layoutValid(formant).ok(), "tracker cost: Pitch Shift alone and Formant Shift alone are accepted");
 
   Layout trackers = withoutPitchCards();
   trackers.card[1] = Card::Crowd;
@@ -232,29 +232,29 @@ void checkTrackerLayouts() {
         "tracker cost: three trackers of their own are judged by the budget lines");
 }
 
-// Formant in slot 3 in Octave's place, in the default layout and in MOB with Chasm: each sum is the
-// Octave layout's with Formant's row for Octave's. Both layouts keep Autotune, and Formant sits directly
+// Formant Shift in slot 3 in Pitch Shift's place, in the default layout and in MOB with Chasm: each sum is the
+// Pitch Shift layout's with Formant Shift's row for Pitch Shift's. Both layouts keep Autotune, and Formant Shift sits directly
 // behind it, so the tracker is paid once either way.
 void checkSlot3Costs() {
-  Layout octaveLight = defaultLayout();
-  Layout octaveHeavy = octaveLight;
-  octaveHeavy.card[3] = Card::Crowd;
-  octaveHeavy.card[7] = Card::ReverbChasm;
-  Layout formantLight = octaveLight;
-  formantLight.card[2] = Card::Formant;
-  Layout formantHeavy = octaveHeavy;
-  formantHeavy.card[2] = Card::Formant;
-  const auto swapped = [](const Layout& octave, const Layout& formant) {
-    const LayoutCost o = layoutCost(octave);
+  Layout pitchShiftLight = defaultLayout();
+  Layout pitchShiftHeavy = pitchShiftLight;
+  pitchShiftHeavy.card[3] = Card::Crowd;
+  pitchShiftHeavy.card[7] = Card::ReverbChasm;
+  Layout formantLight = pitchShiftLight;
+  formantLight.card[2] = Card::FormantShift;
+  Layout formantHeavy = pitchShiftHeavy;
+  formantHeavy.card[2] = Card::FormantShift;
+  const auto swapped = [](const Layout& pitchShift, const Layout& formant) {
+    const LayoutCost o = layoutCost(pitchShift);
     const LayoutCost f = layoutCost(formant);
-    return f.avg == o.avg - costs::kOctave.avg + costs::kFormant.avg &&
-           f.worst == o.worst - costs::kOctave.worst + costs::kFormant.worst;
+    return f.avg == o.avg - costs::kPitchShift.avg + costs::kFormantShift.avg &&
+           f.worst == o.worst - costs::kPitchShift.worst + costs::kFormantShift.worst;
   };
-  check(swapped(octaveLight, formantLight), "slot 3 cost: Formant in Octave's place in the default layout sums to its rows");
-  check(swapped(octaveHeavy, formantHeavy), "slot 3 cost: Formant with MOB and Chasm sums to its rows");
-  check(layoutValid(formantLight).ok() && layoutValid(formantHeavy).ok(), "slot 3 cost: Formant is accepted in both layouts");
+  check(swapped(pitchShiftLight, formantLight), "slot 3 cost: Formant Shiftin Pitch Shift's place in the default layout sums to its rows");
+  check(swapped(pitchShiftHeavy, formantHeavy), "slot 3 cost: Formant Shiftwith MOB and Chasm sums to its rows");
+  check(layoutValid(formantLight).ok() && layoutValid(formantHeavy).ok(), "slot 3 cost: Formant Shiftis accepted in both layouts");
 
-  // Apraxia pays its own row and reads the tracker as Formant does.
+  // Apraxia pays its own row and reads the tracker as Formant Shift does.
   Layout followerLight = formantLight;
   followerLight.card[2] = Card::FormantFollower;
   Layout followerHeavy = formantHeavy;
@@ -262,23 +262,23 @@ void checkSlot3Costs() {
   const auto followed = [](const Layout& formant, const Layout& follower) {
     const LayoutCost f = layoutCost(formant);
     const LayoutCost w = layoutCost(follower);
-    return w.avg == f.avg - costs::kFormant.avg + costs::kFormantFollower.avg &&
-           w.worst == f.worst - costs::kFormant.worst + costs::kFormantFollower.worst;
+    return w.avg == f.avg - costs::kFormantShift.avg + costs::kFormantFollower.avg &&
+           w.worst == f.worst - costs::kFormantShift.worst + costs::kFormantFollower.worst;
   };
   check(followed(formantLight, followerLight) && followed(formantHeavy, followerHeavy),
-        "slot 3 cost: Apraxia in Formant's place sums to its rows in both layouts");
+        "slot 3 cost: Apraxia in Formant Shift's place sums to its rows in both layouts");
   check(layoutValid(followerLight).ok() && layoutValid(followerHeavy).ok(),
         "slot 3 cost: Apraxia is accepted in both layouts");
   Layout followerAlone = withoutPitchCards();
   followerAlone.card[2] = Card::FormantFollower;
   paysFor(followerAlone, 1, "slot 3 cost: Apraxia without Autotune pays a tracker of its own");
 
-  // Formant and Apraxia play one voice, so a layout holds one of them at most.
+  // Formant Shift and Apraxia play one voice, so a layout holds one of them at most.
   Layout bothVoices = followerLight;
-  bothVoices.card[6] = Card::Formant;
+  bothVoices.card[6] = Card::FormantShift;
   const LayoutCheck twice = layoutValid(bothVoices);
-  check(twice.error == LayoutError::SameCardTwice && twice.slot == 6 && twice.card == Card::Formant,
-        "slot 3 cost: Formant beside Apraxia is refused as the same card twice");
+  check(twice.error == LayoutError::SameCardTwice && twice.slot == 6 && twice.card == Card::FormantShift,
+        "slot 3 cost: Formant Shiftbeside Apraxia is refused as the same card twice");
 }
 
 // The sums with each slot 7 card in the default layout and in MOB with Chasm, the heaviest layout the
@@ -293,9 +293,9 @@ void checkSlot7Costs() {
   const Row rows[] = {{Card::Gate, costs::kGate, "Gate"},
                       {Card::Lofi, costs::kLofi, "Lo-fi"},
                       {Card::Bloom, costs::kBloom, "Chatter"}};
-  const costs::Cost defaultRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kOctave + costs::kUnison +
+  const costs::Cost defaultRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kUnison +
                                   costs::kSlapback + costs::kDistortion + costs::kReverbSpring + costs::kTracker;
-  const costs::Cost heavyRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kOctave + costs::kCrowd +
+  const costs::Cost heavyRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kCrowd +
                                 costs::kSlapback + costs::kDistortion + costs::kReverbChasm + costs::kTracker;
   for (const Row& r : rows) {
     Layout light = defaultLayout();
@@ -314,9 +314,9 @@ void checkSlot7Costs() {
   }
 
   // With the stress-run rows no layout the registry allows goes over a line. The heaviest set, Input
-  // gate, Formant without Autotune (which pays the pitch stage), Unison, MOB, Distortion, Gate, Chasm and
+  // gate, Formant Shift without Autotune (which pays the pitch stage), Unison, MOB, Distortion, Gate, Chasm and
   // Chatter, sits inside both lines, and layoutValid accepts it.
-  const Layout heavyBloom = {{Card::InputGate, Card::Formant, Card::Unison, Card::Crowd, Card::Gate, Card::Distortion,
+  const Layout heavyBloom = {{Card::InputGate, Card::FormantShift, Card::Unison, Card::Crowd, Card::Gate, Card::Distortion,
                               Card::Bloom, Card::ReverbChasm}};
   const LayoutCost heavyCost = layoutCost(heavyBloom);
   check(heavyCost.avg <= costs::kBudgetAvgPercent && heavyCost.worst <= costs::kBudgetWorstPercent &&
@@ -398,11 +398,11 @@ void checkComposeToggles() {
   const Layout layout = defaultLayout();
   const ChainSnapshot off = composeSnapshot(layout, panelWithToggles(false), Settings(), BenchOverrides());
   check(!off.params.distortion.on && !off.params.unison.on && !off.params.reverb.on && !off.params.gate.on &&
-            !off.params.pitchCards.autotune.on && !off.params.pitchCards.octave.on,
+            !off.params.pitchCards.autotune.on && !off.params.pitchCards.pitchShift.on,
         "toggles off leave every stage off");
   const ChainSnapshot on = composeSnapshot(layout, panelWithToggles(true), Settings(), BenchOverrides());
   check(on.params.distortion.on && on.params.unison.on && on.params.reverb.on && on.params.gate.on &&
-            on.params.pitchCards.autotune.on && on.params.pitchCards.octave.on,
+            on.params.pitchCards.autotune.on && on.params.pitchCards.pitchShift.on,
         "toggles on turn every stage on");
   check(on.layout.card == layout.card, "snapshot carries the layout");
 }
@@ -419,37 +419,37 @@ void checkComposeCrowd() {
         "compose: Crowd knob A is DIVERGE and knob B is the VOICES step");
   panel.toggle[3] = true;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(snap.params.crowd.on && !snap.params.pitchCards.autotune.on && !snap.params.pitchCards.octave.on,
+  check(snap.params.crowd.on && !snap.params.pitchCards.autotune.on && !snap.params.pitchCards.pitchShift.on,
         "compose: Crowd card on sets its flag and no pitch toggle");
   check(snap.slotOn[3], "compose: the Crowd card's slot reads on");
 }
 
-// Formant in slot 3 reads its knobs and toggle from slot 3's pots.
-void checkComposeSlot3Formant() {
+// Formant Shift in slot 3 reads its knobs and toggle from slot 3's pots.
+void checkComposeSlot3FormantShift() {
   PanelReading panel = panelWithToggles(false);
   Layout layout = defaultLayout();
 
-  layout.card[2] = Card::Formant;
+  layout.card[2] = Card::FormantShift;
   panel.knob[2] = {4.0f, 0.4f};  // SHIFT position 4 is -3 st
   ChainSnapshot snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
   check(!snap.params.pitchCards.formant.on && snap.params.pitchCards.formant.shiftSt == -3 &&
             std::fabs(snap.params.pitchCards.formant.mix - 0.4f) < 1e-6f,
-        "compose: Formant in slot 3 reads SHIFT and MIX from slot 3's pots, off with its toggle");
+        "compose: Formant Shift in slot 3 reads SHIFT and MIX from slot 3's pots, off with its toggle");
   panel.toggle[2] = true;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
   check(snap.params.pitchCards.formant.on && snap.slotOn[2] && !snap.params.pitchCards.autotune.on &&
-            !snap.params.pitchCards.octave.on && !snap.params.crowd.on,
-        "compose: Formant's toggle sets formant.on alone, beside Autotune and Octave left off");
-  layout.card[2] = Card::Octave;
+            !snap.params.pitchCards.pitchShift.on && !snap.params.crowd.on,
+        "compose: Formant Shift's toggle sets formant.on alone, beside Autotune and Pitch Shift left off");
+  layout.card[2] = Card::PitchShift;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(snap.params.pitchCards.octave.on && !snap.params.pitchCards.formant.on,
-        "compose: Octave back in slot 3 sets octave.on and leaves Formant off");
-  check(!snap.params.follower.placed, "compose: with Octave in slot 3 no envelope drives SHIFT");
+  check(snap.params.pitchCards.pitchShift.on && !snap.params.pitchCards.formant.on,
+        "compose: Pitch Shift back in slot 3 sets pitchShift.on and leaves Formant Shift off");
+  check(!snap.params.follower.placed, "compose: with Pitch Shift in slot 3 no envelope drives SHIFT");
 
   layout.card[2] = Card::FormantFollower;
   panel.knob[2] = {0.75f, 0.6f};
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(snap.params.follower.placed && snap.params.pitchCards.formant.on && !snap.params.pitchCards.octave.on &&
+  check(snap.params.follower.placed && snap.params.pitchCards.formant.on && !snap.params.pitchCards.pitchShift.on &&
             std::fabs(snap.params.follower.sensitivity - 0.75f) < 1e-6f && std::fabs(snap.params.follower.rangeSt - 2.4f) < 1e-5f,
         "compose: Apraxia in slot 3 reads SENSITIVITY and RANGE from slot 3's pots and drives the Formant voice");
 }
@@ -466,7 +466,7 @@ void checkComposeSlot7Cards() {
   ChainSnapshot snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
   check(snap.params.lofi.on && std::fabs(snap.params.lofi.tone - 0.25f) < 1e-6f &&
             std::fabs(snap.params.lofi.amount - 0.75f) < 1e-6f && !snap.params.pitchCards.formant.on,
-        "compose: Lo-fi in slot 7 reads TONE and AMOUNT, and Formant's flag is not set by the slot");
+        "compose: Lo-fi in slot 7 reads TONE and AMOUNT, and Formant Shift's flag is not set by the slot");
 
   layout.card[6] = Card::Bloom;
   panel.knob[6] = {0.5f, 0.6f};
@@ -532,26 +532,26 @@ void checkComposeBench() {
   snap = composeSnapshot(layout, panelWithToggles(true), eqStrong, bench);
   check(!snap.params.eq.on, "eqOff forces CLEANUP EQ off");
 
-  // Octave semitones (stepped, slot index 2) and Unison depth (continuous, index 3) read the top position.
+  // Pitch Shift semitones (stepped, slot index 2) and Unison depth (continuous, index 3) read the top position.
   PanelReading low;
   bench = BenchOverrides();
   bench.knobsPinned = true;
   const ChainSnapshot pinned = composeSnapshot(layout, low, Settings(), bench);
   ChainParams expect;
-  applyKnob(Card::Octave, 0, 24.0f, expect);
+  applyKnob(Card::PitchShift, 0, 24.0f, expect);
   applyKnob(Card::Unison, 1, 1.0f, expect);
-  check(pinned.params.pitchCards.octave.semitones == expect.pitchCards.octave.semitones &&
-            pinned.params.pitchCards.octave.semitones == 12,
+  check(pinned.params.pitchCards.pitchShift.semitones == expect.pitchCards.pitchShift.semitones &&
+            pinned.params.pitchCards.pitchShift.semitones == 12,
         "pinned stepped knob sits on its last step");
   check(std::fabs(pinned.params.unison.depth - expect.unison.depth) < 1e-6f, "pinned continuous knob sits at 1.0");
   const ChainSnapshot live = composeSnapshot(layout, low, Settings(), BenchOverrides());
-  check(live.params.pitchCards.octave.semitones == -12, "unpinned stepped knob follows the panel");
+  check(live.params.pitchCards.pitchShift.semitones == -12, "unpinned stepped knob follows the panel");
 }
 
 // The force-on mask turns a slot on against a toggle that reads off, and a force-off bit still wins.
 // slots_live and knobs_live hand the panel back.
 void checkComposeBenchLevers() {
-  const Layout layout = defaultLayout();  // slot index 5 is Distortion, 3 Unison, 2 Octave
+  const Layout layout = defaultLayout();  // slot index 5 is Distortion, 3 Unison, 2 Pitch Shift
   const PanelReading toggleOff = panelWithToggles(false);
 
   BenchOverrides bench;
@@ -563,7 +563,7 @@ void checkComposeBenchLevers() {
   bench.slotsForcedOn = 0xFF;
   snap = composeSnapshot(layout, toggleOff, Settings(), bench);
   check(snap.params.distortion.on && snap.params.unison.on && snap.params.reverb.on && snap.params.gate.on &&
-            snap.params.pitchCards.autotune.on && snap.params.pitchCards.octave.on,
+            snap.params.pitchCards.autotune.on && snap.params.pitchCards.pitchShift.on,
         "all eight slots forced on turn every stage on");
 
   bench.slotsOff = 1u << 5;
@@ -579,21 +579,21 @@ void checkComposeBenchLevers() {
   snap = composeSnapshot(layout, panelWithToggles(true), Settings(), bench);
   check(snap.params.distortion.on && snap.params.unison.on, "slotsLive lets an on toggle turn the slot on");
 
-  // Octave semitones is stepped (25 steps, slot index 2, knob index 0), Unison depth continuous
+  // Pitch Shift semitones is stepped (25 steps, slot index 2, knob index 0), Unison depth continuous
   // (slot index 3, knob index 1).
   const PanelReading low;
   bench = BenchOverrides();
   bench.pinKnob(2, 0, 50);
   snap = composeSnapshot(layout, low, Settings(), bench);
-  check(snap.params.pitchCards.octave.semitones == 0, "a stepped pin at 50 % lands on the middle step");
+  check(snap.params.pitchCards.pitchShift.semitones == 0, "a stepped pin at 50 % lands on the middle step");
   bench.pinKnob(2, 0, 0);
-  check(composeSnapshot(layout, low, Settings(), bench).params.pitchCards.octave.semitones == -12,
+  check(composeSnapshot(layout, low, Settings(), bench).params.pitchCards.pitchShift.semitones == -12,
         "a stepped pin at 0 % lands on the first step");
   bench.pinKnob(2, 0, 100);
-  check(composeSnapshot(layout, low, Settings(), bench).params.pitchCards.octave.semitones == 12,
+  check(composeSnapshot(layout, low, Settings(), bench).params.pitchCards.pitchShift.semitones == 12,
         "a stepped pin at 100 % lands on the last step");
   bench.pinKnob(2, 0, 55);  // 0.55 * 24 = 13.2 rounds to step 13, which is +1 semitone
-  check(composeSnapshot(layout, low, Settings(), bench).params.pitchCards.octave.semitones == 1,
+  check(composeSnapshot(layout, low, Settings(), bench).params.pitchCards.pitchShift.semitones == 1,
         "a stepped pin rounds to the nearest step");
 
   ChainParams expect;
@@ -602,9 +602,9 @@ void checkComposeBenchLevers() {
   snap = composeSnapshot(layout, low, Settings(), bench);
   check(std::fabs(snap.params.unison.depth - expect.unison.depth) < 1e-6f, "a continuous pin at 25 % sits at 0.25");
   PanelReading mixed;
-  mixed.knob[2][1] = 0.4f;  // Octave MIX, the other knob of the pinned Octave semitones
+  mixed.knob[2][1] = 0.4f;  // Pitch Shift MIX, the other knob of the pinned Pitch Shift semitones
   snap = composeSnapshot(layout, mixed, Settings(), bench);
-  check(std::fabs(snap.params.pitchCards.octave.mix - 0.4f) < 1e-6f && snap.params.pitchCards.octave.semitones == 1,
+  check(std::fabs(snap.params.pitchCards.pitchShift.mix - 0.4f) < 1e-6f && snap.params.pitchCards.pitchShift.semitones == 1,
         "a pin on one knob leaves the card's other knob on the panel");
 
   // A per-knob pin wins over pin-at-top; an unpinned knob still goes to the top.
@@ -614,7 +614,7 @@ void checkComposeBenchLevers() {
   snap = composeSnapshot(layout, low, Settings(), bench);
   ChainParams top;
   applyKnob(Card::Unison, 1, 1.0f, top);
-  check(snap.params.pitchCards.octave.semitones == 0 && std::fabs(snap.params.unison.depth - top.unison.depth) < 1e-6f,
+  check(snap.params.pitchCards.pitchShift.semitones == 0 && std::fabs(snap.params.unison.depth - top.unison.depth) < 1e-6f,
         "a per-knob pin wins over pin-at-top and the other knobs stay at the top");
 
   bench.knobsLive();
@@ -622,7 +622,7 @@ void checkComposeBenchLevers() {
   snap = composeSnapshot(layout, low, Settings(), bench);
   ChainParams zero;
   applyKnob(Card::Unison, 1, 0.0f, zero);
-  check(snap.params.pitchCards.octave.semitones == -12 && std::fabs(snap.params.unison.depth - zero.unison.depth) < 1e-6f,
+  check(snap.params.pitchCards.pitchShift.semitones == -12 && std::fabs(snap.params.unison.depth - zero.unison.depth) < 1e-6f,
         "knobsLive hands the knobs back to the panel");
 }
 
@@ -752,89 +752,89 @@ void checkSwapUnisonCrowd() {
         "action: SwapUnisonCrowd changes no setting");
 }
 
-void checkOctaveFormantSlot() {
+void checkPitchFormantSlot() {
   Layout layout = defaultLayout();
-  check(octaveFormantSlot(layout) == 2, "octaveFormantSlot: the default layout has Octave in slot 3");
-  layout.card[2] = Card::Formant;
-  check(octaveFormantSlot(layout) == 2, "octaveFormantSlot: Formant counts as well");
+  check(pitchFormantSlot(layout) == 2, "pitchFormantSlot: the default layout has Pitch Shift in slot 3");
+  layout.card[2] = Card::FormantShift;
+  check(pitchFormantSlot(layout) == 2, "pitchFormantSlot: Formant Shift counts as well");
   layout.card[2] = Card::Empty;
-  check(octaveFormantSlot(layout) == -1, "octaveFormantSlot: -1 when no slot holds either");
-  layout.card[5] = Card::Formant;
-  check(octaveFormantSlot(layout) == 5, "octaveFormantSlot: the slot that holds it, wherever it is");
-  layout.card[1] = Card::Octave;
-  check(octaveFormantSlot(layout) == 1, "octaveFormantSlot: the first slot when both are placed");
+  check(pitchFormantSlot(layout) == -1, "pitchFormantSlot: -1 when no slot holds either");
+  layout.card[5] = Card::FormantShift;
+  check(pitchFormantSlot(layout) == 5, "pitchFormantSlot: the slot that holds it, wherever it is");
+  layout.card[1] = Card::PitchShift;
+  check(pitchFormantSlot(layout) == 1, "pitchFormantSlot: the first slot when both are placed");
   layout.card[0] = Card::FormantFollower;
-  check(octaveFormantSlot(layout) == 0, "octaveFormantSlot: Apraxia counts as well");
+  check(pitchFormantSlot(layout) == 0, "pitchFormantSlot: Apraxia counts as well");
 }
 
-void checkSwapOctaveFormant() {
+void checkSwapPitchFormant() {
   Settings s;
   const Settings before = s;
 
   // The default layout has room for each card, so every step of the cycle is taken.
   Layout layout = defaultLayout();
   Layout formant = layout;
-  formant.card[2] = Card::Formant;
+  formant.card[2] = Card::FormantShift;
   Layout follower = layout;
   follower.card[2] = Card::FormantFollower;
   check(layoutValid(formant).ok() && layoutValid(follower).ok(),
-        "action: the default layout with Formant or Apraxia in slot 3 passes the placement rules");
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == formant,
-        "action: SwapOctaveFormant turns Octave into Formant in its slot and touches no other slot");
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == follower,
-        "action: then Formant into Apraxia");
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == defaultLayout(),
-        "action: and Apraxia back into Octave");
+        "action: the default layout with Formant Shift or Apraxia in slot 3 passes the placement rules");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == formant,
+        "action: SwapPitchFormant turns Pitch Shift into Formant Shift in its slot and touches no other slot");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == follower,
+        "action: then Formant Shift into Apraxia");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == defaultLayout(),
+        "action: and Apraxia back into Pitch Shift");
 
-  Layout moved = defaultLayout();  // Octave in slot 6, with Empty in slot 3
+  Layout moved = defaultLayout();  // Pitch Shift in slot 6, with Empty in slot 3
   moved.card[2] = Card::Empty;
-  moved.card[5] = Card::Octave;
-  Layout movedFormant = moved;
-  movedFormant.card[5] = Card::Formant;
-  check(layoutValid(moved).ok() && ui::applyAction(UiAction::SwapOctaveFormant, s, moved) == ui::ApplyResult::LayoutChanged &&
-            moved == movedFormant,
-        "action: SwapOctaveFormant swaps in the slot that holds the card, wherever it is");
+  moved.card[5] = Card::PitchShift;
+  Layout movedFormantShift = moved;
+  movedFormantShift.card[5] = Card::FormantShift;
+  check(layoutValid(moved).ok() && ui::applyAction(UiAction::SwapPitchFormant, s, moved) == ui::ApplyResult::LayoutChanged &&
+            moved == movedFormantShift,
+        "action: SwapPitchFormant swaps in the slot that holds the card, wherever it is");
 
   Layout neither = defaultLayout();
   neither.card[2] = Card::Empty;
   const Layout neitherBefore = neither;
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
-        "action: SwapOctaveFormant changes nothing when no slot holds either card");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
+        "action: SwapPitchFormant changes nothing when no slot holds either card");
 
-  // Formant in slot 2 and Octave in slot 3: the finder names slot 2, and the cycle passes over Octave,
+  // Formant Shift in slot 2 and Pitch Shift in slot 3: the finder names slot 2, and the cycle passes over Pitch Shift,
   // which would repeat.
   Layout both = defaultLayout();
-  both.card[1] = Card::Formant;
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, both) == ui::ApplyResult::LayoutChanged &&
-            both.card[1] == Card::FormantFollower && both.card[2] == Card::Octave,
-        "action: SwapOctaveFormant turns Formant into Apraxia beside Octave");
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, both) == ui::ApplyResult::LayoutChanged &&
-            both.card[1] == Card::Formant && both.card[2] == Card::Octave,
-        "action: and passes over Octave, which would repeat, back to Formant");
+  both.card[1] = Card::FormantShift;
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, both) == ui::ApplyResult::LayoutChanged &&
+            both.card[1] == Card::FormantFollower && both.card[2] == Card::PitchShift,
+        "action: SwapPitchFormant turns Formant Shift into Apraxia beside Pitch Shift");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, both) == ui::ApplyResult::LayoutChanged &&
+            both.card[1] == Card::FormantShift && both.card[2] == Card::PitchShift,
+        "action: and passes over Pitch Shift, which would repeat, back to Formant Shift");
 
-  // Octave in slot 2 and Formant in slot 3: Formant would repeat, and Apraxia plays Formant's voice.
+  // Pitch Shift in slot 2 and Formant Shift in slot 3: Formant Shift would repeat, and Apraxia plays its voice.
   Layout repeat = defaultLayout();
-  repeat.card[1] = Card::Octave;
-  repeat.card[2] = Card::Formant;
+  repeat.card[1] = Card::PitchShift;
+  repeat.card[2] = Card::FormantShift;
   const Layout repeatBefore = repeat;
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, repeat) == ui::ApplyResult::None && repeat == repeatBefore,
-        "action: SwapOctaveFormant changes nothing when each other card would repeat");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, repeat) == ui::ApplyResult::None && repeat == repeatBefore,
+        "action: SwapPitchFormant changes nothing when each other card would repeat");
 
   // A layout the box would not load stays as it is. No layout goes over a CPU line with the stress-run
   // rows, so this one holds two reverb cards, which the swap cannot cure.
-  Layout unloadable = {{Card::InputGate, Card::ReverbSpring, Card::Formant, Card::Crowd, Card::Slapback, Card::Distortion,
+  Layout unloadable = {{Card::InputGate, Card::ReverbSpring, Card::FormantShift, Card::Crowd, Card::Slapback, Card::Distortion,
                         Card::Unison, Card::ReverbChasm}};
-  Layout withOctave = unloadable;
-  withOctave.card[2] = Card::Octave;
-  check(!layoutValid(unloadable).ok() && !layoutValid(withOctave).ok(),
-        "action: the layout with two reverb cards would not load with Formant or with Octave");
+  Layout withPitchShift = unloadable;
+  withPitchShift.card[2] = Card::PitchShift;
+  check(!layoutValid(unloadable).ok() && !layoutValid(withPitchShift).ok(),
+        "action: the layout with two reverb cards would not load with Formant Shift or with Pitch Shift");
   const Layout unloadableBefore = unloadable;
-  check(ui::applyAction(UiAction::SwapOctaveFormant, s, unloadable) == ui::ApplyResult::None && unloadable == unloadableBefore,
-        "action: SwapOctaveFormant leaves a layout the box would not load as it is");
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, unloadable) == ui::ApplyResult::None && unloadable == unloadableBefore,
+        "action: SwapPitchFormant leaves a layout the box would not load as it is");
 
   check(s.outputLevel == before.outputLevel && s.inputJack == before.inputJack &&
             s.cleanupEq == before.cleanupEq && s.topSwitch == before.topSwitch && s.debug == before.debug,
-        "action: SwapOctaveFormant changes no setting");
+        "action: SwapPitchFormant changes no setting");
 }
 
 // Growl is Distortion's alternate in slot 6. The layout takes it, pays a tracker of its own for it (or reads
@@ -881,8 +881,8 @@ void checkSlot7CardSlot() {
     layout.card[6] = c;
     check(slot7CardSlot(layout) == 6, "slot7CardSlot: Lo-fi and Chatter count as well");
   }
-  layout.card[6] = Card::Formant;
-  check(slot7CardSlot(layout) == -1, "slot7CardSlot: Formant does not count");
+  layout.card[6] = Card::FormantShift;
+  check(slot7CardSlot(layout) == -1, "slot7CardSlot: Formant Shift does not count");
   layout.card[6] = Card::Empty;
   check(slot7CardSlot(layout) == -1, "slot7CardSlot: -1 when no slot holds one of the three");
   layout.card[4] = Card::Bloom;
@@ -909,7 +909,7 @@ void checkCycleSlot7Card() {
             s.debug == before.debug,
         "action: CycleSlot7Card touches no other slot and no setting");
 
-  Layout moved = defaultLayout();  // the card in slot 3, Octave's, with Gate gone from slot 7
+  Layout moved = defaultLayout();  // the card in slot 3, Pitch Shift's, with Gate gone from slot 7
   moved.card[2] = Card::Lofi;
   moved.card[6] = Card::Empty;
   check(ui::applyAction(UiAction::CycleSlot7Card, s, moved) == ui::ApplyResult::LayoutChanged &&
@@ -985,7 +985,7 @@ void checkLayoutAndCompose() {
   checkCrowdLayout();
   checkTrackerCost();
   checkTrackerCostMobAndGrowl();
-  checkTrackerCostFormant();
+  checkTrackerCostFormantShift();
   checkTrackerLayouts();
   checkSlot3Costs();
   checkSlot7Costs();
@@ -995,14 +995,14 @@ void checkLayoutAndCompose() {
   checkReverbSlot();
   checkUnisonCrowdSlot();
   checkSwapUnisonCrowd();
-  checkOctaveFormantSlot();
-  checkSwapOctaveFormant();
+  checkPitchFormantSlot();
+  checkSwapPitchFormant();
   checkGrowlSlot6();
   checkSlot7CardSlot();
   checkCycleSlot7Card();
   checkComposeToggles();
   checkComposeCrowd();
-  checkComposeSlot3Formant();
+  checkComposeSlot3FormantShift();
   checkComposeSlot7Cards();
   checkComposeInto();
   checkComposeBench();

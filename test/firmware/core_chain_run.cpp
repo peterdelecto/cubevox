@@ -31,10 +31,10 @@ using Block = std::array<float, kN>;
 // Holds the engines of one chain, built the way the board builds them. It is too big for the stack.
 struct Rig {
   std::unique_ptr<cv::AutotuneFx> autotune = std::make_unique<cv::AutotuneFx>();
-  std::unique_ptr<cv::OctaveFx> octave = std::make_unique<cv::OctaveFx>();
+  std::unique_ptr<cv::PitchShiftFx> pitchShift = std::make_unique<cv::PitchShiftFx>();
   std::unique_ptr<cv::Unison> unison = std::make_unique<cv::Unison>();
   std::unique_ptr<cv::Distortion> distortion = std::make_unique<cv::Distortion>();
-  ChainEngines engines{*autotune, *octave, *unison, *distortion};
+  ChainEngines engines{*autotune, *pitchShift, *unison, *distortion};
   SlotFades fades;
 };
 
@@ -185,13 +185,13 @@ void checkEmptyAndPitchCards() {
             path.upstream.result == &rig->engines.autotune.pitch(),
         "stage: Autotune runs its own engine and hands its tracker on");
   out.fill(7.0f);
-  check(runStage(rig->engines, Card::Octave, in.data(), out.data(), kN, p, path) && !path.adjacent && out[0] != 7.0f,
+  check(runStage(rig->engines, Card::PitchShift, in.data(), out.data(), kN, p, path) && !path.adjacent && out[0] != 7.0f,
         "stage: a second pitch card in the same pass runs its own engine");
-  PitchPath octaveOnly;
-  check(runStage(rig->engines, Card::Octave, in.data(), out.data(), kN, p, octaveOnly) && !octaveOnly.autotuneAhead,
-        "stage: Octave alone runs, and hands nothing on with no Autotune ahead");
-  check(runStage(rig->engines, Card::Formant, in.data(), out.data(), kN, p, octaveOnly),
-        "stage: Formant runs its own engine");
+  PitchPath pitchShiftOnly;
+  check(runStage(rig->engines, Card::PitchShift, in.data(), out.data(), kN, p, pitchShiftOnly) && !pitchShiftOnly.autotuneAhead,
+        "stage: Pitch Shift alone runs, and hands nothing on with no Autotune ahead");
+  check(runStage(rig->engines, Card::FormantShift, in.data(), out.data(), kN, p, pitchShiftOnly),
+        "stage: Formant Shift runs its own engine");
 }
 
 // The walk equals the chain run by hand, whichever side the last writing stage left the block on.
@@ -259,10 +259,10 @@ void checkOffTailIsGuardedBlock() {
   check(same, "chain: with CLEANUP EQ off the output is the block the guard passed, bit for bit");
 }
 
-// Autotune and Octave in one layout each run their own engine on the block the slot ahead hands them: the
-// chain's output is Autotune's engine run by hand, then Octave's on its output.
+// Autotune and Pitch Shift in one layout each run their own engine on the block the slot ahead hands them: the
+// chain's output is Autotune's engine run by hand, then Pitch Shift's on its output.
 void checkPitchCardsInSeries() {
-  const ChainSnapshot snap = snapshotFor(layoutOf({Card::Autotune, Card::Octave}), 0.5f, false);
+  const ChainSnapshot snap = snapshotFor(layoutOf({Card::Autotune, Card::PitchShift}), 0.5f, false);
   auto chain = newRig();
   auto direct = newRig();
   bool same = true;
@@ -273,11 +273,11 @@ void checkPitchCardsInSeries() {
     Block tuned{};
     Block want{};
     direct->engines.autotune.process(in.data(), tuned.data(), kN, snap.params.pitchCards.autotune);
-    direct->engines.octave.process(tuned.data(), want.data(), kN, snap.params.pitchCards.octave);
+    direct->engines.pitchShift.process(tuned.data(), want.data(), kN, snap.params.pitchCards.pitchShift);
     same = same && run.out == want;
     moved = moved || maxAbsDiff(run.out, in) > 0.01f;
   }
-  check(same && moved, "chain: Autotune and Octave each run their own engine, Octave on Autotune's output");
+  check(same && moved, "chain: Autotune and Pitch Shift each run their own engine, Pitch Shift on Autotune's output");
 }
 
 // A Growl card keeps a ring of its own input. While its slot sits settled off, each block clears a slice of
@@ -911,31 +911,31 @@ void checkInputGateOffInPause() {
         "slot flip: the Input gate switched off in a pause brings the floor up inside the fade and holds it within 1 dB");
 }
 
-// Each pitch card fades its own slot. With Autotune off and Octave on, Autotune's slot sits on the dry
-// input and Octave's runs its engine. When Octave's toggle goes off its slot runs the 6 fade blocks and
+// Each pitch card fades its own slot. With Autotune off and Pitch Shift on, Autotune's slot sits on the dry
+// input and Pitch Shift's runs its engine. When Pitch Shift's toggle goes off its slot runs the 6 fade blocks and
 // then passes the dry input bit for bit, with Autotune's slot untouched.
 void checkPitchCardToggles() {
-  const Layout layout = layoutOf({Card::Autotune, Card::Octave});
+  const Layout layout = layoutOf({Card::Autotune, Card::PitchShift});
   Toggles bothOff = allToggles(false);
-  Toggles octaveOnly = bothOff;
-  octaveOnly[1] = true;
-  ChainSnapshot snapOctave = snapshotToggles(layout, 0.5f, octaveOnly);
-  snapOctave.params.pitchCards.octave.semitones = 12;
-  snapOctave.params.pitchCards.octave.mix = 1.0f;
+  Toggles pitchShiftOnly = bothOff;
+  pitchShiftOnly[1] = true;
+  ChainSnapshot snapPitchShift = snapshotToggles(layout, 0.5f, pitchShiftOnly);
+  snapPitchShift.params.pitchCards.pitchShift.semitones = 12;
+  snapPitchShift.params.pitchCards.pitchShift.mix = 1.0f;
   ChainSnapshot snapOff = snapshotToggles(layout, 0.5f, bothOff);
-  snapOff.params.pitchCards.octave.semitones = 12;
-  snapOff.params.pitchCards.octave.mix = 1.0f;
+  snapOff.params.pitchCards.pitchShift.semitones = 12;
+  snapOff.params.pitchCards.pitchShift.mix = 1.0f;
 
   auto rig = newRig();
   bool running = true;
   for (int b = 0; b < 60; ++b) {
     const Block in = tone(b, 0.3f);
-    const Run run = runBlock(*rig, snapOctave, in, StillClock());
+    const Run run = runBlock(*rig, snapPitchShift, in, StillClock());
     if (b >= 40) running = running && run.out != in;  // the ring holds the taps' reach after 31 blocks
   }
-  check(running, "slot flip: with Autotune off and Octave on, Octave's engine runs in its own slot");
+  check(running, "slot flip: with Autotune off and Pitch Shift on, Pitch Shift's engine runs in its own slot");
   check(rig->fades.level(0) == 0 && rig->fades.level(1) == kSlotFadeBlocks,
-        "slot flip: Octave's toggle fades Octave's slot only, and Autotune's slot sits on the dry input");
+        "slot flip: Pitch Shift's toggle fades Pitch Shift's slot only, and Autotune's slot sits on the dry input");
 
   int engineBlocks = 0;
   bool dryAfter = true;
@@ -946,13 +946,13 @@ void checkPitchCardToggles() {
     if (b >= 60 + kSlotFadeBlocks) dryAfter = dryAfter && run.out == in;
   }
   check(engineBlocks == kSlotFadeBlocks && dryAfter,
-        "slot flip: with Octave's toggle off its slot runs for the 6 fade blocks, then passes the dry input bit for bit");
+        "slot flip: with Pitch Shift's toggle off its slot runs for the 6 fade blocks, then passes the dry input bit for bit");
 }
 
-// A toggle fades only its own card's slot: Autotune, Octave and Formant side by side, with each toggle flipped
+// A toggle fades only its own card's slot: Autotune, Pitch Shift and Formant Shift side by side, with each toggle flipped
 // in turn, move the level of the one slot and leave the other two where they were.
 void checkPitchTogglesFadeOwnSlot() {
-  const Layout layout = layoutOf({Card::Autotune, Card::Octave, Card::Formant});
+  const Layout layout = layoutOf({Card::Autotune, Card::PitchShift, Card::FormantShift});
   auto rig = newRig();
   Toggles t = allToggles(false);
   rig->fades.settle(t);
@@ -997,12 +997,12 @@ double tailDb(const std::vector<float>& x, int blocks) {
 }
 
 // The wet's share of a pitch card's slot at the end of the last block: the card's own crossfade times the
-// slot fade's engine gain. Octave's equal-power wet gain comes from its latency, which weights the voice's
+// slot fade's engine gain. Pitch Shift's equal-power wet gain comes from its latency, which weights the voice's
 // delay by that gain squared.
 double wetShare(const Rig& rig, Card card, int slot) {
   const double x = static_cast<double>(rig.fades.level(slot)) / kSlotFadeBlocks;
   const double slotGain = x * x * (3.0 - 2.0 * x);
-  if (card == Card::Octave) return slotGain * std::sqrt(static_cast<double>(rig.engines.octave.outputLatency()));
+  if (card == Card::PitchShift) return slotGain * std::sqrt(static_cast<double>(rig.engines.pitchShift.outputLatency()));
   return slotGain * static_cast<double>(rig.engines.formant.fade());
 }
 
@@ -1012,7 +1012,7 @@ double wetShare(const Rig& rig, Card card, int slot) {
 // 1. No block of the 150 ms after the toggle is exact zeros.
 // 2. The wet reaches within 1 dB of its share in the same layout settled on inside 30 ms of the toggle.
 // 3. From 0 to 150 ms the level never dips 3 dB under the lowest of the input, the settled card at the same
-//    block, and the settled card's own lowest level over the 200 ms before the toggle (Octave's grains beat on
+//    block, and the settled card's own lowest level over the 200 ms before the toggle (Pitch Shift's grains beat on
 //    a steady tone by several dB). Apraxia's settled card has its follower reset at the toggle, so its sweep
 //    drops the throat at the same block: the sweep's own level is the card, not the switch-on.
 // 4. The level never swells 6 dB over the higher of the input and the settled card.
@@ -1030,7 +1030,7 @@ void checkPitchCardSwitchOnFromRest() {
   double swell = 0.0;
   std::string dipCase = "none";
   std::string lateCase = "none";
-  for (Card card : {Card::Formant, Card::FormantFollower, Card::Octave}) {
+  for (Card card : {Card::FormantShift, Card::FormantFollower, Card::PitchShift}) {
     for (int ahead = 0; ahead < 3; ++ahead) {  // Autotune on, Autotune off, alone
       const Layout layout = ahead == 2 ? layoutOf({card}) : layoutOf({Card::Autotune, card});
       const int slot = ahead == 2 ? 0 : 1;
@@ -1224,15 +1224,15 @@ void checkCrowdPitchStage() {
         "crowd: ahead of Autotune with both on, Autotune plays no part in Mob's ring or tracker");
 
   const CrowdOutcome behind =
-      runCrowdLayout(layoutOf({Card::Autotune, Card::Octave, Card::Crowd}), togglesOn({2}), true);
+      runCrowdLayout(layoutOf({Card::Autotune, Card::PitchShift, Card::Crowd}), togglesOn({2}), true);
   check(behind.sameAsHand && behind.heard && behind.live,
-        "crowd: behind Autotune and Octave with only Mob on, Autotune's slot feeds its ring and tracker");
+        "crowd: behind Autotune and Pitch Shift with only Mob on, Autotune's slot feeds its ring and tracker");
 
   const CrowdOutcome all = runCrowdLayout(layoutOf({Card::Autotune, Card::Crowd}), togglesOn({0, 1}), true);
   check(all.sameAsHand && all.heard && all.live, "crowd: behind Autotune with both on, it reads Autotune's tracker and correction");
 
   auto rig = newRig();
-  const ChainSnapshot snap = snapshotCrowd(layoutOf({Card::Autotune, Card::Octave, Card::Crowd}), togglesOn({2}));
+  const ChainSnapshot snap = snapshotCrowd(layoutOf({Card::Autotune, Card::PitchShift, Card::Crowd}), togglesOn({2}));
   rig->fades.settle(snap.slotOn);
   for (int b = 0; b < kCrowdBlocks; ++b) runBlock(*rig, snap, tone(b, 0.3f), StillClock());
   check(rig->fades.level(0) == 0 && rig->engines.autotune.pitch().period > 0.0f,
@@ -1256,7 +1256,7 @@ void checkCrowdToggleOff() {
   check(rig->engines.crowd.leadGain() == 1.0f, "crowd: the engine ramped back to the lead alone before its slot stopped");
 }
 
-// Slot 3 is the third slot, index 2, where Formant stands in for Octave. Slot 7 is the seventh, index 6,
+// Slot 3 is the third slot, index 2, where Formant Shift stands in for Pitch Shift. Slot 7 is the seventh, index 6,
 // where Lo-fi and Chatter stand in for Gate.
 constexpr int kSlot3 = 2;
 constexpr int kSlot7 = 6;
@@ -1265,11 +1265,11 @@ constexpr int kSlot7 = 6;
 // voice sounds 22 ms after that, and the Chatter card's first capture lands at 40 to 50 ms and loops by about 110 ms.
 constexpr int kCardRunBlocks = 150;
 
-// A layout with `c` in its slot, slot 3 for Formant and the Formant follower and slot 7 for the others,
+// A layout with `c` in its slot, slot 3 for Formant Shift and the Formant follower and slot 7 for the others,
 // and every other slot empty.
 Layout soloLayout(Card c) {
   Layout layout = layoutOf({});
-  layout.card[c == Card::Formant || c == Card::FormantFollower ? kSlot3 : kSlot7] = c;
+  layout.card[c == Card::FormantShift || c == Card::FormantFollower ? kSlot3 : kSlot7] = c;
   return layout;
 }
 
@@ -1277,7 +1277,7 @@ Layout soloLayout(Card c) {
 Block soloEngine(Rig& rig, Card c, const ChainSnapshot& snap, const Block& in) {
   Block out{};
   switch (c) {
-    case Card::Formant:
+    case Card::FormantShift:
       rig.engines.formant.process(in.data(), out.data(), kN, snap.params.pitchCards.formant, cv::UpstreamPitch{});
       break;
     case Card::FormantFollower:
@@ -1293,11 +1293,11 @@ Block soloEngine(Rig& rig, Card c, const ChainSnapshot& snap, const Block& in) {
   return out;
 }
 
-// Formant and the Formant follower in slot 3 and Lo-fi and Chatter in slot 7 each run their engine, change
+// Formant Shift and the Formant follower in slot 3 and Lo-fi and Chatter in slot 7 each run their engine, change
 // the tone, and pass the dry input bit for bit once their toggle has been off for the fade. A reset clears
 // the Lo-fi and Chatter engines.
 void checkAppendedCardsRun() {
-  for (const Card c : {Card::Formant, Card::FormantFollower, Card::Lofi, Card::Bloom}) {
+  for (const Card c : {Card::FormantShift, Card::FormantFollower, Card::Lofi, Card::Bloom}) {
     const std::string name = cardDesc(c).name;
     const ChainSnapshot snap = snapshotToggles(soloLayout(c), 0.5f, allToggles(true));
     auto chain = newRig();
@@ -1351,8 +1351,8 @@ void checkAppendedCardsRun() {
 }
 
 // The slots of `snap` run by hand on `rig`'s own engines, each card's engine called on the block the slot
-// ahead hands it. The pitch path is kept as spec section 2 lays it out. It covers Autotune (with a Formant
-// directly behind it asking for its tracker), Octave, Formant, Mob with no Autotune ahead, and Distortion.
+// ahead hands it. The pitch path is kept as spec section 2 lays it out. It covers Autotune (with a Formant Shift
+// directly behind it asking for its tracker), Pitch Shift, Formant Shift, Mob with no Autotune ahead, and Distortion.
 Block walkSlotsByHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
   Block cur = in;
   bool autotuneAhead = false;
@@ -1369,7 +1369,7 @@ Block walkSlotsByHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
         for (int t = s + 1; t < kSlotCount; ++t) {
           const Card behind = snap.layout.card[static_cast<size_t>(t)];
           if (behind == Card::Empty) continue;
-          if (behind == Card::Formant) {
+          if (behind == Card::FormantShift) {
             need = {true, true, true};
             grid = rig.engines.formant.gridMarks();
             rig.engines.formant.feed(cur.data(), kN);
@@ -1383,15 +1383,15 @@ Block walkSlotsByHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
               &rig.engines.autotune, 1.0f, 1.0f};
         break;
       }
-      case Card::Octave:
-        rig.engines.octave.process(cur.data(), next.data(), kN, snap.params.pitchCards.octave);
+      case Card::PitchShift:
+        rig.engines.pitchShift.process(cur.data(), next.data(), kN, snap.params.pitchCards.pitchShift);
         adjacent = false;
         if (autotuneAhead) {
-          if (rig.engines.octave.leads()) up.shiftSemis += rig.engines.octave.intervalSemis();
-          up.latency += rig.engines.octave.outputLatency();
+          if (rig.engines.pitchShift.leads()) up.shiftSemis += rig.engines.pitchShift.intervalSemis();
+          up.latency += rig.engines.pitchShift.outputLatency();
         }
         break;
-      case Card::Formant:
+      case Card::FormantShift:
         rig.engines.formant.process(cur.data(), next.data(), kN, snap.params.pitchCards.formant,
                                     autotuneAhead && adjacent ? up : cv::UpstreamPitch{});
         adjacent = false;
@@ -1410,18 +1410,18 @@ Block walkSlotsByHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
 }
 
 // Each card's slot output equals its engine run by hand on that slot's input. The layouts are the audit's
-// 4a (Autotune 2, Distortion 3, Octave 4), 4b (Mob 2, Octave 3), 4c (Octave 2, Autotune 3) and 4d (Autotune 2,
-// Formant 3, Octave 4), where Formant sits directly behind Autotune and reads its tracker.
+// 4a (Autotune 2, Distortion 3, Pitch Shift 4), 4b (Mob 2, Pitch Shift 3), 4c (Pitch Shift 2, Autotune 3) and 4d (Autotune 2,
+// Formant Shift 3, Pitch Shift 4), where Formant Shift sits directly behind Autotune and reads its tracker.
 void checkSlotsEqualEngines() {
   struct Case {
     const char* name;
     Layout layout;
   };
   const Case cases[] = {
-      {"4a Autotune, Distortion, Octave", layoutOf({Card::Empty, Card::Autotune, Card::Distortion, Card::Octave})},
-      {"4b Mob, Octave", layoutOf({Card::Empty, Card::Crowd, Card::Octave})},
-      {"4c Octave, Autotune", layoutOf({Card::Empty, Card::Octave, Card::Autotune})},
-      {"4d Autotune, Formant, Octave", layoutOf({Card::Empty, Card::Autotune, Card::Formant, Card::Octave})},
+      {"4a Autotune, Distortion, Pitch Shift", layoutOf({Card::Empty, Card::Autotune, Card::Distortion, Card::PitchShift})},
+      {"4b Mob, Pitch Shift", layoutOf({Card::Empty, Card::Crowd, Card::PitchShift})},
+      {"4c Pitch Shift, Autotune", layoutOf({Card::Empty, Card::PitchShift, Card::Autotune})},
+      {"4d Autotune, Formant Shift, Pitch Shift", layoutOf({Card::Empty, Card::Autotune, Card::FormantShift, Card::PitchShift})},
   };
   for (const Case& k : cases) {
     const ChainSnapshot snap = snapshotToggles(k.layout, 0.5f, allToggles(true));
@@ -1441,21 +1441,21 @@ void checkSlotsEqualEngines() {
   }
 }
 
-// Formant joins Autotune's grain pass when it sits directly behind it: it reads Autotune's tracker, so its own
+// Formant Shift joins Autotune's grain pass when it sits directly behind it: it reads Autotune's tracker, so its own
 // tracker stays idle, and cuts its grains from Autotune's input. Anywhere else (a card between, Autotune behind
 // it, no Autotune) it runs a tracker and a ring of its own, and the chain still equals the engines run by hand.
-void checkFormantReusesTracker() {
+void checkFormantShiftReusesTracker() {
   struct Case {
     const char* name;
     Layout layout;
     bool reuses;
   };
   const Case cases[] = {
-      {"Formant directly behind Autotune", layoutOf({Card::Autotune, Card::Formant}), true},
-      {"Formant behind Autotune with an Empty slot between", layoutOf({Card::Autotune, Card::Empty, Card::Formant}), true},
-      {"Formant behind Autotune and Octave", layoutOf({Card::Autotune, Card::Octave, Card::Formant}), false},
-      {"Formant ahead of Autotune", layoutOf({Card::Formant, Card::Autotune}), false},
-      {"Formant alone", layoutOf({Card::Formant}), false},
+      {"Formant Shift directly behind Autotune", layoutOf({Card::Autotune, Card::FormantShift}), true},
+      {"Formant Shift behind Autotune with an Empty slot between", layoutOf({Card::Autotune, Card::Empty, Card::FormantShift}), true},
+      {"Formant Shift behind Autotune and Pitch Shift", layoutOf({Card::Autotune, Card::PitchShift, Card::FormantShift}), false},
+      {"Formant Shift ahead of Autotune", layoutOf({Card::FormantShift, Card::Autotune}), false},
+      {"Formant Shift alone", layoutOf({Card::FormantShift}), false},
   };
   for (const Case& k : cases) {
     const ChainSnapshot snap = snapshotToggles(k.layout, 0.5f, allToggles(true));
@@ -1471,19 +1471,19 @@ void checkFormantReusesTracker() {
     const bool ownRuns = chain->engines.formant.ownPitch().period > 0.0f;
     check(same, (std::string(k.name) + ": the chain equals the engines run by hand").c_str());
     check(ownRuns == !k.reuses,
-          (std::string(k.name) + (k.reuses ? ": Formant's own tracker stays idle" : ": Formant runs its own tracker")).c_str());
+          (std::string(k.name) + (k.reuses ? ": Formant Shift's own tracker stays idle" : ": Formant Shift runs its own tracker")).c_str());
     check(chain->engines.formant.groupedForTest() == k.reuses,
-          (std::string(k.name) + (k.reuses ? ": Formant cuts from Autotune's input" : ": Formant cuts from its own ring")).c_str());
+          (std::string(k.name) + (k.reuses ? ": Formant Shift cuts from Autotune's input" : ": Formant Shift cuts from its own ring")).c_str());
   }
 }
 
-// Owner rule (root CLAUDE.md, chain order): Formant's dry share is Autotune's output, never the raw input, and
+// Owner rule (root CLAUDE.md, chain order): Formant Shift's dry share is Autotune's output, never the raw input, and
 // a card between them ends the sharing. On a voice 37 cents sharp of D3, hard-tuned to C major, the raw input
 // and Autotune's output differ plainly.
 // 1. MIX 0: the pair's output is Autotune's output, bit for bit, and not the raw input.
 // 2. MIX 50 %, SHIFT 0 and -7: the pair's output carries the raw input's partials (k x 150 Hz) at least 30 dB
 //    under the corrected ones (k x 146.83 Hz), summed over the first six, so neither share is the raw input.
-// 3. Formant and Apraxia with Distortion between cut from their own slot input with their own tracker; with an
+// 3. Formant Shift and Apraxia with Distortion between cut from their own slot input with their own tracker; with an
 //    Empty slot between they share Autotune's cut.
 
 // The power of x[from, from + n) at hz under a Hann window, by the Goertzel recurrence.
@@ -1514,7 +1514,7 @@ double rawLeakDb(const std::vector<float>& x, size_t from, size_t n) {
 }
 
 void checkGrainPairRule() {
-  const Layout pair = layoutOf({Card::Autotune, Card::Formant});
+  const Layout pair = layoutOf({Card::Autotune, Card::FormantShift});
   constexpr int kBlocks = 900;
   constexpr int kFrom = 300;
   for (float mixKnob : {0.0f, 0.5f}) {
@@ -1561,7 +1561,7 @@ void checkGrainPairRule() {
     }
   }
 
-  for (Card card : {Card::Formant, Card::FormantFollower}) {
+  for (Card card : {Card::FormantShift, Card::FormantFollower}) {
     for (Card between : {Card::Distortion, Card::Empty}) {
       const Layout layout = layoutOf({Card::Autotune, between, card});
       const ChainSnapshot snap = snapshotToggles(layout, 0.5f, allToggles(true));
@@ -1596,7 +1596,7 @@ void checkApraxiaJoinsAutotunePass() {
 }
 
 // A 220 Hz voice of ten harmonics at 1/k that continues across blocks, peaking near `amp`. A sine would do
-// for a card that passes it, but the Formant card moves its one harmonic and the mix cancels it.
+// for a card that passes it, but the Formant Shift card moves its one harmonic and the mix cancels it.
 Block harmonics(int block, float amp) {
   constexpr double kPi = 3.14159265358979323846;
   Block x{};
@@ -1609,11 +1609,11 @@ Block harmonics(int block, float amp) {
   return x;
 }
 
-// The Autotune slot flipped on and off under a Formant card directly behind it, through the slot's fade and
+// The Autotune slot flipped on and off under a Formant Shift card directly behind it, through the slot's fade and
 // Autotune's own crossfade. The card plays the share of Autotune's input and the share of its corrected voice
 // at one delay, so for 300 ms after each flip the output's largest step stays at the settled outputs'.
-void checkAutotuneToggleUnderFormant() {
-  const Layout layout = layoutOf({Card::Autotune, Card::Formant});
+void checkAutotuneToggleUnderFormantShift() {
+  const Layout layout = layoutOf({Card::Autotune, Card::FormantShift});
   const ChainSnapshot off = snapshotToggles(layout, 0.5f, togglesOn({1}));
   const ChainSnapshot on = snapshotToggles(layout, 0.5f, togglesOn({0, 1}));
   constexpr int kWarm = 300;
@@ -1644,26 +1644,26 @@ void checkAutotuneToggleUnderFormant() {
     };
     worst = std::max(worst, windowStep(t) / std::max(windowStep(lo), windowStep(hi)));
   }
-  check(worst < 1.1f, "Autotune slot flipped under Formant: the largest step in 300 ms stays within 10 % of the settled outputs'");
+  check(worst < 1.1f, "Autotune slot flipped under Formant Shift: the largest step in 300 ms stays within 10 % of the settled outputs'");
 }
 
 // A Formant engine that joins Autotune's grain pass waits for the corrected voice once, so the delay the path
 // hands on to the cards behind equals Autotune's own latency. Behind a card in between, or ahead of nothing, it
 // cuts from its own ring and adds its whole lag on top.
-void checkGroupedFormantLatency() {
+void checkGroupedFormantShiftLatency() {
   struct Case {
     const char* name;
     Layout layout;
     bool grouped;
   };
   const Case cases[] = {
-      {"Formant directly behind Autotune", layoutOf({Card::Autotune, Card::Formant}), true},
-      {"Formant behind Autotune with an Empty slot between", layoutOf({Card::Autotune, Card::Empty, Card::Formant}), true},
-      {"Formant behind Autotune and Echo", layoutOf({Card::Autotune, Card::Slapback, Card::Formant}), false},
+      {"Formant Shift directly behind Autotune", layoutOf({Card::Autotune, Card::FormantShift}), true},
+      {"Formant Shift behind Autotune with an Empty slot between", layoutOf({Card::Autotune, Card::Empty, Card::FormantShift}), true},
+      {"Formant Shift behind Autotune and Echo", layoutOf({Card::Autotune, Card::Slapback, Card::FormantShift}), false},
   };
   for (const Case& k : cases) {
     const ChainSnapshot snap = snapshotFor(k.layout, 0.5f, false);
-    auto withFormant = newRig();
+    auto withFormantShift = newRig();
     auto autotuneOnly = newRig();
     float behind = 0.0f;
     float alone = 0.0f;
@@ -1680,13 +1680,13 @@ void checkGroupedFormantLatency() {
       StageContext ctx;
       ctx.tracker = {true, true, true};
       ctx.feedsFormant = k.grouped;
-      if (k.grouped) ctx.groupGrid = withFormant->engines.formant.gridMarks();
-      runStage(withFormant->engines, Card::Autotune, in.data(), mid.data(), kN, snap.params, path, ctx);
+      if (k.grouped) ctx.groupGrid = withFormantShift->engines.formant.gridMarks();
+      runStage(withFormantShift->engines, Card::Autotune, in.data(), mid.data(), kN, snap.params, path, ctx);
       Block cur = mid;
       for (int s = 0; s < kSlotCount; ++s) {
         const Card c = snap.layout.card[static_cast<size_t>(s)];
         if (c == Card::Autotune || c == Card::Empty) continue;
-        runStage(withFormant->engines, c, cur.data(), out.data(), kN, snap.params, path);
+        runStage(withFormantShift->engines, c, cur.data(), out.data(), kN, snap.params, path);
         cur = out;
       }
       behind = path.upstream.latency;
@@ -1701,9 +1701,9 @@ void checkGroupedFormantLatency() {
 }
 
 // Autotune's tracker runs with Autotune's toggle off while a reader behind it is on, and the slot passes the
-// dry input bit for bit. Formant directly behind reads that tracker and equals its engine run by hand on it.
+// dry input bit for bit. Formant Shift directly behind reads that tracker and equals its engine run by hand on it.
 void checkAutotuneTrackerForReaders() {
-  const Layout layout = layoutOf({Card::Autotune, Card::Formant});
+  const Layout layout = layoutOf({Card::Autotune, Card::FormantShift});
   const ChainSnapshot snap = snapshotToggles(layout, 0.5f, togglesOn({1}));
   auto chain = newRig();
   auto hand = newRig();
@@ -1727,11 +1727,11 @@ void checkAutotuneTrackerForReaders() {
     same = same && run.out == want;
     dry = dry && chain->fades.level(0) == 0;
   }
-  check(same && dry, "autotune: with its toggle off and Formant on behind it, the slot passes the dry input and Formant equals its engine");
+  check(same && dry, "autotune: with its toggle off and Formant Shift on behind it, the slot passes the dry input and Formant Shift equals its engine");
   check(chain->engines.autotune.pitch().period > 0.0f && chain->engines.formant.ownPitch().period == 0.0f,
-        "autotune: its tracker holds the period for Formant, whose own tracker stays idle");
+        "autotune: its tracker holds the period for Formant Shift, whose own tracker stays idle");
 
-  // With Formant off too, no reader is left: the Autotune slot passes its input, its tracker idles, and the
+  // With Formant Shift off too, no reader is left: the Autotune slot passes its input, its tracker idles, and the
   // engine keeps writing the slot's input into its ring, newest at the head.
   const ChainSnapshot none = snapshotToggles(layout, 0.5f, togglesOn({}));
   bool passes = true;
@@ -1750,7 +1750,7 @@ void checkAutotuneTrackerForReaders() {
   check(passes && holds && chain->engines.autotune.pitch().period == 0.0f,
         "autotune: with no reader on, a settled-off slot passes its input, idles its tracker and keeps writing its ring");
 
-  // Formant on at MIX 0 passes its input, so it reads nothing and Autotune's tracker stays idle.
+  // Formant Shift on at MIX 0 passes its input, so it reads nothing and Autotune's tracker stays idle.
   PanelReading panel;
   panel.toggle = togglesOn({1});
   for (auto& k : panel.knob) k.fill(0.5f);
@@ -1766,7 +1766,7 @@ void checkAutotuneTrackerForReaders() {
     plain = plain && runBlock(*quiet, mixZero, in, StillClock()).out == in;
   }
   check(mixZero.params.pitchCards.formant.mix == 0.0f && plain && quiet->engines.autotune.pitch().period == 0.0f,
-        "autotune: with Formant on at MIX 0 behind it, the chain passes the input and Autotune's tracker stays idle");
+        "autotune: with Formant Shift on at MIX 0 behind it, the chain passes the input and Autotune's tracker stays idle");
 }
 
 // Apraxia behind a Deepthroat-first layout: Deepthroat has no Autotune ahead, so Apraxia runs its own tracker
@@ -1929,8 +1929,8 @@ SourceRun runSource(const Layout& layout, const Toggles& toggles, int kBlocks = 
 
 // The Chatter card cuts its slices from its own input, the block leaving the slot ahead of it, so the
 // slices carry every card between the voice and the slot. With Distortion in slot 2 the slices equal the
-// distorted block and differ from the chain input; with Mob after Octave they equal Mob's output; with
-// Mob ahead of Octave they equal the block leaving slot 6; with the card in slot 1 they equal the
+// distorted block and differ from the chain input; with Mob after Pitch Shift they equal Mob's output; with
+// Mob ahead of Pitch Shift they equal the block leaving slot 6; with the card in slot 1 they equal the
 // chain input.
 void checkBloomSource() {
   Layout dist = layoutOf({Card::Empty, Card::Distortion});
@@ -1939,19 +1939,19 @@ void checkBloomSource() {
   check(d.slices >= 2 && d.matchesSlotInput && d.samples > 0 && d.differs > d.samples / 2,
         "chatter source: with Distortion ahead of it the slices equal the distorted block, not the chain input");
 
-  Layout behind = layoutOf({Card::InputGate, Card::Autotune, Card::Octave, Card::Crowd});
+  Layout behind = layoutOf({Card::InputGate, Card::Autotune, Card::PitchShift, Card::Crowd});
   behind.card[kSlot7] = Card::Bloom;
   const SourceRun a = runSource(behind, togglesOn({1, 2, 3, kSlot7}));
   check(a.slices >= 2 && a.matchesSlotInput && a.samples > 0 && a.differs > a.samples / 2,
         "chatter source: with Mob in slot 4 the slices equal Mob's output");
 
-  Layout crowdFirst = layoutOf({Card::InputGate, Card::Crowd, Card::Octave});
+  Layout crowdFirst = layoutOf({Card::InputGate, Card::Crowd, Card::PitchShift});
   crowdFirst.card[kSlot7] = Card::Bloom;
   const SourceRun c = runSource(crowdFirst, togglesOn({1, 2, kSlot7}), 600);
   check(c.slices >= 2 && c.matchesSlotInput && c.differs > c.samples / 2,
-        "chatter source: with Mob ahead of Octave, the slices equal the block leaving slot 6");
+        "chatter source: with Mob ahead of Pitch Shift, the slices equal the block leaving slot 6");
 
-  Layout early = layoutOf({Card::Bloom, Card::Empty, Card::Octave});
+  Layout early = layoutOf({Card::Bloom, Card::Empty, Card::PitchShift});
   const SourceRun first = runSource(early, togglesOn({0, 2}));
   check(first.slices >= 2 && first.matchesSlotInput && first.samples > 0,
         "chatter source: with the card in slot 1 the slices equal the chain input");
@@ -2014,11 +2014,11 @@ void checkChainRun() {
   checkCrowdToggleOff();
   checkAppendedCardsRun();
   checkSlotsEqualEngines();
-  checkFormantReusesTracker();
-  checkGroupedFormantLatency();
+  checkFormantShiftReusesTracker();
+  checkGroupedFormantShiftLatency();
   checkApraxiaJoinsAutotunePass();
   checkGrainPairRule();
-  checkAutotuneToggleUnderFormant();
+  checkAutotuneToggleUnderFormantShift();
   checkAutotuneTrackerForReaders();
   checkApraxiaBehindDeepthroat();
   checkBloomKey();

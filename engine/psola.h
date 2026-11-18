@@ -82,7 +82,7 @@ class PsolaVoiceT {
   void setTrim(float gain) { trim_ = gain; }
 
   // How far the voice lags the input at this period, in samples: the grain delay plus the period
-  // the voice plays at. The Formant card reads it to put its voice on the same sample.
+  // the voice plays at. The Formant Shift card reads it to put its voice on the same sample.
   float latency(float period) const { return grainDelay_ + PitchTracker::clampPeriod(period); }
 
   // n samples of the voice into out. first is the ring index of the first sample, which the ring

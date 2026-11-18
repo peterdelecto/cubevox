@@ -187,11 +187,11 @@ std::vector<Candidate> makeScreens() {
     out.push_back(std::move(s));
   }
   {
-    const Reading octave = readingFor(Card::Octave, 0, 0.0f);
-    const std::string name = slotText(octave.view.slot, upper(octave.card).c_str());
-    Candidate s{"B0octave", "B0 octave screen  7X12 gap 2"};
+    const Reading pitchShift = readingFor(Card::PitchShift, 0, 0.0f);
+    const std::string name = slotText(pitchShift.view.slot, upper(pitchShift.card).c_str());
+    Candidate s{"B0pitch-shift", "B0 pitch shift screen  7X12 gap 2"};
     drawNameRow(s, k7x12Gap2, name.c_str());
-    drawParamAndValue(s, octave);
+    drawParamAndValue(s, pitchShift);
     out.push_back(std::move(s));
   }
   return out;
@@ -263,11 +263,11 @@ std::vector<Candidate> makeTitleScreens() {
     out.push_back(std::move(s));
   }
   {
-    const Reading octave = readingFor(Card::Octave, 0, 0.0f);
-    const std::string name = slotText(octave.view.slot, upper(octave.card).c_str());
-    Candidate s{"C0octave", "C0 octave screen, SEMITONES"};
+    const Reading pitchShift = readingFor(Card::PitchShift, 0, 0.0f);
+    const std::string name = slotText(pitchShift.view.slot, upper(pitchShift.card).c_str());
+    Candidate s{"C0pitch-shift", "C0 pitch shift screen, SEMITONES"};
     drawBarRow(s, k7x12Gap2, name.c_str(), Bar::Full);
-    drawParamAndValue(s, octave);
+    drawParamAndValue(s, pitchShift);
     out.push_back(std::move(s));
   }
   {

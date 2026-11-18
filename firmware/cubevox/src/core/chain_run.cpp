@@ -136,10 +136,10 @@ void runFormant(ChainEngines& engines, const float* in, float* out, int n, const
 
 // Hands the Pitch Shift card's share of the pitch on. Its voice moves the pitch only while it carries half the
 // power, and delays the audio by its wet share. With no Autotune ahead nothing reads either.
-void handOnOctave(const ChainEngines& engines, PitchPath& path) {
+void handOnPitchShift(const ChainEngines& engines, PitchPath& path) {
   if (!path.autotuneAhead) return;
-  if (engines.octave.leads()) path.upstream.shiftSemis += engines.octave.intervalSemis();
-  path.upstream.latency += engines.octave.outputLatency();
+  if (engines.pitchShift.leads()) path.upstream.shiftSemis += engines.pitchShift.intervalSemis();
+  path.upstream.latency += engines.pitchShift.outputLatency();
 }
 
 // Runs the Chatter card. With an Input gate placed (`p.bloom.keyFromGate`), the gate's detector state is
@@ -156,7 +156,7 @@ void resetEngine(ChainEngines& engines, Engine e) {
   switch (e) {
     case Engine::InputGate: engines.inputGate.reset(); break;
     case Engine::Autotune: engines.autotune.reset(); break;
-    case Engine::Octave: engines.octave.reset(); break;
+    case Engine::PitchShift: engines.pitchShift.reset(); break;
     case Engine::Formant:
       engines.formant.reset();
       engines.follower.reset();
@@ -184,7 +184,7 @@ bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n,
       if (ctx.feedsFormant) engines.formant.feed(in, n);
       engines.autotune.process(in, out, n, p.pitchCards.autotune, ctx.tracker, ctx.groupGrid);
       break;
-    case Engine::Octave: engines.octave.process(in, out, n, p.pitchCards.octave); break;
+    case Engine::PitchShift: engines.pitchShift.process(in, out, n, p.pitchCards.pitchShift); break;
     case Engine::Formant: runFormant(engines, in, out, n, p, path); break;
     case Engine::Unison: engines.unison.process(in, out, n, p.unison); break;
     case Engine::Slapback: engines.slapback.process(in, out, n, p.slapback); break;
@@ -208,9 +208,9 @@ bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n,
       path.upstream = {&engines.autotune.pitch(), engines.autotune.correctionSemis(), engines.autotune.outputLatency(),
                        &engines.autotune, ctx.slotGain0, ctx.slotGain1};
       break;
-    case Engine::Octave:
+    case Engine::PitchShift:
       path.adjacent = false;
-      handOnOctave(engines, path);
+      handOnPitchShift(engines, path);
       break;
     case Engine::Formant:
       path.adjacent = false;
@@ -249,7 +249,7 @@ void restSlot(ChainEngines& engines, Engine e, const float* in, int n, PitchPath
       path.adjacent = true;
       path.upstream = {&engines.autotune.pitch(), 0.0f, 0.0f, nullptr, 0.0f, 0.0f};
       return;
-    case Engine::Octave: engines.octave.idle(in, n); break;
+    case Engine::PitchShift: engines.pitchShift.idle(in, n); break;
     case Engine::Formant: engines.formant.idle(in, n); break;
     case Engine::Crowd: engines.crowd.rest(); break;
     case Engine::Growl: engines.growl.rest(); break;  // the card keeps a ring of its own input
@@ -258,12 +258,12 @@ void restSlot(ChainEngines& engines, Engine e, const float* in, int n, PitchPath
   path.adjacent = false;
 }
 
-// The first block of a slot that sat settled off. Autotune, Octave and the Formant engine keep the ring
+// The first block of a slot that sat settled off. Autotune, Pitch Shift and the Formant engine keep the ring
 // they wrote while off and settled their crossfade when they stopped.
 void startSlot(ChainEngines& engines, Engine e) {
   switch (e) {
     case Engine::Autotune:
-    case Engine::Octave: break;
+    case Engine::PitchShift: break;
     case Engine::Formant: engines.follower.reset(); break;
     case Engine::Crowd: engines.crowd.switchOn(); break;  // keeps a ring the Autotune slot fed this block
     default: resetEngine(engines, e); break;

@@ -46,7 +46,7 @@ namespace {
 
 constexpr int kWindowW = 1440;
 constexpr int kWindowH = 840;  // owner's laptop shows ~847 px of window
-constexpr float kWideColumnW = 400.0f;     // second column (Octave, Unison) width
+constexpr float kWideColumnW = 400.0f;     // second column (Pitch Shift, Unison) width
 constexpr float kLabelW = 175.0f;          // room right of each slider for its label
 constexpr float kAutotuneKeyW = 80.0f;     // KEY combo width
 constexpr float kMeterW = 100.0f;
@@ -109,7 +109,7 @@ struct ProtoParams {
     inputGate.on = true;
     applyInputGateDefaults(inputGate);
     gate.on = false;
-    pitchCards.octave.on = false;
+    pitchCards.pitchShift.on = false;
     unison.on = false;
     distortion.on = false;
     reverb.on = false;
@@ -117,7 +117,7 @@ struct ProtoParams {
     slapback.on = true;
     eq.on = true;
     pitchCards.autotune.key = kStartKey;
-    pitchCards.octave.mix = cv::kOctaveDefaultMix;
+    pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;
     reverb.engine = cv::kReverbSpring;
     reverb.mix = 1.0f;
     reverb.time = 1.0f;  // full MIX with full decay, Adam's starting sound
@@ -350,7 +350,7 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
   const auto onOff = [](bool b) { return b ? "on" : "off"; };
   static const char* const kReverb[2] = {"SPRING", "CHASM"};
   const cv::AutotuneParams& at = p.pitchCards.autotune;
-  const cv::OctaveParams& o = p.pitchCards.octave;
+  const cv::PitchShiftParams& o = p.pitchCards.pitchShift;
   const cv::ReverbParams& r = p.reverb;
   const int re = r.engine == cv::kReverbChasm ? cv::kReverbChasm : cv::kReverbSpring;
   const float decays[2] = {r.spring.decay, r.chasm.feedback};
@@ -360,10 +360,10 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
   const int n = std::snprintf(
       buf, size,
       "%s\n"
-      "Choices: Input gate on; Gate %s; Autotune %s; Octave %s; Crowd %s; Unison %s; Slapback %s; "
+      "Choices: Input gate on; Gate %s; Autotune %s; Pitch Shift %s; Crowd %s; Unison %s; Slapback %s; "
       "Distortion %s; Reverb %s, engine %s; Output EQ %s\n"
       "Knobs: Input gate THRESHOLD %.0f dB, DECAY %.0f ms; Gate THRESHOLD %.0f dB, DECAY %.0f ms; Autotune KEY %s, RESPONSE "
-      "%.0f %% mechanical (%.0f ms); Octave SEMITONES %+d, MIX %.0f %%; Crowd DIVERGE "
+      "%.0f %% mechanical (%.0f ms); Pitch Shift SEMITONES %+d, MIX %.0f %%; Crowd DIVERGE "
       "%.0f %%, VOICES %s; Unison DEPTH "
       "%.0f %%, RATE %.0f %%; Slapback AMOUNT %.0f %%, TIME %.0f ms; Distortion DRIVE %.0f %%, TONE %.0f %%; Reverb MIX "
       "%.0f %%, TIME %.0f %% (wet %.0f %%, decay %.0f %%)\n",
@@ -391,14 +391,14 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
 // Finder launches have no stdout, so the text also goes to the clipboard
 // and into a read-only field beside the button.
 // Fills gTuningText with the copied-settings text.
-void formatTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
+void formatTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
                   const cv::DistortionTuning& d, const cv::ChasmTuning& c, const cv::PolishParams& e,
                   const cv::GateTuning& ig, const cv::GateTuning& g, const cv::AutotuneTuning& at,
                   const ProtoParams& params) {
   const int prefix = static_cast<int>(snapshotLines(params, gTuningText, sizeof(gTuningText)));
   std::snprintf(
       gTuningText + prefix, sizeof(gTuningText) - static_cast<size_t>(prefix),
-      "OctaveTuning{%.1ff, %.0ff, %.1ff}\n"
+      "PitchShiftTuning{%.1ff, %.0ff, %.1ff}\n"
       "UnisonTuning{{%.1ff, %.1ff}, {%.2ff, %.2ff}, %.1ff, %.1ff, %.1ff, %.1ff, %.2ff, %.3ff, %.1ff}\n"
       "SlapbackTuning{%.1ff, %.0ff, %.2ff, %.1ff, %.1ff}\n"
       "DistortionTuning{%.0ff, %.0ff, %.1ff, %.0ff, %.1ff, %.1ff, %.2ff, %.0ff, %.1ff, %.0ff, %.1ff, %.1ff, "
@@ -450,7 +450,7 @@ void formatTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv
       at.trimDb, at.grainDelay);
 }
 
-void printTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
+void printTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
                  const cv::DistortionTuning& d, const cv::ChasmTuning& c, const cv::PolishParams& e,
                  const cv::GateTuning& ig, const cv::GateTuning& g, const cv::AutotuneTuning& at,
                  const ProtoParams& params) {
@@ -459,7 +459,7 @@ void printTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv:
       "// AutotuneTuning: trimDb, grainDelay\n"
       "// GateTuning: attackMs, holdMs, releaseMs, rangeDb, kneeDb, detectorHpHz, hysteresisDb, "
       "detectorAttackMs, detectorReleaseMs\n"
-      "// OctaveTuning: glideMs, grainWindowMs, trimDb\n"
+      "// PitchShiftTuning: glideMs, grainWindowMs, trimDb\n"
       "// UnisonTuning: {baseDelayMs[0], baseDelayMs[1]}, {lfoHz[0], lfoHz[1]}, swingMinMs, "
       "swingMaxMs, wetMaxDb, trimDb, topFrom, topSwingGain, topWetDb\n"
       "// SlapbackTuning: timeMs, lowpassHz, feedback, wetMaxDb, trimDb\n"
@@ -544,7 +544,7 @@ bool tuningLeaf(const char* probeName, const char* label) {
 }
 
 // Long tuning sections split into sub-nodes so no column ever needs a scroll bar.
-void drawOctaveRaw(cv::OctaveTuning& o) {
+void drawPitchShiftRaw(cv::PitchShiftTuning& o) {
   ImGui::SliderFloat("Trim", &o.trimDb, -12.0f, 12.0f, "%.1f dB");
   ImGui::SliderFloat("Tracking speed (ms)", &o.glideMs, 0.0f, 100.0f, "%.0f ms");
   ImGui::SliderFloat("Grain window", &o.grainWindowMs, 20.0f, 80.0f, "%.0f ms");
@@ -758,9 +758,9 @@ void drawReverbRaw(cv::ChasmTuning& c, cv::SpringTuning& b) {
 
 // Reset and Print cover every effect's tuning.
 void drawTuningButtons(ProtoParams& params, float resetW, float copyW) {
-  cv::OctaveTuning& ot = params.pitchCards.octave.tuning;
+  cv::PitchShiftTuning& ot = params.pitchCards.pitchShift.tuning;
   if (ImGui::Button("Reset to defaults", ImVec2(resetW, 0.0f))) {
-    ot = cv::OctaveTuning{};
+    ot = cv::PitchShiftTuning{};
     params.pitchCards.autotune.tuning = cv::AutotuneTuning{};
     params.crowd.tuning = cv::CrowdTuning{};
     params.unison.tuning = cv::UnisonTuning{};
@@ -954,7 +954,7 @@ std::vector<StateField> stateFields(ProtoParams& p) {
   add("autotune.on", &at.on);
   add("autotune.key", &at.key);
   add("autotune.response", &at.responseMs);
-  cv::OctaveParams& o = p.pitchCards.octave;
+  cv::PitchShiftParams& o = p.pitchCards.pitchShift;
   add("octave.on", &o.on);
   add("octave.semitones", &o.semitones);
   add("octave.mix", &o.mix);
@@ -1060,7 +1060,7 @@ void applyMacros(ProtoParams& p) {
   namespace mc = cv::macros;
   const auto& m = p.macros.pos;
   cv::ReverbParams& r = p.reverb;
-  mc::octaveSlide(p.pitchCards.octave.tuning, m[mc::OctaveSlide]);
+  mc::pitchShiftSlide(p.pitchCards.pitchShift.tuning, m[mc::PitchShiftSlide]);
   mc::unison(p.unison.tuning, m[mc::UnisonMotion]);
   mc::distBody(p.distortion.tuning, m[mc::DistBody]);
   mc::distBite(p.distortion.tuning, m[mc::DistBite]);
@@ -1123,14 +1123,14 @@ void macroSlider(const char* label, const char* help, float& pos, const F& apply
   hint(help);
 }
 
-void drawOctaveTuning(cv::OctaveParams& o, cv::macros::State& m) {
+void drawPitchShiftTuning(cv::PitchShiftParams& o, cv::macros::State& m) {
   if (!tuningHeader("octave")) return;
   if (gAdvanced) {
-    drawOctaveRaw(o.tuning);
+    drawPitchShiftRaw(o.tuning);
     return;
   }
-  macroSlider("Slide", "how slowly it glides to a new note", m.pos[cv::macros::OctaveSlide],
-              [&](float p) { cv::macros::octaveSlide(o.tuning, p); });
+  macroSlider("Slide", "how slowly it glides to a new note", m.pos[cv::macros::PitchShiftSlide],
+              [&](float p) { cv::macros::pitchShiftSlide(o.tuning, p); });
 }
 
 // The Autotune card has no macros, so its tuning is the raw field in both views.
@@ -1277,12 +1277,12 @@ void drawAutotuneBlock(cv::AutotuneParams& a, const ProtoState& state) {
   ImGui::PopID();
 }
 
-void drawOctaveBlock(cv::OctaveParams& o, cv::macros::State& macros) {
+void drawPitchShiftBlock(cv::PitchShiftParams& o, cv::macros::State& macros) {
   ImGui::PushID("octave");
-  ImGui::Checkbox("OCTAVE", &o.on);
+  ImGui::Checkbox("PITCH SHIFT", &o.on);
   ImGui::SliderInt("SEMITONES", &o.semitones, -12, 12, "%+d st");
   percentSlider("MIX", o.mix);
-  drawOctaveTuning(o, macros);
+  drawPitchShiftTuning(o, macros);
   ImGui::PopID();
 }
 
@@ -1572,7 +1572,7 @@ void drawPedals(ProtoParams& params) {
   gPedalBottom = 0.0f;
   const auto next = [] { ImGui::SameLine(0.0f, kPedalGap); };
   cv::AutotuneParams& at = params.pitchCards.autotune;
-  cv::OctaveParams& o = params.pitchCards.octave;
+  cv::PitchShiftParams& o = params.pitchCards.pitchShift;
   char semis[16];
   std::snprintf(semis, sizeof(semis), "%+d st", o.semitones);
 
@@ -1594,7 +1594,7 @@ void drawPedals(ProtoParams& params) {
     pedalSwitch("autotuneSwitch", at.on);
   });
   next();
-  pedal("OCTAVE", o.on, w, [&] {
+  pedal("PITCH SHIFT", o.on, w, [&] {
     pedalPercent("MIX", o.mix);
     pedalEncoder("SEMITONES", o.semitones, -12, 12, semis);
   });
@@ -1730,8 +1730,8 @@ void drawColumns(ProtoParams& params, const ProtoState& state) {
   });
   ImGui::SameLine(0.0f, kColumnGap);
   column(1, kWideColumnW, [&] {
-    moduleBox("octaveBox", true,
-              [&] { drawOctaveBlock(params.pitchCards.octave, params.macros); });
+    moduleBox("pitchShiftBox", true,
+              [&] { drawPitchShiftBlock(params.pitchCards.pitchShift, params.macros); });
     moduleBox("crowdBox", false, [&] { drawCrowdBlock(params.crowd); });
     moduleBox("unisonBox", false, [&] { drawUnisonBlock(params.unison, params.macros); });
   });
@@ -1922,7 +1922,7 @@ int runLayoutProbe() {
 
   // Default macro positions must reproduce the engine tuning defaults (the firmware's).
   const auto tuningText = [](const ProtoParams& q) {
-    formatTuning(q.pitchCards.octave.tuning, q.unison.tuning, q.slapback.tuning, q.distortion.tuning,
+    formatTuning(q.pitchCards.pitchShift.tuning, q.unison.tuning, q.slapback.tuning, q.distortion.tuning,
                  q.reverb.chasm.tuning, q.eq, q.inputGate.tuning, q.gate.tuning,
                  q.pitchCards.autotune.tuning, q);
     return std::string(gTuningText);
@@ -2061,7 +2061,7 @@ int printDefaults() {
   ImGui::CreateContext();
   ProtoParams params;
   applyMacros(params);
-  printTuning(params.pitchCards.octave.tuning, params.unison.tuning, params.slapback.tuning,
+  printTuning(params.pitchCards.pitchShift.tuning, params.unison.tuning, params.slapback.tuning,
               params.distortion.tuning, params.reverb.chasm.tuning, params.eq,
               params.inputGate.tuning, params.gate.tuning, params.pitchCards.autotune.tuning, params);
   ImGui::DestroyContext();

@@ -1,10 +1,10 @@
-// Formant card checks: settled off is a plain copy, MIX 0 leaves the input untouched, SHIFT 0 keeps
+// Formant Shift card checks: settled off is a plain copy, MIX 0 leaves the input untouched, SHIFT 0 keeps
 // the spectrum's centroid, a SHIFT step moves the spectral envelope's first peak by 2^(st / 12), the
 // sung pitch holds with Autotune off and on, the formant voice lands with Autotune's corrected
 // voice, a quick off and on keeps the running voice, MIX leaves 0 and 100 % without a click or a dip,
 // the toggle holds steady-state curvature, the MIX level, the trim, any call length, and no
 // allocation. The voice's silence skip returns the plain voice's samples, SHIFT starts at the knob
-// when the card comes up, a Formant that starts beside a running Autotune lines up, the tracker's range
+// when the card comes up, a Formant Shift that starts beside a running Autotune lines up, the tracker's range
 // flags put the card aside and it comes back on fresh grains, and a NaN does not stay in the level gain. A pitch step reaches the output
 // behind Autotune with Autotune's own, and Autotune's toggle under the card holds the largest step and the
 // pitch of a 440 Hz sine. SHIFT and MIX steps are knob_step_test's, the default level is level_test's. No
@@ -773,9 +773,9 @@ bool testShiftOnSwitchOn() {
                 static_cast<double>(stepLast));
 }
 
-// The Formant voice reads Autotune's output, so a Formant that starts beside a running Autotune lines up
+// The Formant voice reads Autotune's output, so a Formant Shift that starts beside a running Autotune lines up
 // with it. At SHIFT 0 and MIX 50 % the level is one voice's when the base and the voice line up and falls
-// where they miss by a fraction of a period. Formant starting beside a running Autotune reads the level of
+// where they miss by a fraction of a period. Formant Shift starting beside a running Autotune reads the level of
 // the two starting together.
 bool testLateStart() {
   const Signal in = vowel(kSungHz, 5 * kRate);
@@ -787,7 +787,7 @@ bool testLateStart() {
   const double ref = rms(run(in, both), 3 * kRate, 4 * kRate);
   const double worst = std::fabs(db(rms(runSteps(in, autotuneOnly, both, stepAt), 3 * kRate, 4 * kRate) / ref));
   return report("late start lines up", worst <= 0.05,
-                "level within %.3f dB (Formant beside Autotune) of both starting together (0.05)", worst);
+                "level within %.3f dB (Formant Shift beside Autotune) of both starting together (0.05)", worst);
 }
 
 // A voiced frame on the tracker's edge or past it reads the edge, not the note, so the card steps
@@ -951,7 +951,7 @@ double stepArrival(const Signal& x, int stepAt) {
   return aOff + aPer * k;
 }
 
-// A pitch step through Autotune on with the Formant card behind it: the shifted voice arrives with Autotune's
+// A pitch step through Autotune on with the Formant Shift card behind it: the shifted voice arrives with Autotune's
 // own, within one block, where cutting from its own input would put it a grain delay and a period later.
 bool testGroupLatency() {
   constexpr double kFrom = 146.8323839587038;  // D3
@@ -1020,11 +1020,11 @@ double strayCents(const Signal& x, double hz, int from, int to) {
   return worst;
 }
 
-// Autotune toggled on and off under the Formant card, on a 440 Hz sine (A4, a note of C major, so the
+// Autotune toggled on and off under the Formant Shift card, on a 440 Hz sine (A4, a note of C major, so the
 // correction is 0 and any stray pitch is the toggle's). The voice moves from the card's input to Autotune's
 // corrected voice with no jump in its read position, so for 300 ms after each toggle the largest step stays
 // at the settled outputs' and the pitch stays within 5 cents of 440 Hz. The toggle fades of Autotune alone
-// and of the Formant card alone stray by tens of cents here, as a crossfade of two delays does.
+// and of the Formant Shift card alone stray by tens of cents here, as a crossfade of two delays does.
 bool testAutotuneToggleUnderFormant() {
   constexpr double kHz = 440.0;
   const int onAt = 3 * kRate / 2 / cv::kBlock * cv::kBlock;
@@ -1047,7 +1047,7 @@ bool testAutotuneToggleUnderFormant() {
       stray = std::max(stray, strayCents(toggled, kHz, edge, edge + win));
     }
     char name[56];
-    std::snprintf(name, sizeof name, "toggle under Formant, SHIFT %+d", shift);
+    std::snprintf(name, sizeof name, "toggle under Formant Shift, SHIFT %+d", shift);
     ok &= report(name, step <= 1.05 && stray <= 5.0,
                  "440 Hz sine, both toggles: largest step x%.3f of the settled outputs' (<= 1.05), pitch within %.2f cents (5)", step,
                  stray);

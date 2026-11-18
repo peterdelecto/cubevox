@@ -28,7 +28,7 @@ is the owner's call later; it is a tuning item for now.
 
 1. `engine/pitch_fx.h` owns the input ring, the tracker, and three `PsolaVoice`
    (two harmony, one octave). `engine/harmony.h` keeps the harmony params, key
-   tables, and the per-block interval/gain logic as a voice-set helper; `engine/octave.h`
+   tables, and the per-block interval/gain logic as a voice-set helper; `engine/pitch_shift.h`
    is the octave counterpart. Neither helper owns a ring or tracker any more.
 2. Octave SEMITONES is a stepped knob, −12..+12, centre 0 (owner pick 1). 0 means the
    stage is off; there is no separate switch.
@@ -61,25 +61,25 @@ Semantics identical to the previous `Harmony` (degree snap with ties down, Fixed
 rule, snapToScale, per-voice log-domain glide at `glideMs`, level dB, muteUnvoiced,
 fresh-start smoothers, silent voices jump to their new interval).
 
-### `engine/octave.h`
+### `engine/pitch_shift.h`
 
 ```
-struct OctaveTuning {
+struct PitchShiftTuning {
   float levelDb = 0.0f;
   float glideMs = 15.0f;
   bool muteUnvoiced = false;
 };
 
-struct OctaveParams {
+struct PitchShiftParams {
   int semitones = 0;          // panel knob, -12..12, 0 = off
   float mix = 0.5f;           // panel knob
-  OctaveTuning tuning;
+  PitchShiftTuning tuning;
 };
 
-class OctaveVoice {
+class PitchShiftVoice {
  public:
   void reset();
-  bool prepare(const PitchResult& pr, const OctaveParams& p);   // true if semitones != 0
+  bool prepare(const PitchResult& pr, const PitchShiftParams& p);   // true if semitones != 0
   float tick(const VoiceRing& ring, long writeCount, float period);
 };
 ```
@@ -92,7 +92,7 @@ Ratio `2^(semis/12)` with `semis` one-pole glided at `glideMs`; gain from `level
 ```
 struct PitchFxParams {
   HarmonyParams harmony;
-  OctaveParams octave;
+  PitchShiftParams pitchShift;
 };
 
 class PitchFx {
@@ -131,7 +131,7 @@ pitch front end on. Order PitchFx then Unison.
 ## Tests
 
 `test/harmony_test.cpp` is updated to drive `PitchFx` with octave at 0; all five
-checks unchanged. New `test/octave_test.cpp` (ctest `octave`):
+checks unchanged. New `test/pitch_shift_test.cpp` (ctest `pitch_shift`):
 
 1. Octave up: 220 Hz test tone, `semitones = 12`, mix 1 → output f0 (fresh
    `PitchTracker`, seconds 1–2) within ±10 cents of 440 Hz. Octave down: −12 → 110 Hz.
@@ -149,4 +149,4 @@ checks unchanged. New `test/octave_test.cpp` (ctest `octave`):
 
 Box code: the front end serves Autotune and the granular Octave (option C) only; Harmony and
 Octave A and B are out of the code, and `PitchFx` holds 51,944 B of DTCM. Octave's level trim is
-`OctaveTuning::trimDb`, see `2026-10-01-octave-c-design.md`.
+`PitchShiftTuning::trimDb`, see `2026-10-01-octave-c-design.md`.

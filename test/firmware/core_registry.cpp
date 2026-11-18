@@ -63,9 +63,9 @@ void checkCardTable() {
         "table: an unknown id finds nothing and leaves the output alone");
   check(&cardDesc(Card::Count) == &cardDesc(Card::Empty) && &cardDesc(card(200)) == &cardDesc(Card::Empty),
         "table: an out-of-range card reads as Empty");
-  check(engineOf(Card::Autotune) == Engine::Autotune && engineOf(Card::Octave) == Engine::Octave &&
-            engineOf(Card::Formant) == Engine::Formant && engineOf(Card::FormantFollower) == Engine::Formant,
-        "table: Autotune and Octave have an engine each, and Formant and Apraxia share the Formant engine");
+  check(engineOf(Card::Autotune) == Engine::Autotune && engineOf(Card::PitchShift) == Engine::PitchShift &&
+            engineOf(Card::FormantShift) == Engine::Formant && engineOf(Card::FormantFollower) == Engine::Formant,
+        "table: Autotune and Pitch Shift have an engine each, and Formant Shift and Apraxia share the Formant engine");
   check(engineOf(Card::ReverbSpring) == Engine::Reverb && engineOf(Card::ReverbChasm) == Engine::Reverb,
         "table: both reverb cards share the reverb engine");
   check(engineOf(Card::Crowd) == Engine::Crowd && cardDesc(Card::Crowd).group == Group::Pitch,
@@ -87,14 +87,14 @@ void checkGroups() {
   }
   check(reverbs == 2, "two reverb-group cards: Spring and Chasm");
   check(pitch == 6 && cardDesc(Card::FormantFollower).group == Group::Pitch,
-        "autotune, octave, formant, Apraxia, the crowd card and growl are the pitch group");
+        "autotune, pitch shift, formant shift, Apraxia, the crowd card and growl are the pitch group");
 }
 
 // The amount knob (Mix, Amount, Depth, Drive, Range) sits on knob B, the lower pot of its slot, and each parameter
 // still reaches its own engine field through the knob it is listed on.
 void checkAmountKnobIsB() {
   const Card amountCards[] = {Card::Unison, Card::Slapback, Card::Distortion, Card::ReverbSpring, Card::ReverbChasm,
-                              Card::Crowd,  Card::Formant,  Card::Lofi,       Card::Bloom,       Card::FormantFollower,
+                              Card::Crowd,  Card::FormantShift,  Card::Lofi,       Card::Bloom,       Card::FormantFollower,
                               Card::Growl};
   const auto isAmount = [](const char* name) {
     return std::strcmp(name, "Mix") == 0 || std::strcmp(name, "MIX") == 0 || std::strcmp(name, "AMOUNT") == 0 ||
@@ -126,7 +126,7 @@ void checkAmountKnobIsB() {
   applyKnob(Card::Crowd, 0, 0.3f, p);
   check(std::fabs(p.crowd.width - 0.3f) < 1e-6f && p.crowd.voicesStep == 7,
         "amount: Crowd knob A drives DIVERGE and leaves VOICES alone");
-  check(std::strcmp(knobDesc(Card::Octave, 1)->name, "Mix") == 0, "amount: Octave keeps Mix on knob B");
+  check(std::strcmp(knobDesc(Card::PitchShift, 1)->name, "Mix") == 0, "amount: Pitch Shift keeps Mix on knob B");
 }
 
 // Every knob at 0 and at 1 must land on a different engine value.
@@ -152,14 +152,14 @@ float engineValue(Card c, int knob, const ChainParams& p) {
     case Card::InputGate: return knob == 0 ? p.inputGate.thresholdDb : p.inputGate.tuning.releaseMs;
     case Card::Gate: return knob == 0 ? p.gate.thresholdDb : p.gate.tuning.releaseMs;
     case Card::Autotune: return p.pitchCards.autotune.responseMs;
-    case Card::Octave: return p.pitchCards.octave.mix;
+    case Card::PitchShift: return p.pitchCards.pitchShift.mix;
     case Card::Unison: return knob == 0 ? p.unison.tuning.lfoHz[0] : p.unison.depth;
     case Card::Slapback: return knob == 0 ? p.slapback.tuning.timeMs : p.slapback.amount;
     case Card::Distortion: return knob == 0 ? p.distortion.tone : p.distortion.drive;
     case Card::ReverbSpring:
     case Card::ReverbChasm: return knob == 0 ? p.reverb.time : p.reverb.mix;
     case Card::Crowd: return knob == 0 ? p.crowd.width : static_cast<float>(p.crowd.voicesStep);
-    case Card::Formant: return knob == 0 ? static_cast<float>(p.pitchCards.formant.shiftSt) : p.pitchCards.formant.mix;
+    case Card::FormantShift: return knob == 0 ? static_cast<float>(p.pitchCards.formant.shiftSt) : p.pitchCards.formant.mix;
     case Card::Lofi: return knob == 0 ? p.lofi.tone : p.lofi.amount;
     case Card::Bloom: return knob == 0 ? p.bloom.lengthMs : p.bloom.amount;
     case Card::FormantFollower: return knob == 0 ? p.follower.sensitivity : p.follower.rangeSt;
@@ -221,11 +221,11 @@ void checkKnobTargets() {
   check(std::fabs(p.gate.tuning.releaseMs - 1000.0f) < 1e-2f, "gate decay max 1000 ms");
   applyKnob(Card::Autotune, 0, 11.0f, p);
   check(p.pitchCards.autotune.key == 11, "autotune key position 11");
-  applyKnob(Card::Octave, 0, 0.0f, p);
-  check(p.pitchCards.octave.semitones == -12, "semitones position 0 is -12");
-  applyKnob(Card::Octave, 0, 24.0f, p);
-  check(p.pitchCards.octave.semitones == 12, "semitones position 24 is +12");
-  check(knobSteps(Card::Octave, 0) == 25, "semitones has 25 positions");
+  applyKnob(Card::PitchShift, 0, 0.0f, p);
+  check(p.pitchCards.pitchShift.semitones == -12, "semitones position 0 is -12");
+  applyKnob(Card::PitchShift, 0, 24.0f, p);
+  check(p.pitchCards.pitchShift.semitones == 12, "semitones position 24 is +12");
+  check(knobSteps(Card::PitchShift, 0) == 25, "semitones has 25 positions");
   check(knobSteps(Card::Autotune, 0) == 12, "key has 12 positions");
   applyKnob(Card::Slapback, 0, 0.0f, p);
   check(std::fabs(p.slapback.tuning.timeMs - cv::Slapback::kTimeMinMs) < 1e-4f, "echo time min");
@@ -242,15 +242,15 @@ void checkKnobClamps() {
   check(p.pitchCards.autotune.key == 0, "clamp: key below the first position");
   applyKnob(Card::Autotune, 0, NAN, p);
   check(p.pitchCards.autotune.key == 0, "clamp: NaN key");
-  applyKnob(Card::Octave, 0, 99.0f, p);
-  check(p.pitchCards.octave.semitones == 12, "clamp: semitones above the last position");
-  applyKnob(Card::Octave, 0, -1.0f, p);
-  check(p.pitchCards.octave.semitones == -12, "clamp: semitones below the first position");
+  applyKnob(Card::PitchShift, 0, 99.0f, p);
+  check(p.pitchCards.pitchShift.semitones == 12, "clamp: semitones above the last position");
+  applyKnob(Card::PitchShift, 0, -1.0f, p);
+  check(p.pitchCards.pitchShift.semitones == -12, "clamp: semitones below the first position");
 
   const KnobDesc& key = *knobDesc(Card::Autotune, 0);
   check(std::strcmp(knobLabel(key, knobShown(key, 99.0f)), cv::kKeyName[11]) == 0, "clamp: key readout above the last position");
   check(std::strcmp(knobLabel(key, knobShown(key, -4.0f)), cv::kKeyName[0]) == 0, "clamp: key readout below the first position");
-  check(knobShown(*knobDesc(Card::Octave, 0), 99.0f) == 12, "clamp: semitone readout above the last position");
+  check(knobShown(*knobDesc(Card::PitchShift, 0), 99.0f) == 12, "clamp: semitone readout above the last position");
 }
 
 void checkRegistryBounds() {
@@ -294,11 +294,11 @@ void checkChainDefaults() {
   }();
   check(p.gate.thresholdDb == mid.gate.thresholdDb && std::fabs(g.releaseMs - mid.gate.tuning.releaseMs) < 1e-4f,
         "defaults: the Gate starts at its pots' middle, -40 dB and 70.7 ms");
-  check(!p.gate.on && !p.pitchCards.autotune.on && !p.pitchCards.octave.on && !p.unison.on &&
+  check(!p.gate.on && !p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on && !p.unison.on &&
             !p.slapback.on && !p.distortion.on && !p.reverb.on && !p.crowd.on,
         "defaults: every other stage off");
-  check(std::fabs(p.pitchCards.octave.mix - 0.10f) < 1e-6f,
-        "defaults: octave at 10 % mix");
+  check(std::fabs(p.pitchCards.pitchShift.mix - 0.10f) < 1e-6f,
+        "defaults: pitch shift at 10 % mix");
   check(p.reverb.engine == cv::kReverbSpring && p.eq.on, "defaults: spring reverb engine and the EQ on");
 }
 
@@ -331,10 +331,10 @@ void checkToggles() {
   applyToggle(Card::ReverbChasm, true, p);
   check(p.reverb.on, "reverb toggle on");
   applyToggle(Card::Autotune, true, p);
-  applyToggle(Card::Octave, false, p);
-  check(p.pitchCards.autotune.on && !p.pitchCards.octave.on, "pitch toggles are independent");
+  applyToggle(Card::PitchShift, false, p);
+  check(p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on, "pitch toggles are independent");
   applyToggle(Card::Crowd, true, p);
-  check(p.crowd.on && p.pitchCards.autotune.on && !p.pitchCards.octave.on,
+  check(p.crowd.on && p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on,
         "crowd toggle on sets its stage and leaves the pitch toggles alone");
   applyToggle(Card::Crowd, false, p);
   check(!p.crowd.on && p.pitchCards.autotune.on, "crowd toggle off clears its flag");
@@ -367,7 +367,7 @@ std::string shownText(const KnobDesc& k, float reading) {
 }
 
 void checkShownNumbers() {
-  const KnobDesc& semitones = *knobDesc(Card::Octave, 0);
+  const KnobDesc& semitones = *knobDesc(Card::PitchShift, 0);
   check(shownText(semitones, 17.0f) == "+5" && shownText(semitones, 12.0f) == "0" && shownText(semitones, 0.0f) == "-12",
         "shown: semitones read +5, 0 and -12");
   check(knobShown(semitones, 24.0f) == 12 && knobShown(semitones, 99.0f) == 12 && knobShown(semitones, -3.0f) == -12 &&
@@ -377,7 +377,7 @@ void checkShownNumbers() {
   const KnobDesc& threshold = *knobDesc(Card::Gate, 0);
   check(shownText(threshold, 0.0f) == "-70" && shownText(threshold, 1.0f) == "-10" && knobShown(threshold, 0.5f) == -40,
         "shown: a threshold reads whole dB with no plus");
-  const KnobDesc& mix = *knobDesc(Card::Octave, 1);
+  const KnobDesc& mix = *knobDesc(Card::PitchShift, 1);
   check(shownText(mix, 0.0f) == "0" && shownText(mix, 0.65f) == "65" && shownText(mix, 1.0f) == "100",
         "shown: a percent reads whole numbers and no plus");
   check(knobShown(mix, 5.0f) == 100 && knobShown(mix, -1.0f) == 0 && knobShown(mix, NAN) == 0,
@@ -397,7 +397,7 @@ void checkShownLabels() {
         "shown: a key reading clamps to the first and last name");
   check(std::strcmp(knobLabel(key, 99), cv::kKeyName[11]) == 0 && std::strcmp(knobLabel(key, -5), cv::kKeyName[0]) == 0,
         "label: an index clamps to the positions");
-  check(std::strcmp(knobLabel(*knobDesc(Card::Octave, 0), 3), "") == 0, "label: a knob without labels has none");
+  check(std::strcmp(knobLabel(*knobDesc(Card::PitchShift, 0), 3), "") == 0, "label: a knob without labels has none");
 }
 
 // The Mob card's knob A is DIVERGE, a percent. Knob B is VOICES, ten positions named 0 to 8 and MOB.
@@ -432,11 +432,11 @@ void checkCrowdVoices() {
   check(top.crowd.voicesStep == cv::kVoicesMob, "crowd: a VOICES reading past the top lands on MOB");
 }
 
-// Formant and the Formant follower, alternates for Octave in slot 3, and Lo-fi and Chatter, alternates for
+// Formant Shift and the Formant follower, alternates for Pitch Shift in slot 3, and Lo-fi and Chatter, alternates for
 // Gate in slot 7. They sit after the Crowd card in the table, so every earlier id keeps its meaning in a
 // saved layout. Each row is the estimate in costs.h until the stress run replaces it.
 void checkAppendedCards() {
-  check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Crowd) == 10 && static_cast<int>(Card::Formant) == 11 &&
+  check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Crowd) == 10 && static_cast<int>(Card::FormantShift) == 11 &&
             static_cast<int>(Card::Lofi) == 12 && static_cast<int>(Card::Bloom) == 13 &&
             static_cast<int>(Card::FormantFollower) == 14 && static_cast<int>(Card::Growl) == 15 &&
             kCardCount == 16,
@@ -448,7 +448,7 @@ void checkAppendedCards() {
   const auto sameRow = [](Card c, const costs::Cost& row) {
     return cardDesc(c).cost.avg == row.avg && cardDesc(c).cost.worst == row.worst && cardDesc(c).cost.measured == row.measured;
   };
-  check(sameRow(Card::Formant, costs::kFormant) && sameRow(Card::Lofi, costs::kLofi) && sameRow(Card::Bloom, costs::kBloom) &&
+  check(sameRow(Card::FormantShift, costs::kFormantShift) && sameRow(Card::Lofi, costs::kLofi) && sameRow(Card::Bloom, costs::kBloom) &&
             sameRow(Card::FormantFollower, costs::kFormantFollower),
         "appended cards: each registry row is its costs.h row");
 }
@@ -503,48 +503,48 @@ void checkApraxiaCard() {
 
   ChainParams t;
   applyToggle(Card::FormantFollower, true, t);
-  check(t.pitchCards.formant.on && !t.pitchCards.autotune.on && !t.pitchCards.octave.on && !t.follower.placed,
+  check(t.pitchCards.formant.on && !t.pitchCards.autotune.on && !t.pitchCards.pitchShift.on && !t.follower.placed,
         "apraxia: its toggle sets formant.on and nothing else");
   check(!ChainParams().follower.placed, "apraxia: the sweep drives nothing before the card is placed");
-  applyPlacement(Card::Formant, t);
-  check(!t.follower.placed, "apraxia: placing the Formant card leaves SHIFT on its own knob");
+  applyPlacement(Card::FormantShift, t);
+  check(!t.follower.placed, "apraxia: placing the Formant Shift card leaves SHIFT on its own knob");
   applyPlacement(Card::FormantFollower, t);
   check(t.follower.placed, "apraxia: placing the card hands SHIFT to the sweep");
 }
 
-void checkFormantCard() {
-  const CardDesc& formant = cardDesc(Card::Formant);
+void checkFormantShiftCard() {
+  const CardDesc& formant = cardDesc(Card::FormantShift);
   check(std::strcmp(formant.id, "formant") == 0 && std::strcmp(formant.name, "Formant Shift") == 0 &&
             formant.engine == Engine::Formant && formant.group == Group::Pitch && formant.knobCount == 2,
-        "formant: id formant, name Formant Shift, the Formant engine and the pitch group");
-  const KnobDesc& shift = *knobDesc(Card::Formant, 0);
+        "formant shift: id formant, name Formant Shift, the Formant engine and the pitch group");
+  const KnobDesc& shift = *knobDesc(Card::FormantShift, 0);
   check(std::strcmp(shift.name, "SHIFT") == 0 && shift.kind == KnobKind::Stepped && shift.positions == 15 &&
-            knobSteps(Card::Formant, 0) == 15 && shift.min == -7.0f && shift.max == 7.0f &&
+            knobSteps(Card::FormantShift, 0) == 15 && shift.min == -7.0f && shift.max == 7.0f &&
             std::strcmp(shift.unit, "st") == 0,
-        "formant: knob A is SHIFT, 15 positions from -7 to +7 st");
-  const KnobDesc& fmix = *knobDesc(Card::Formant, 1);
+        "formant shift: knob A is SHIFT, 15 positions from -7 to +7 st");
+  const KnobDesc& fmix = *knobDesc(Card::FormantShift, 1);
   check(std::strcmp(fmix.name, "MIX") == 0 && fmix.kind == KnobKind::Continuous && std::strcmp(fmix.unit, "%") == 0 &&
             fmix.min == 0.0f && fmix.max == 100.0f,
-        "formant: knob B is MIX, a continuous percent");
+        "formant shift: knob B is MIX, a continuous percent");
 
   // SHIFT lands on whole semitones, -7 at the first position, 0 at the middle one and +7 at the last.
   ChainParams p;
   const auto shiftAt = [&p](float position) {
-    applyKnob(Card::Formant, 0, position, p);
+    applyKnob(Card::FormantShift, 0, position, p);
     return p.pitchCards.formant.shiftSt;
   };
-  check(shiftAt(0.0f) == -7 && shiftAt(7.0f) == 0 && shiftAt(14.0f) == 7, "formant: SHIFT position 0 is -7 st, 7 is 0 and 14 is +7");
-  check(shiftAt(99.0f) == 7, "formant: SHIFT above the last position clamps to +7");
-  check(shiftAt(NAN) == -7, "formant: a NaN SHIFT lands on the first position");
+  check(shiftAt(0.0f) == -7 && shiftAt(7.0f) == 0 && shiftAt(14.0f) == 7, "formant shift: SHIFT position 0 is -7 st, 7 is 0 and 14 is +7");
+  check(shiftAt(99.0f) == 7, "formant shift: SHIFT above the last position clamps to +7");
+  check(shiftAt(NAN) == -7, "formant shift: a NaN SHIFT lands on the first position");
   bool wholeSteps = true;
   for (int i = 0; i < 15; ++i) wholeSteps = wholeSteps && shiftAt(static_cast<float>(i)) == i - 7;
-  check(wholeSteps, "formant: every SHIFT position i lands on i - 7 st");
+  check(wholeSteps, "formant shift: every SHIFT position i lands on i - 7 st");
   check(shownText(shift, 4.0f) == "-3" && shownText(shift, 7.0f) == "0" && shownText(shift, 12.0f) == "+5" &&
             knobCells(shift) == 2,
-        "formant: SHIFT reads -3, 0 and +5 in two cells");
-  applyKnob(Card::Formant, 1, 0.4f, p);
-  check(std::fabs(p.pitchCards.formant.mix - 0.4f) < 1e-6f, "formant: MIX drives the voice's mix");
-  check(shownText(fmix, 1.0f) == "100", "formant: MIX 100 % reads 100");
+        "formant shift: SHIFT reads -3, 0 and +5 in two cells");
+  applyKnob(Card::FormantShift, 1, 0.4f, p);
+  check(std::fabs(p.pitchCards.formant.mix - 0.4f) < 1e-6f, "formant shift: MIX drives the voice's mix");
+  check(shownText(fmix, 1.0f) == "100", "formant shift: MIX 100 % reads 100");
 }
 
 void checkLofiCard() {
@@ -625,23 +625,23 @@ void checkGrowlCard() {
 }
 
 void checkAppendedToggles() {
-  // The toggles reach their own stage. Formant's toggle sits inside the pitch parameters and touches no
+  // The toggles reach their own stage. Formant Shift's toggle sits inside the pitch parameters and touches no
   // other pitch toggle.
   ChainParams t;
-  applyToggle(Card::Formant, true, t);
-  check(t.pitchCards.formant.on && !t.pitchCards.autotune.on && !t.pitchCards.octave.on && !t.crowd.on && !t.lofi.on &&
+  applyToggle(Card::FormantShift, true, t);
+  check(t.pitchCards.formant.on && !t.pitchCards.autotune.on && !t.pitchCards.pitchShift.on && !t.crowd.on && !t.lofi.on &&
             !t.bloom.on,
-        "formant: its toggle sets formant.on and nothing else");
+        "formant shift: its toggle sets formant.on and nothing else");
   applyToggle(Card::Lofi, true, t);
   applyToggle(Card::Bloom, true, t);
   check(t.lofi.on && t.bloom.on && t.pitchCards.formant.on, "lofi and chatter: each toggle sets its own on flag");
-  applyToggle(Card::Formant, false, t);
-  check(!t.pitchCards.formant.on && t.lofi.on && t.bloom.on, "formant: its toggle off clears only its own flag");
+  applyToggle(Card::FormantShift, false, t);
+  check(!t.pitchCards.formant.on && t.lofi.on && t.bloom.on, "formant shift: its toggle off clears only its own flag");
 
   // The defaults before any card is applied: all three stages off.
   const ChainParams fresh;
   check(!fresh.pitchCards.formant.on && !fresh.lofi.on && !fresh.bloom.on && !fresh.bloom.keyFromGate,
-        "defaults: Formant, Lo-fi and Chatter off, and Chatter listens to its own input");
+        "defaults: Formant Shift, Lo-fi and Chatter off, and Chatter listens to its own input");
 
   // Placing the Input gate makes it the Chatter card's word key. Placing the card alone does not.
   ChainParams keyed;
@@ -659,8 +659,8 @@ void checkCells() {
     int cells;
   };
   const Case cases[] = {
-      {Card::Octave, 0, 3},      // -12..+12 is a sign cell and 2 digits
-      {Card::Octave, 1, 3},      // 0..100 %
+      {Card::PitchShift, 0, 3},      // -12..+12 is a sign cell and 2 digits
+      {Card::PitchShift, 1, 3},      // 0..100 %
       {Card::Gate, 0, 3},        // -70..-10 dB is a sign cell and 2 digits
       {Card::Gate, 1, 4},        // 5..1000 ms
       {Card::InputGate, 0, 3},   // -80..-30 dB is a sign cell and 2 digits
@@ -677,14 +677,14 @@ void checkCells() {
 }
 
 void checkFormatCells() {
-  const KnobDesc& semitones = *knobDesc(Card::Octave, 0);
+  const KnobDesc& semitones = *knobDesc(Card::PitchShift, 0);
   check(cellsOf(semitones, 5) == "+ 5" && cellsOf(semitones, 0) == "  0" && cellsOf(semitones, -5) == "- 5" &&
             cellsOf(semitones, 12) == "+12" && cellsOf(semitones, -12) == "-12",
         "cells: semitones keep the sign in its own cell and a blank tens cell for one digit");
   const KnobDesc& threshold = *knobDesc(Card::Gate, 0);
   check(cellsOf(threshold, -24) == "-24" && cellsOf(threshold, -70) == "-70" && cellsOf(threshold, -10) == "-10",
         "cells: a threshold is the minus and its two digits");
-  const KnobDesc& mix = *knobDesc(Card::Octave, 1);
+  const KnobDesc& mix = *knobDesc(Card::PitchShift, 1);
   check(cellsOf(mix, 0) == "  0" && cellsOf(mix, 65) == " 65" && cellsOf(mix, 99) == " 99" && cellsOf(mix, 100) == "100",
         "cells: a percent is right-aligned with blank cells on the left, and no sign cell");
   const KnobDesc& decay = *knobDesc(Card::Gate, 1);
@@ -762,7 +762,7 @@ void checkRegistry() {
   checkShownLabels();
   checkCrowdVoices();
   checkAppendedCards();
-  checkFormantCard();
+  checkFormantShiftCard();
   checkApraxiaCard();
   checkLofiCard();
   checkBloomCard();

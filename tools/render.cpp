@@ -1,4 +1,4 @@
-// cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant + octave + crowd +
+// cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant + pitch shift + crowd +
 // unison + slapback + growl + distortion + gate + lofi + bloom + reverb, then the back half of CLEANUP EQ
 // and the output ceiling like the box, processed mono 48 kHz f32 WAV out.
 
@@ -17,7 +17,7 @@
 #include "engine/gate.h"
 #include "engine/growl.h"
 #include "engine/lofi.h"
-#include "engine/octave_fx.h"
+#include "engine/pitch_shift_fx.h"
 #include "engine/pitch_params.h"
 #include "engine/polish.h"
 #include "engine/reverb.h"
@@ -37,7 +37,7 @@ struct RenderParams {
   bool gateOn = false;
   bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant, crowd and growl cards
   bool formantOn = false;   // also true for Apraxia
-  bool octaveOn = false;
+  bool pitchShiftOn = false;
   bool crowdOn = false;
   bool growlOn = false;
   bool unisonOn = false;
@@ -85,7 +85,7 @@ int usage() {
                "       [--amount <0..1>] [--length <20..3000 ms>]\n"
                "       [--cleanup-eq off|light|strong] [--ceiling-stats]\n"
                "       [--eqdip <150..600 hz>,<-6..0 db>] [--eqpres <2000..6000 hz>,<0..6 db>]\n"
-               "  autotune runs with --autotune, formant with --formant, octave with --octave, in that order, each on the\n"
+               "  autotune runs with --autotune, formant with --formant, pitch shift with --octave, in that order, each on the\n"
                "  output of the one before it\n"
                "  formant sets SHIFT in whole semitones with --formant and the MIX with --fmix (default 1); with --autotune it\n"
                "  sits directly behind it, reads its tracker and cuts its voice from the tuned note\n"
@@ -103,7 +103,7 @@ int usage() {
                "  cuts its voice from a ring of its own input, which is also its dry path, and reads Autotune's tracker\n"
                "  with --autotune and a tracker of its own without it\n"
                "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where the gate sits\n"
-               "  at least one stage must run; order is eq front, ingate, autotune, formant, octave, crowd, unison, slapback,\n"
+               "  at least one stage must run; order is eq front, ingate, autotune, formant, pitch shift, crowd, unison, slapback,\n"
                "  growl, distortion,\n"
                "  gate, lofi, bloom, reverb, eq back\n"
                "  bloom, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
@@ -324,7 +324,7 @@ bool applyTuning(RenderParams& rp, const char* kv) {
   cv::DistortionTuning& dt = rp.distortion.tuning;
   cv::ChasmTuning& ch = rp.reverb.chasm.tuning;
   cv::SpringTuning& spr = rp.reverb.spring.tuning;
-  cv::OctaveTuning& ot = rp.pitchCards.octave.tuning;
+  cv::PitchShiftTuning& ot = rp.pitchCards.pitchShift.tuning;
   cv::AutotuneTuning& at = rp.pitchCards.autotune.tuning;
   cv::FormantTuning& ft = rp.pitchCards.formant.tuning;
   cv::CrowdTuning& ct = rp.crowd.tuning;
@@ -452,7 +452,7 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       return false;
     if (!springTuningInRange(spr) || !chasmTuningInRange(ch)) return false;
     if (!inside(ot.trimDb, -24.0f, 24.0f) ||
-        !inside(ot.grainWindowMs, cv::OctaveVoice::kMinWindowMs, cv::OctaveVoice::kMaxWindowMs) ||
+        !inside(ot.grainWindowMs, cv::PitchShiftVoice::kMinWindowMs, cv::PitchShiftVoice::kMaxWindowMs) ||
         !inside(at.trimDb, -24.0f, 24.0f) || !inside(ft.offsetDb, -24.0f, 24.0f))
       return false;
     if (!inside(bt.firstCaptureMs, 1.0f, 500.0f) || !inside(bt.skipDb, -60.0f, 0.0f) || !inside(bt.trimDb, -24.0f, 24.0f) ||
@@ -472,10 +472,10 @@ bool applyTuning(RenderParams& rp, const char* kv) {
 bool parseArgs(int argc, char** argv, const char** in, const char** out,
                RenderParams& rp) {
   cv::UnisonParams& p = rp.unison;
-  cv::OctaveParams& op = rp.pitchCards.octave;
+  cv::PitchShiftParams& op = rp.pitchCards.pitchShift;
   cv::AutotuneParams& ap = rp.pitchCards.autotune;
   cv::FormantParams& fp = rp.pitchCards.formant;
-  bool haveOctave = false;
+  bool havePitchShift = false;
   bool haveFormant = false;
   bool haveDepth = false;
   bool haveOn = false;
@@ -589,10 +589,10 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
         return false;
     } else if (std::strcmp(a, "--octave") == 0 && i + 1 < argc) {
       float s = 0.0f;
-      const float top = static_cast<float>(cv::OctaveVoice::kMaxSemis);
+      const float top = static_cast<float>(cv::PitchShiftVoice::kMaxSemis);
       if (!parseFloat(argv[++i], &s) || s < -top || s > top || s != std::floor(s)) return false;
       op.semitones = static_cast<int>(s);
-      haveOctave = true;
+      havePitchShift = true;
     } else if (std::strcmp(a, "--omix") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &op.mix) || op.mix < 0.0f || op.mix > 1.0f) return false;
     } else if (std::strcmp(a, "--formant") == 0 && i + 1 < argc) {
@@ -645,17 +645,17 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
     rp.reverb.mix = mix;
     cv::applyKnobs(rp.reverb);
   }
-  // Each pitch card runs only when asked for, in the order autotune, formant, octave, so the formant
+  // Each pitch card runs only when asked for, in the order autotune, formant, pitch shift, so the formant
   // engine sits directly behind Autotune and reads its tracker. The Crowd and Growl cards read Autotune's
   // tracker when Autotune runs and run a tracker of their own otherwise. Apraxia plays the formant voice,
   // so it switches that on too.
-  op.on = haveOctave;
+  op.on = havePitchShift;
   fp.on = haveFormant || rp.follower.placed;
   rp.crowd.on = rp.crowdOn;
   rp.growl.on = rp.growlOn;
   rp.autotuneOn = ap.on;
   rp.formantOn = fp.on;
-  rp.octaveOn = haveOctave;
+  rp.pitchShiftOn = havePitchShift;
   if ((rp.drivePath != nullptr || rp.shiftPath != nullptr) && !rp.follower.placed) return false;
   // Unison runs only when asked for; --on 0 with --depth keeps it off.
   rp.unisonOn = haveOn ? p.on : haveDepth;
@@ -674,7 +674,7 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
   rp.bloomOn = haveBloom;
   rp.bloom.on = haveBloom;
   rp.bloom.keyFromGate = haveInGate;
-  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.octaveOn || rp.crowdOn || rp.unisonOn || rp.slapOn || rp.growlOn || rp.distOn || rp.lofiOn ||
+  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.crowdOn || rp.unisonOn || rp.slapOn || rp.growlOn || rp.distOn || rp.lofiOn ||
          rp.bloomOn ||
          rp.reverbOn ||
          rp.eqOn;
@@ -739,7 +739,7 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   static cv::Gate gate;
   static cv::AutotuneFx autotune;
   static cv::FormantFx formant;
-  static cv::OctaveFx octave;
+  static cv::PitchShiftFx pitchShift;
   static cv::FormantFollower follower;
   static cv::Crowd crowd;
   static cv::Unison unison;
@@ -754,7 +754,7 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   gate.reset();
   autotune.reset();
   formant.reset();
-  octave.reset();
+  pitchShift.reset();
   follower.reset();
   crowd.reset();
   unison.reset();
@@ -816,11 +816,11 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
         src = scratch[next];
         next ^= 1;
       }
-      if (rp.octaveOn) {
-        octave.process(src, scratch[next], n, rp.pitchCards.octave);
+      if (rp.pitchShiftOn) {
+        pitchShift.process(src, scratch[next], n, rp.pitchCards.pitchShift);
         if (up.result != nullptr) {
-          if (octave.leads()) up.shiftSemis += octave.intervalSemis();
-          up.latency += octave.outputLatency();
+          if (pitchShift.leads()) up.shiftSemis += pitchShift.intervalSemis();
+          up.latency += pitchShift.outputLatency();
         }
         src = scratch[next];
         next ^= 1;

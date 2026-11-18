@@ -8,7 +8,7 @@
 - Settled off is a plain copy: a stage switched off ends bit-exact on its input. Test it with
   `==`, never a tolerance.
 - A voice resets on its enable edge only when its crossfade sits at exactly 0; a quick off and
-  on keeps the running voice. `knob_step_test`, `octave_test`, `autotune_test` and `formant_test`
+  on keeps the running voice. `knob_step_test`, `pitch_shift_test`, `autotune_test` and `formant_test`
   hold every knob step and toggle to steady-state curvature.
 - `process()` takes any `n`. An engine with kBlock-sized scratch (Reverb) runs the call in
   kBlock chunks.
@@ -42,7 +42,7 @@
   `no-tree-loop-distribute-patterns`, or its loops become calls to themselves. A clear the size of the pitch
   ring (51 kB, about 10k to 26k cycles, 2 to 4 % of a 640k-cycle block) is still spread: `InputRing::rest()`
   clears 512 floats a block while a Mob or Deepthroat slot is stopped (`Crowd`, `Growl`), so the `reset()` at
-  the switch-on finds the ring clear. The pitch cards (`AutotuneFx`, `OctaveFx`, `FormantFx`) instead keep
+  the switch-on finds the ring clear. The pitch cards (`AutotuneFx`, `PitchShiftFx`, `FormantFx`) instead keep
   writing their slot's input into their ring while stopped (`idle()`), a 64-sample copy a block, so a switch-on
   finds the history; they clear only at power-on and at a layout swap. The spread clears and the tracker's
   resets all use `std::fill_n` or `.fill(0.0f)`. `pitch_spikes_test` holds the spread and the kept rings.
@@ -59,12 +59,12 @@
 - Spring runs its loops at 24 kHz between a 15-tap half-band decimator and interpolator. Its
   delay lengths subtract the filters' delay (`kFilterDelay`), and the tick stays inlined in
   `Spring::run`, so check the M7 listing for a call to it after any change there.
-- The box runs one variant per stage: Autotune grid PSOLA, the granular Octave, Spring and
+- The box runs one variant per stage: Autotune grid PSOLA, the granular Pitch Shift, Spring and
   Chasm reverbs, Distortion 2x oversampled. Nothing else stays compiled.
 - Each pitch card runs its own engine on the block the slot ahead hands it, with a ring of that input
-  (`engine/input_ring.h`): `AutotuneFx` (ring 2,176 floats, the tracker, the corrected voice), `OctaveFx` (3,920
-  floats), `FormantFx` (3,852 floats and a tracker of its own, for Formant and Apraxia). `Crowd` keeps a 51,024 B
-  ring of Autotune's input, written by the Autotune slot, and `Growl` a 15,408 B ring. `AutotuneFx` and `OctaveFx`
+  (`engine/input_ring.h`): `AutotuneFx` (ring 2,176 floats, the tracker, the corrected voice), `PitchShiftFx` (3,920
+  floats), `FormantFx` (3,852 floats and a tracker of its own, for Formant Shift and Apraxia). `Crowd` keeps a 51,024 B
+  ring of Autotune's input, written by the Autotune slot, and `Growl` a 15,408 B ring. `AutotuneFx` and `PitchShiftFx`
   sit in DTCM (the build prints the figure, 130,816 B `.dtcm_bss` region in `cubevox.ld`),
   `FormantFx`, `Crowd` and `Growl` in D1 inside `gChain`. `Distortion` sits in DTCM too
   (2,888 B: its filters, the rail histories and the block scratch), and so does `Unison` (10,216 B, mostly
@@ -93,14 +93,14 @@
 - The Growl card (Deepthroat) grows what reaches its slot. It keeps a ring of its own input, `growl_detail::kRingLen`
   samples (15,408 B, a plain global in D1 like Crowd, so DTCM is unchanged), and cuts its grains from that on a
   `FormantPsolaVoiceT<kRingLen>`. The period it cuts on is the tracker's period divided by the shift in
-  `UpstreamPitch` (Autotune's correction, or the Octave voice's interval when Octave holds half the output's
+  `UpstreamPitch` (Autotune's correction, or the Pitch Shift voice's interval when Pitch Shift holds half the output's
   power), and its read lag is the tracker's alignment less the delay in `UpstreamPitch`. A stopped Growl slot
   calls `Growl::rest()` each block (`runSlot`), which clears 2 KB of the ring (`InputRing::rest()`), so the reset at the switch-on finds
-  it clear. `growl_test` measures both values against `OctaveFx` and `FormantFx`.
+  it clear. `growl_test` measures both values against `PitchShiftFx` and `FormantFx`.
 - The tracker reads its history from the caller's ring, so the ring must hold the whole call before
   `PitchTracker::push` runs (each engine writes its ring first). The tests use `RingedTracker`
   (`test/ringed_tracker.h`), which keeps a ring of its own, and `PitchSeries` (`test/pitch_series.h`), which
-  runs Autotune, Formant and Octave in series as three adjacent slots. The three Adam clips in `samples/` are
+  runs Autotune, Formant and Pitch Shift in series as three adjacent slots. The three Adam clips in `samples/` are
   the cleaned set of 2026-11-05 (4th-order Butterworth high-pass at 40 Hz, zero phase, forward and backward);
   the originals live in `samples/original/` and no test reads them.
 - After an engine change that moves cycles, re-bench `firmware/cubevox/src/core/costs.h` with

@@ -225,10 +225,10 @@ void checkGuardKeepsEqFinite() {
 // Holds the engines of one chain, built the way the board builds them. It is too big for the stack.
 struct Rig {
   std::unique_ptr<cv::AutotuneFx> autotune = std::make_unique<cv::AutotuneFx>();
-  std::unique_ptr<cv::OctaveFx> octave = std::make_unique<cv::OctaveFx>();
+  std::unique_ptr<cv::PitchShiftFx> pitchShift = std::make_unique<cv::PitchShiftFx>();
   std::unique_ptr<cv::Unison> unison = std::make_unique<cv::Unison>();
   std::unique_ptr<cv::Distortion> distortion = std::make_unique<cv::Distortion>();
-  ChainEngines engines{*autotune, *octave, *unison, *distortion};
+  ChainEngines engines{*autotune, *pitchShift, *unison, *distortion};
 };
 
 struct StillClock {
