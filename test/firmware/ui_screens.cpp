@@ -1734,7 +1734,7 @@ Layout deepLayout() {
 // One card reads by the menu's word for it, or its name in capitals when it has no SLOT row. More than
 // one reads the count.
 void checkOverloadText() {
-  const Layout layout = defaultLayout();  // slot 2 Autotune, 3 Octave, 5 Echo, 8 Spring Reverb
+  const Layout layout = defaultLayout();  // slot 2 Autotune, 3 Pitch Shift, 5 Echo, 8 Spring Reverb
   check(overloadOf(layout, 0).empty(), "overload: nothing held, no row");
   check(overloadOf(layout, slotBit(7)) == "OVERLOAD: SPRING", "overload: Spring Reverb reads by the menu's word, SPRING");
   check(overloadOf(layout, slotBit(2)) == "OVERLOAD: PITCH", "overload: Pitch Shift reads PITCH");

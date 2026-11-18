@@ -4,7 +4,7 @@
 // slot, and only their sum stands for it; see kTracker.
 //
 // Method of record: firmware/stress.py runs the passes below on a set of layouts (default, Mob,
-// Chasm, Formant, Apraxia, Chatter, Lo-fi, Deepthroat and the heaviest the menu can build) on a
+// Chasm, Formant Shift, Apraxia, Chatter, Lo-fi, Deepthroat and the heaviest the menu can build) on a
 // clip bench image, two runs each, and gates every placed card against its row here. A row dated
 // "stress run" takes its worst from the lowest run worst per layout.
 //
@@ -35,16 +35,16 @@
 // 2.5 to 3 times the board. A reverb row is sized from the llvm-mca Cortex-M7 model of its per-sample
 // loops, compiled by the firmware's GCC.
 //
-// Octave alone: the engine with only Octave on costs 0.251 host us per block (2026-11-05, Adam's clips,
+// Pitch Shift alone: the engine with only Pitch Shift on costs 0.251 host us per block (2026-11-05, Adam's clips,
 // MIX 100 %, g++ 15 at -O2, host bench, minimum of 9 interleaved passes, +-0.02 us), which is 12.6k
 // board cycles, 2.0 %, at 50.4k: the ring write, the voice, the per-sample mix and the crossfade gains.
-// kOctave holds all of it, and a layout that places Octave pays no other term for it. The M7 listing of
+// kPitchShift holds all of it, and a layout that places Pitch Shift pays no other term for it. The M7 listing of
 // the voice's loop is 65 instructions a sample, so the board may read lower. Every engine carries its own
 // mix, so no row charges for work another card does.
 //
 // A layout is accepted when both column sums over its cards, plus the fixed term and the trackers, stay
-// under their lines. Autotune pays one tracker. A Formant or Apraxia card directly behind it reads that
-// tracker, and so do the Mob and Deepthroat cards anywhere behind it. A Formant or Apraxia card anywhere
+// under their lines. Autotune pays one tracker. A Formant Shift or Apraxia card directly behind it reads that
+// tracker, and so do the Mob and Deepthroat cards anywhere behind it. A Formant Shift or Apraxia card anywhere
 // else, and a Mob or Deepthroat card with no Autotune ahead, pay a tracker of their own. The trailing
 // comments give the measured cycles, mean then worst; a row marked measured=false is an estimate until a
 // board measures it.
@@ -68,8 +68,8 @@ constexpr Cost operator+(Cost a, Cost b) {
 
 constexpr Cost kEmpty{0, 0, true};
 constexpr Cost kInputGate{1, 4, true};     // 6.0k to 6.3k / 15.1k to 20.4k, stress run 2026-11-10 (v2.01.85, all 13 layouts: mean 0.9 to 1.0 %, worst 2.4 to 3.2 %; the throat layout read 3.19 % on both runs, which the old worst of 3 failed); the 2026-11-05 run (v2.01.40) read 5.7k to 6.0k / 15.2k to 17.8k
-constexpr Cost kAutotune{3, 7, true};      // the pair's host-scaled figure less kTracker: its voice, its crossfade and the fine pass; see kTracker. The worst is set so the pair covers the Autotune slot's reading, 70.8k to 72.0k cycles, 11.1 to 11.3 % worst (stress run 2026-11-05, v2.01.54, four layouts), which was taken while the slot also ran Octave's work; stress run 2026-11-10 (v2.01.85, 12 layouts with Autotune: mean 29.5k to 30.1k, 4.6 to 4.7 %, worst 52.9k to 54.6k, 8.3 to 8.5 %) reads the split slot under the pair's 7 / 12, so the rows hold
-constexpr Cost kOctave{2, 3, true};        // 8.6k to 8.8k / 12.9k to 15.0k, stress run 2026-11-10 (v2.01.85, default, crowd, chasm, crowd-chasm, chatter, lofi, throat and octave-alone layouts: mean 1.3 to 1.4 %, worst 2.0 to 2.3 %; octave-alone's 2.3 % is its second invocation, one run); earlier est. from the host bench of 2026-11-05, the whole engine: 0.251 host us a block on g++ 15 (MIX 100 %), 12.6k board cycles at 50.4k, rounded up; see "Octave alone". The worst takes the only board reading of the engine, 14.0k cycles, 2.2 % (stress run 2026-11-02, v2.01.14, octave-alone), rounded up to 3
+constexpr Cost kAutotune{3, 7, true};      // the pair's host-scaled figure less kTracker: its voice, its crossfade and the fine pass; see kTracker. The worst is set so the pair covers the Autotune slot's reading, 70.8k to 72.0k cycles, 11.1 to 11.3 % worst (stress run 2026-11-05, v2.01.54, four layouts), which was taken while the slot also ran Pitch Shift's work; stress run 2026-11-10 (v2.01.85, 12 layouts with Autotune: mean 29.5k to 30.1k, 4.6 to 4.7 %, worst 52.9k to 54.6k, 8.3 to 8.5 %) reads the split slot under the pair's 7 / 12, so the rows hold
+constexpr Cost kPitchShift{2, 3, true};    // 8.6k to 8.8k / 12.9k to 15.0k, stress run 2026-11-10 (v2.01.85, default, crowd, chasm, crowd-chasm, chatter, lofi, throat and pitch-shift-alone layouts: mean 1.3 to 1.4 %, worst 2.0 to 2.3 %; pitch-shift-alone's 2.3 % is its second invocation, one run); earlier est. from the host bench of 2026-11-05, the whole engine: 0.251 host us a block on g++ 15 (MIX 100 %), 12.6k board cycles at 50.4k, rounded up; see "Pitch Shift alone". The worst takes the only board reading of the engine, 14.0k cycles, 2.2 % (stress run 2026-11-02, v2.01.14, pitch-shift-alone), rounded up to 3
 constexpr Cost kUnison{2, 3, true};        // 10.5k / 13.7k to 15.7k, stress run 2026-11-05 (v2.01.40, default, lofi, chatter and chasm layouts: mean 1.6 %, worst 2.1 to 2.5 %)
 constexpr Cost kSlapback{1, 3, true};      // 2.7k to 2.9k / 13.5k to 13.8k, stress run 2026-11-02 (v2.01.11, all seven layouts, TIME and AMOUNT swept, ten toggle flips: mean 0.4 to 0.5 %, worst 2.1 to 2.15 %, lowest run worst per layout); the host bench estimate of 6.4k to 8.3k worst missed the block after an enable
 constexpr Cost kDistortion{4, 6, true};    // 24.1k to 24.2k / 32.8k to 33.0k, stress run 2026-11-05 (v2.01.40, default, lofi, chatter and chasm layouts: mean 3.8 %, worst 5.1 to 5.2 %)
@@ -79,7 +79,7 @@ constexpr Cost kReverbChasm{5, 7, true};    // 30.3k / 38.8k, stress run 2026-11
 
 // The pitch tracker, its history fill and its coarse analysis, which Autotune runs, and which the Formant
 // engine directly behind it, Mob and Deepthroat read. A layout pays one for Autotune's, and one more for each
-// Formant or Apraxia card not directly behind Autotune and each Mob or Deepthroat card with no Autotune
+// Formant Shift or Apraxia card not directly behind Autotune and each Mob or Deepthroat card with no Autotune
 // ahead, since those run a tracker of their own. kTracker and kAutotune are one estimate split in two. The board
 // measured the pair before the pitch CPU pass at 83.2k cycles for the mean block (13.0 %) and 131.9k
 // for the worst (20.6 %). The CPU pass scaled those to 48.8k (7.6 %) and 66.9k (10.5 %) by the host
@@ -102,7 +102,7 @@ constexpr Cost kReverbChasm{5, 7, true};    // 30.3k / 38.8k, stress run 2026-11
 // tracker's 0.867 us would read 6.8 points mean and its 1.136 us 8.9 points worst, against the 4 and
 // 5 held here.
 // The stress run of 2026-11-10 (v2.01.85) measured the pair as the Autotune slot, 4.6 to 4.7 % mean and 8.3 to 8.5 %
-// worst, and the tracker's own slot in the formant-alone and heaviest layouts (Formant plus tracker, 4.8 to 4.9 % mean,
+// worst, and the tracker's own slot in the formant-shift-alone and heaviest layouts (Formant Shift plus tracker, 4.8 to 4.9 % mean,
 // 9.4 to 9.7 % worst). Both sit under the rows, which hold.
 constexpr Cost kTracker{4, 5, true};
 
@@ -113,15 +113,15 @@ constexpr Cost kTracker{4, 5, true};
 // without the tracker.
 constexpr Cost kCrowd{14, 17, true};  // 86.3k to 86.5k / 104.3k to 106.9k, stress run 2026-11-02 (v2.01.11)
 
-// The Formant card and Apraxia, alternates for Octave in slot 3, and the Lo-fi and Chatter cards, alternates
-// for Gate in slot 7. Apraxia runs the Formant engine, so it pays the tracker as Formant does. The row holds
+// The Formant Shift card and Apraxia, alternates for Pitch Shift in slot 3, and the Lo-fi and Chatter cards, alternates
+// for Gate in slot 7. Apraxia runs the Formant engine, so it pays the tracker as Formant Shift does. The row holds
 // the voice, the base and the mix. Directly behind Autotune the card cuts from Autotune's input and runs one
 // voice (the corrected share), and a second while Autotune's crossfade moves the voice from one share to the
-// other; settled off it runs the one voice at ratio 1, and its base is a ring read. Formant's row is an
-// estimate: the one board reading of the card, formant-alone at 29.2k to 29.4k / 52.8k to 54.3k (4.6 % /
+// other; settled off it runs the one voice at ratio 1, and its base is a ring read. Formant Shift's row is an
+// estimate: the one board reading of the card, formant-shift-alone at 29.2k to 29.4k / 52.8k to 54.3k (4.6 % /
 // 8.2 to 8.5 %, 2026-11-02, v2.01.14), includes the tracker and the engine as it was then.
-constexpr Cost kFormant{4, 7, true};   // stress run 2026-11-10 (v2.01.85, formant layout behind Autotune: 16.1k / 19.2k, mean 2.5 %, worst 3.0 %; formant-alone and heaviest, with the card's own tracker: 30.9k to 31.5k / 59.9k to 61.9k, mean 4.8 to 4.9 %, worst 9.4 to 9.7 %); the readings sit under the row and under the row plus kTracker, so it holds, and the settled crossfade voice stays the 2026-11-05 estimate: from the host bench of 2026-11-05 (Adam's clips, -3 st, MIX 100 %, Autotune on, Apple clang -O2, minimum of 15 passes per block; g++ 15 has no SDK here): the card adds 0.47 host us a block over Autotune alone, 3.7 % at 50.4k, rounded up to 4; its worst 1 % of blocks add 0.74 us, 5.8 %, and a block of Autotune's crossfade runs a second voice, about 0.85 us, 6.7 %, rounded up to 7
-constexpr Cost kFormantFollower{5, 8, true};   // 17.9k / 26.8k, stress run 2026-11-10 (v2.01.85, apraxia layout behind Autotune: mean 2.8 %, worst 4.2 %, the lowest of two runs), under the row, which holds; est. before: kFormant plus the follower. Host bench 2026-11-04 (Adam's clips, SENSITIVITY 50 %, Apple clang -O2, median of 9 interleaved passes, 2 runs; g++ 15 has no SDK here): 15.8 to 15.9 ns a sample at RANGE -12 st, the worst setting, where the grains play at half speed, against Formant's 14.8 at -7 st, at most 1.1 ns more, 3.7k board cycles a block at 50.4k, 0.59 %, rounded up
+constexpr Cost kFormantShift{4, 7, true};   // stress run 2026-11-10 (v2.01.85, formant-shift layout behind Autotune: 16.1k / 19.2k, mean 2.5 %, worst 3.0 %; formant-shift-alone and heaviest, with the card's own tracker: 30.9k to 31.5k / 59.9k to 61.9k, mean 4.8 to 4.9 %, worst 9.4 to 9.7 %); the readings sit under the row and under the row plus kTracker, so it holds, and the settled crossfade voice stays the 2026-11-05 estimate: from the host bench of 2026-11-05 (Adam's clips, -3 st, MIX 100 %, Autotune on, Apple clang -O2, minimum of 15 passes per block; g++ 15 has no SDK here): the card adds 0.47 host us a block over Autotune alone, 3.7 % at 50.4k, rounded up to 4; its worst 1 % of blocks add 0.74 us, 5.8 %, and a block of Autotune's crossfade runs a second voice, about 0.85 us, 6.7 %, rounded up to 7
+constexpr Cost kFormantFollower{5, 8, true};   // 17.9k / 26.8k, stress run 2026-11-10 (v2.01.85, apraxia layout behind Autotune: mean 2.8 %, worst 4.2 %, the lowest of two runs), under the row, which holds; est. before: kFormantShift plus the follower. Host bench 2026-11-04 (Adam's clips, SENSITIVITY 50 %, Apple clang -O2, median of 9 interleaved passes, 2 runs; g++ 15 has no SDK here): 15.8 to 15.9 ns a sample at RANGE -12 st, the worst setting, where the grains play at half speed, against Formant Shift's 14.8 at -7 st, at most 1.1 ns more, 3.7k board cycles a block at 50.4k, 0.59 %, rounded up
 constexpr Cost kLofi{2, 5, true};          // 11.1k / 26.6k, stress run 2026-11-05 (v2.01.40, default, lofi, chatter and chasm layouts: mean 1.7 %, worst 4.1 %)
 constexpr Cost kBloom{2, 4, true};     // 11.7k to 12.0k / 22.9k to 23.4k, stress run 2026-11-02 (v2.01.14, chatter and heaviest layouts, LENGTH and AMOUNT swept: mean 1.8 to 1.9 %, worst 3.6 to 3.7 %, lowest run worst per layout); the host bench estimate was 3 / 5
 

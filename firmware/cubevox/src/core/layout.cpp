@@ -6,7 +6,7 @@
 #include "core/registry.h"
 
 Layout defaultLayout() {
-  return {{Card::InputGate, Card::Autotune, Card::Octave, Card::Unison,
+  return {{Card::InputGate, Card::Autotune, Card::PitchShift, Card::Unison,
            Card::Slapback, Card::Distortion, Card::Gate, Card::ReverbSpring}};
 }
 
@@ -14,7 +14,7 @@ namespace {
 
 // Indexed by SwapSlot.
 constexpr std::array<SwapCards, static_cast<size_t>(SwapSlot::Count)> kSwapCards = {{
-    {3, {Card::Octave, Card::Formant, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
+    {3, {Card::PitchShift, Card::FormantShift, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
     {2, {Card::Unison, Card::Crowd, Card::Empty}, {"UNISON", "MOB", ""}},
     {2, {Card::Distortion, Card::Growl, Card::Empty}, {"DISTORTION", "DEEPTHROAT", ""}},
     {3, {Card::Gate, Card::Lofi, Card::Bloom}, {"GATE", "LO-FI", "CHATTER"}},
@@ -72,7 +72,7 @@ int reverbSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Rever
 
 int unisonCrowdSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::UnisonMob); }
 
-int octaveFormantSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::OctaveFormant); }
+int pitchFormantSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::PitchFormant); }
 
 int distortionGrowlSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::DistortionDeepthroat); }
 
@@ -94,7 +94,7 @@ LayoutCheck fail(LayoutError error, int slot, Card card, int percent) {
 }  // namespace
 
 // Walks the slots behind Autotune's slot the way chain_run.cpp's autotuneContext does, keeping its
-// reader conditions: a Formant or Apraxia card with only Empty slots between, and Mob or Deepthroat
+// reader conditions: a Formant Shift or Apraxia card with only Empty slots between, and Mob or Deepthroat
 // anywhere behind. A reader counts only while its slot is in `liveMask`.
 bool autotuneHasReader(const Layout& layout, int slot, uint8_t liveMask) {
   bool onlyEmpty = true;
@@ -102,7 +102,7 @@ bool autotuneHasReader(const Layout& layout, int slot, uint8_t liveMask) {
     const Card c = layout.card[static_cast<size_t>(t)];
     if (c == Card::Empty) continue;
     const bool live = (liveMask >> t) & 1u;
-    const bool formant = c == Card::Formant || c == Card::FormantFollower;
+    const bool formant = c == Card::FormantShift || c == Card::FormantFollower;
     if (live && ((formant && onlyEmpty) || engineOf(c) == Engine::Crowd || c == Card::Growl)) return true;
     onlyEmpty = false;
   }
@@ -123,7 +123,7 @@ LayoutCost layoutCost(const Layout& layout) {
     sum.avg += cardDesc(c).cost.avg;
     sum.worst += cardDesc(c).cost.worst;
     if (c == Card::Empty) continue;
-    const bool formant = c == Card::Formant || c == Card::FormantFollower;
+    const bool formant = c == Card::FormantShift || c == Card::FormantFollower;
     if (c == Card::Autotune) {
       ++trackers;
       autotune = true;
@@ -149,8 +149,8 @@ LayoutCheck layoutValid(const Layout& layout) {
     const Card c = layout.card[s];
     if (static_cast<int>(c) >= kCardCount) return fail(LayoutError::BadCard, s, Card::Empty, 0);
     if (c != Card::Empty) {
-      // Formant and the Formant follower play one voice, so a layout holds one of them at most.
-      const Card voice = c == Card::FormantFollower ? Card::Formant : c;
+      // Formant Shift and the Formant follower play one voice, so a layout holds one of them at most.
+      const Card voice = c == Card::FormantFollower ? Card::FormantShift : c;
       const uint32_t bit = 1u << static_cast<int>(voice);
       if (placed & bit) return fail(LayoutError::SameCardTwice, s, c, 0);
       placed |= bit;

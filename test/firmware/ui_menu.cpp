@@ -163,7 +163,7 @@ struct MenuRig {
 // The list rows, top to bottom (specs 2026-10-24-polish-design.md and 2026-11-10-comp-removal-design.md).
 // The list shows kVisible of them at a time and scrolls.
 enum Row {
-  kInput, kOctaveFormant, kUnisonCrowd, kDistortionGrowl, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
+  kInput, kPitchFormant, kUnisonCrowd, kDistortionGrowl, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
   kBrightness, kDebug, kUpdate, kExit, kRowCount
 };
 constexpr int kVisible = 4;
@@ -171,9 +171,9 @@ constexpr int kVisible = 4;
 // The window top when the cursor jumps straight to the last item.
 constexpr int kLastTop = kRowCount - kVisible;
 
-// The slot the default layout gives Octave, zero-based, the slot it gives Unison, the slot it gives
+// The slot the default layout gives Pitch Shift, zero-based, the slot it gives Unison, the slot it gives
 // Gate, and the slot it gives the reverb card.
-constexpr int kOctaveSlot = 2;
+constexpr int kPitchShiftSlot = 2;
 constexpr int kUnisonSlot = 3;
 constexpr int kSlot6Slot = 5;
 constexpr int kSlot7Slot = 6;
@@ -183,23 +183,23 @@ constexpr int kReverbSlot = 7;
 // scrolls only once the cursor passes the last visible row.
 constexpr int rowOnScreen(int item) { return item < kVisible ? item : kVisible - 1; }
 
-// The list position of `item` on `layout`. The five SLOT rows (kOctaveFormant to kReverb, named by
+// The list position of `item` on `layout`. The five SLOT rows (kPitchFormant to kReverb, named by
 // family) take the five positions after INPUT PAD in ascending order of the slot that holds their
 // card, with a family no slot holds last, ties in family order. Written out here independently of the
 // menu so the test checks the menu against it.
 int listPos(const Layout& layout, int item) {
-  if (item < kOctaveFormant || item > kReverb) return item;
-  const SwapSlot family[5] = {SwapSlot::OctaveFormant, SwapSlot::UnisonMob, SwapSlot::DistortionDeepthroat, SwapSlot::Slot7,
+  if (item < kPitchFormant || item > kReverb) return item;
+  const SwapSlot family[5] = {SwapSlot::PitchFormant, SwapSlot::UnisonMob, SwapSlot::DistortionDeepthroat, SwapSlot::Slot7,
                               SwapSlot::Reverb};
   int key[5];
   for (int i = 0; i < 5; ++i) {
     const int slot = swapSlotOf(layout, family[i]);
     key[i] = slot < 0 ? kSlotCount : slot;
   }
-  const int me = item - kOctaveFormant;
+  const int me = item - kPitchFormant;
   int before = 0;
   for (int i = 0; i < 5; ++i) before += key[i] < key[me] || (key[i] == key[me] && i < me) ? 1 : 0;
-  return kOctaveFormant + before;
+  return kPitchFormant + before;
 }
 
 void MenuRig::openListAt(int item) {
@@ -210,7 +210,7 @@ void MenuRig::openListAt(int item) {
 int MenuRig::row(int item) const { return rowOnScreen(listPos(layout, item)); }
 
 // The label of each item, and the value it shows for the default settings and the default layout,
-// which holds Octave in slot 3, Unison in slot 4, Distortion in slot 6, Gate in slot 7 and Spring in
+// which holds Pitch Shift in slot 3, Unison in slot 4, Distortion in slot 6, Gate in slot 7 and Spring in
 // slot 8. Exit has no value and Update firmware shows a chevron.
 const char* const kLabel[kRowCount] = {"INPUT PAD",   "SLOT 3", "SLOT 4", "SLOT 6",          "SLOT 7",
                                        "SLOT 8",      "CLEANUP EQ", "OUTPUT PAD", "TOP SWITCH",
@@ -307,7 +307,7 @@ void checkMenuListGeometry() {
     int top;
   };
   const View views[] = {{kInput, 0, 0},
-                        {kOctaveFormant, 0, 0},
+                        {kPitchFormant, 0, 0},
                         {kCleanupEq, 0, kCleanupEq - (kVisible - 1)},
                         {kTopSwitch, 0, kTopSwitch - (kVisible - 1)},
                         {kBrightness, 0, kBrightness - (kVisible - 1)},
@@ -344,7 +344,7 @@ void checkMenuListGeometry() {
   };
   const Values all[] = {
       {kInput, {"OFF", "ON"}},
-      {kOctaveFormant, {"PITCH", "FORMANT", "APRAXIA"}},
+      {kPitchFormant, {"PITCH", "FORMANT", "APRAXIA"}},
       {kUnisonCrowd, {"UNISON", "MOB"}},
       {kDistortionGrowl, {"DISTORTION", "DEEPTHROAT"}},
       {kSlot7Card, {"GATE", "LO-FI", "CHATTER"}},
@@ -483,9 +483,9 @@ bool cursorRowIs(const Canvas& canvas, int r, int item, const char* value) {
 // The Unison and Crowd row and the slot 7 row swap or cycle cards instead of flipping a value, so they
 // have their own checks below. What a click on each of the eight rows that flip a value asks for, what
 // applying it reports, and the value the row shows once the click is applied and once a second click
-// undoes it. The Octave and Formant row cycles three cards, so its second click moves on to APRAXIA;
-// its own checks below walk the whole cycle. The rows are in list order. The reverb and Octave and
-// Formant clicks change the layout, so they report LayoutChanged. The others change a setting.
+// undoes it. The Pitch Shift and Formant Shift row cycles three cards, so its second click moves on to APRAXIA;
+// its own checks below walk the whole cycle. The rows are in list order. The reverb and Pitch Shift and
+// Formant Shift clicks change the layout, so they report LayoutChanged. The others change a setting.
 struct Click {
   int item;
   UiAction action;
@@ -496,7 +496,7 @@ struct Click {
 
 const std::array<Click, 6> kClicks = {{
     {kInput, UiAction::ToggleInputJack, ui::ApplyResult::SettingsChanged, "ON", "OFF"},
-    {kOctaveFormant, UiAction::SwapOctaveFormant, ui::ApplyResult::LayoutChanged, "FORMANT", "APRAXIA"},
+    {kPitchFormant, UiAction::SwapPitchFormant, ui::ApplyResult::LayoutChanged, "FORMANT", "APRAXIA"},
     {kReverb, UiAction::SwapReverb, ui::ApplyResult::LayoutChanged, "CHASM", "SPRING"},
     {kOutput, UiAction::ToggleOutput, ui::ApplyResult::SettingsChanged, "ON", "OFF"},
     {kTopSwitch, UiAction::CycleTopSwitch, ui::ApplyResult::SettingsChanged, "BYPASS", "MUTE"},
@@ -522,7 +522,7 @@ Settings clickEveryRow(MenuRig& m) {
 }
 
 // Each row of kClicks asks for its action, applying it flips the row's setting or swaps the reverb
-// card or the Octave and Formant card, and a second click flips it back.
+// card or the Pitch Shift and Formant Shift card, and a second click flips it back.
 void checkMenuClicks() {
   MenuRig m;
   const Settings flipped = clickEveryRow(m);
@@ -530,7 +530,7 @@ void checkMenuClicks() {
             flipped.inputJack == InputJack::Line && flipped.topSwitch == TopSwitch::Bypass && flipped.debug,
         "menu: four clicks flipped the four two-state settings");
   check(m.layout.card[kReverbSlot] == Card::ReverbChasm, "menu: the reverb click swapped the reverb card");
-  check(m.layout.card[kOctaveSlot] == Card::Formant, "menu: the Octave and Formant click swapped Octave for Formant");
+  check(m.layout.card[kPitchShiftSlot] == Card::FormantShift, "menu: the Pitch Shift and Formant Shift click swapped Pitch Shift for Formant Shift");
   int at = kDebug;
   const int topAtDebug = kDebug - (kVisible - 1);  // the window the walk down left
   for (int i = static_cast<int>(kClicks.size()) - 1; i >= 0; --i) {
@@ -544,7 +544,7 @@ void checkMenuClicks() {
     check(cursorRowIs(m.canvas, row, c.item, c.back), rowName(c.item, c.back).c_str());
   }
   Layout followed = defaultLayout();
-  followed.card[kOctaveSlot] = Card::FormantFollower;
+  followed.card[kPitchShiftSlot] = Card::FormantFollower;
   check(m.settings.cleanupEq == CleanupEq::Off && m.settings.outputLevel == OutputLevel::Line &&
             m.settings.inputJack == InputJack::Mic && m.settings.topSwitch == TopSwitch::Mute && !m.settings.debug &&
             m.layout == followed,
@@ -612,9 +612,9 @@ void checkMenuReverbClick() {
         "menu: the card swaps in the slot that holds it");
 }
 
-// The Octave and Formant row reads the layout, so its label follows the slot that holds the card and its
-// value follows the card. With neither card placed it reads SLOT - and OCTAVE, the default.
-void checkMenuOctaveFormantValue() {
+// The Pitch Shift and Formant Shift row reads the layout, so its label follows the slot that holds the card and its
+// value follows the card. With neither card placed it reads SLOT - and PITCH, the default.
+void checkMenuPitchFormantValue() {
   struct Case {
     const char* name;
     Layout layout;
@@ -622,114 +622,114 @@ void checkMenuOctaveFormantValue() {
     const char* value;
   };
   Layout formant = defaultLayout();
-  formant.card[kOctaveSlot] = Card::Formant;
-  Layout moved = defaultLayout();  // Octave in slot 1, with Empty where it was
-  moved.card[0] = Card::Octave;
-  moved.card[kOctaveSlot] = Card::Empty;
+  formant.card[kPitchShiftSlot] = Card::FormantShift;
+  Layout moved = defaultLayout();  // Pitch Shift in slot 1, with Empty where it was
+  moved.card[0] = Card::PitchShift;
+  moved.card[kPitchShiftSlot] = Card::Empty;
   Layout movedFormant = moved;
-  movedFormant.card[0] = Card::Formant;
+  movedFormant.card[0] = Card::FormantShift;
   Layout none = defaultLayout();
-  none.card[kOctaveSlot] = Card::Empty;
+  none.card[kPitchShiftSlot] = Card::Empty;
   Layout follower = defaultLayout();
-  follower.card[kOctaveSlot] = Card::FormantFollower;
+  follower.card[kPitchShiftSlot] = Card::FormantFollower;
   const Case cases[] = {
-      {"Octave in slot 3", defaultLayout(), "SLOT 3", "PITCH"},
-      {"Formant in slot 3", formant, "SLOT 3", "FORMANT"},
+      {"Pitch Shift in slot 3", defaultLayout(), "SLOT 3", "PITCH"},
+      {"Formant Shift in slot 3", formant, "SLOT 3", "FORMANT"},
       {"Apraxia in slot 3", follower, "SLOT 3", "APRAXIA"},
-      {"Octave in slot 1", moved, "SLOT 1", "PITCH"},
-      {"Formant in slot 1", movedFormant, "SLOT 1", "FORMANT"},
+      {"Pitch Shift in slot 1", moved, "SLOT 1", "PITCH"},
+      {"Formant Shift in slot 1", movedFormant, "SLOT 1", "FORMANT"},
       {"a layout with neither card", none, "SLOT -", "PITCH"},
   };
   for (const Case& c : cases) {
     MenuRig m;
     m.layout = c.layout;
-    m.openListAt(kOctaveFormant);
+    m.openListAt(kPitchFormant);
     m.draw();
-    const std::string name = std::string("menu: the Octave and Formant row reads ") + c.label + " " + c.value + " for " + c.name;
-    check(listRowIs(m.canvas, m.row(kOctaveFormant), c.label, c.value, true), name.c_str());
+    const std::string name = std::string("menu: the Pitch Shift and Formant Shift row reads ") + c.label + " " + c.value + " for " + c.name;
+    check(listRowIs(m.canvas, m.row(kPitchFormant), c.label, c.value, true), name.c_str());
   }
 }
 
 // The row repaints when only its label changes, which happens when the card moves to another slot.
-void checkMenuOctaveFormantRedraw() {
+void checkMenuPitchFormantRedraw() {
   MenuRig m;
-  m.openListAt(kOctaveFormant);
+  m.openListAt(kPitchFormant);
   m.draw();
   clearAllDirty(m.canvas);
   m.draw();
-  check(pagesClean(m.canvas), "menu: an unchanged Octave and Formant row is not redrawn");
-  std::swap(m.layout.card[kOctaveSlot], m.layout.card[kOctaveSlot - 1]);  // Octave to slot 2, ahead of every other family
+  check(pagesClean(m.canvas), "menu: an unchanged Pitch Shift and Formant Shift row is not redrawn");
+  std::swap(m.layout.card[kPitchShiftSlot], m.layout.card[kPitchShiftSlot - 1]);  // Pitch Shift to slot 2, ahead of every other family
   m.draw();
-  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kOctaveFormant), "SLOT 2", "PITCH", true),
-        "menu: moving Octave to slot 2 repaints the row with the new slot and the same value");
+  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kPitchFormant), "SLOT 2", "PITCH", true),
+        "menu: moving Pitch Shift to slot 2 repaints the row with the new slot and the same value");
 }
 
-// A click on the Octave and Formant row swaps the card in the slot that holds it and leaves every other
-// slot and setting alone. The default layout has room for Formant, so the first swap is taken. A swap
+// A click on the Pitch Shift and Formant Shift row swaps the card in the slot that holds it and leaves every other
+// slot and setting alone. The default layout has room for Formant Shift, so the first swap is taken. A swap
 // is refused in a layout the box would not load, and the row then still reads the card the layout holds.
-void checkMenuOctaveFormantClick() {
+void checkMenuPitchFormantClick() {
   Layout formant = defaultLayout();
-  formant.card[kOctaveSlot] = Card::Formant;
+  formant.card[kPitchShiftSlot] = Card::FormantShift;
   MenuRig m;
-  m.openListAt(kOctaveFormant);
+  m.openListAt(kPitchFormant);
   const UiAction a = m.step(0, true);
-  check(a == UiAction::SwapOctaveFormant, "menu: a click on the Octave and Formant row asks for the swap");
+  check(a == UiAction::SwapPitchFormant, "menu: a click on the Pitch Shift and Formant Shift row asks for the swap");
   check(ui::applyAction(a, m.settings, m.layout) == ui::ApplyResult::LayoutChanged && m.layout == formant,
-        "menu: Octave becomes Formant in its slot with the other slots as they were");
+        "menu: Pitch Shift becomes Formant Shift in its slot with the other slots as they were");
   m.draw();
-  check(cursorRowIs(m.canvas, m.row(kOctaveFormant), kOctaveFormant, "FORMANT"),
+  check(cursorRowIs(m.canvas, m.row(kPitchFormant), kPitchFormant, "FORMANT"),
         "menu: the row shows the card the layout holds after the click");
   check(sameSettings(m.settings, Settings()), "menu: the swap touches no setting");
   Layout follower = defaultLayout();
-  follower.card[kOctaveSlot] = Card::FormantFollower;
+  follower.card[kPitchShiftSlot] = Card::FormantFollower;
   check(ui::applyAction(m.step(0, true), m.settings, m.layout) == ui::ApplyResult::LayoutChanged && m.layout == follower,
-        "menu: a second click moves Formant on to Apraxia");
+        "menu: a second click moves Formant Shift on to Apraxia");
   m.draw();
-  check(cursorRowIs(m.canvas, m.row(kOctaveFormant), kOctaveFormant, "APRAXIA"),
+  check(cursorRowIs(m.canvas, m.row(kPitchFormant), kPitchFormant, "APRAXIA"),
         "menu: the row reads APRAXIA after the second click");
   check(ui::applyAction(m.step(0, true), m.settings, m.layout) == ui::ApplyResult::LayoutChanged &&
             m.layout == defaultLayout(),
-        "menu: a third click brings Octave back");
+        "menu: a third click brings Pitch Shift back");
 
   // No layout goes over a CPU line with the stress-run rows, so the swap is refused in a layout the box
   // would not load either way: two reverb cards.
   MenuRig tight;
-  tight.layout = {{Card::InputGate, Card::ReverbSpring, Card::Formant, Card::Crowd, Card::Slapback, Card::Distortion,
+  tight.layout = {{Card::InputGate, Card::ReverbSpring, Card::FormantShift, Card::Crowd, Card::Slapback, Card::Distortion,
                    Card::Unison, Card::ReverbChasm}};
-  Layout octave = tight.layout;
-  octave.card[kOctaveSlot] = Card::Octave;
-  check(!layoutValid(tight.layout).ok() && !layoutValid(octave).ok(),
-        "menu: the layout with two reverb cards would not load with Formant or with Octave");
+  Layout pitchShift = tight.layout;
+  pitchShift.card[kPitchShiftSlot] = Card::PitchShift;
+  check(!layoutValid(tight.layout).ok() && !layoutValid(pitchShift).ok(),
+        "menu: the layout with two reverb cards would not load with Formant Shift or with Pitch Shift");
   const Layout tightBefore = tight.layout;
-  tight.openListAt(kOctaveFormant);
+  tight.openListAt(kPitchFormant);
   const UiAction refused = tight.step(0, true);
-  check(refused == UiAction::SwapOctaveFormant &&
+  check(refused == UiAction::SwapPitchFormant &&
             ui::applyAction(refused, tight.settings, tight.layout) == ui::ApplyResult::None && tight.layout == tightBefore,
         "menu: a swap the box would not load leaves the layout as it is");
   tight.draw();
-  check(cursorRowIs(tight.canvas, tight.row(kOctaveFormant), kOctaveFormant, "FORMANT"),
+  check(cursorRowIs(tight.canvas, tight.row(kPitchFormant), kPitchFormant, "FORMANT"),
         "menu: and the row still reads FORMANT");
 
-  // Octave in slot 1 and Formant in slot 3: the finder names slot 1 and Formant would repeat.
+  // Pitch Shift in slot 1 and Formant Shift in slot 3: the finder names slot 1 and Formant Shift would repeat.
   MenuRig both;
-  both.layout.card[0] = Card::Octave;
-  both.layout.card[kOctaveSlot] = Card::Formant;
+  both.layout.card[0] = Card::PitchShift;
+  both.layout.card[kPitchShiftSlot] = Card::FormantShift;
   const Layout bothBefore = both.layout;
-  both.openListAt(kOctaveFormant);
+  both.openListAt(kPitchFormant);
   check(ui::applyAction(both.step(0, true), both.settings, both.layout) == ui::ApplyResult::None && both.layout == bothBefore,
-        "menu: with Octave and Formant both placed the click changes nothing");
+        "menu: with Pitch Shift and Formant Shift both placed the click changes nothing");
 
   // With neither card placed the row reads SLOT - and a click changes nothing.
   MenuRig none;
-  none.layout.card[kOctaveSlot] = Card::Empty;
-  none.openListAt(kOctaveFormant);
+  none.layout.card[kPitchShiftSlot] = Card::Empty;
+  none.openListAt(kPitchFormant);
   none.draw();
-  check(listRowIs(none.canvas, none.row(kOctaveFormant), "SLOT -", "PITCH", true), "menu: the row reads SLOT - with no card to swap");
+  check(listRowIs(none.canvas, none.row(kPitchFormant), "SLOT -", "PITCH", true), "menu: the row reads SLOT - with no card to swap");
   const Layout noneBefore = none.layout;
   const UiAction nothing = none.step(0, true);
-  check(nothing == UiAction::SwapOctaveFormant && ui::applyAction(nothing, none.settings, none.layout) == ui::ApplyResult::None &&
+  check(nothing == UiAction::SwapPitchFormant && ui::applyAction(nothing, none.settings, none.layout) == ui::ApplyResult::None &&
             none.layout == noneBefore,
-        "menu: a click on SLOT - on the Octave and Formant row changes nothing");
+        "menu: a click on SLOT - on the Pitch Shift and Formant Shift row changes nothing");
 }
 
 // The Unison and Crowd row reads the layout, so its label follows the slot that holds the card and
@@ -861,7 +861,7 @@ void checkMenuUnisonCrowdNoSlot() {
   check(listRowIs(m.canvas, m.row(kUnisonCrowd), "SLOT -", "UNISON", true), "menu: the row still reads SLOT - after the click");
 }
 
-// The slot 7 row reads the layout, so its label follows the slot that holds Gate, Formant, Lo-fi or
+// The slot 7 row reads the layout, so its label follows the slot that holds Gate, Formant Shift, Lo-fi or
 // Chatter and its value follows the card. With none of the four placed it reads SLOT - and GATE, the default.
 void checkMenuSlot7Value() {
   struct Case {
@@ -885,7 +885,7 @@ void checkMenuSlot7Value() {
       {"Lo-fi in slot 7", with(Card::Lofi), "SLOT 7", "LO-FI"},
       {"Chatter in slot 7", with(Card::Bloom), "SLOT 7", "CHATTER"},
       {"Chatter in slot 1", moved, "SLOT 1", "CHATTER"},
-      {"Formant in slot 7, which is no slot 7 card", with(Card::Formant), "SLOT -", "GATE"},
+      {"Formant Shift in slot 7, which is no slot 7 card", with(Card::FormantShift), "SLOT -", "GATE"},
       {"a layout with none of the three", none, "SLOT -", "GATE"},
   };
   for (const Case& c : cases) {
@@ -1041,10 +1041,10 @@ void checkMenuRowOrder() {
 }
 
 // A valid layout with the swappable families out of enum order: the reverb in slot 3, Unison in slot 4,
-// Gate in slot 7, Octave in slot 8 and no Distortion family card at all.
+// Gate in slot 7, Pitch Shift in slot 8 and no Distortion family card at all.
 Layout reorderedLayout() {
   Layout l = defaultLayout();
-  std::swap(l.card[kOctaveSlot], l.card[kReverbSlot]);
+  std::swap(l.card[kPitchShiftSlot], l.card[kReverbSlot]);
   l.card[kSlot6Slot] = Card::Empty;
   return l;
 }
@@ -1059,10 +1059,10 @@ void checkMenuSlotRowsInSlotOrder() {
     int slot;  // zero-based slot the click must change, -1 when no slot holds the card
     SwapSlot family;
   };
-  const Row rows[] = {{"SLOT 3", "SPRING", UiAction::SwapReverb, kOctaveSlot, SwapSlot::Reverb},
+  const Row rows[] = {{"SLOT 3", "SPRING", UiAction::SwapReverb, kPitchShiftSlot, SwapSlot::Reverb},
                       {"SLOT 4", "UNISON", UiAction::SwapUnisonCrowd, kUnisonSlot, SwapSlot::UnisonMob},
                       {"SLOT 7", "GATE", UiAction::CycleSlot7Card, kSlot7Slot, SwapSlot::Slot7},
-                      {"SLOT 8", "PITCH",UiAction::SwapOctaveFormant, kReverbSlot, SwapSlot::OctaveFormant},
+                      {"SLOT 8", "PITCH",UiAction::SwapPitchFormant, kReverbSlot, SwapSlot::PitchFormant},
                       {"SLOT -", "DISTORTION", UiAction::SwapDistortionGrowl, -1, SwapSlot::DistortionDeepthroat}};
 
   check(layoutValid(reorderedLayout()).ok(), "menu: the reordered test layout passes the placement rules");
@@ -1076,7 +1076,7 @@ void checkMenuSlotRowsInSlotOrder() {
   for (int i = 0; i < 5; ++i) {
     walk.step(1, false);
     walk.draw();
-    ordered = ordered && listRowIs(walk.canvas, rowOnScreen(kOctaveFormant + i), rows[i].label, rows[i].value, true);
+    ordered = ordered && listRowIs(walk.canvas, rowOnScreen(kPitchFormant + i), rows[i].label, rows[i].value, true);
     if (i == 3) writePgm(walk.canvas, "oled-menu-slot-order.pgm");
   }
   check(ordered, "menu: the SLOT rows read SLOT 3, 4, 7, 8, then SLOT -, in slot order");
@@ -1088,7 +1088,7 @@ void checkMenuSlotRowsInSlotOrder() {
     MenuRig m;
     m.layout = reorderedLayout();
     m.step(0, true);
-    m.step(kOctaveFormant + i, false);  // list position i of the SLOT rows, not a family
+    m.step(kPitchFormant + i, false);  // list position i of the SLOT rows, not a family
     const Layout before = m.layout;
     const UiAction a = m.step(0, true);
     const ui::ApplyResult r = ui::applyAction(a, m.settings, m.layout);
@@ -1105,7 +1105,7 @@ void checkMenuSlotRowsInSlotOrder() {
     // The swap keeps the family in its slot, so the cursor stays on the same label.
     m.draw();
     const std::string stays = std::string("menu: after the click the cursor is still on ") + rows[i].label;
-    check(listRowIs(m.canvas, rowOnScreen(kOctaveFormant + i), rows[i].label, swapWord(m.layout, rows[i].family), true),
+    check(listRowIs(m.canvas, rowOnScreen(kPitchFormant + i), rows[i].label, swapWord(m.layout, rows[i].family), true),
           stays.c_str());
   }
 }
@@ -1251,7 +1251,7 @@ void checkMenuWrapAndCombo() {
 
   MenuRig n;
   n.openListAt(0);
-  check(n.step(1, true) == UiAction::SwapOctaveFormant, "menu: a turn and a click in one pass act on the new cursor");
+  check(n.step(1, true) == UiAction::SwapPitchFormant, "menu: a turn and a click in one pass act on the new cursor");
 }
 
 void checkMenuScreens() {
@@ -1447,7 +1447,7 @@ void checkMenuRedraw() {
   clearAllDirty(m.canvas);
   m.step(1, false);
   m.draw();
-  check(!pagesClean(m.canvas) && listRowIs(m.canvas, 0, "INPUT PAD", "ON") && cursorRowIs(m.canvas, 1, kOctaveFormant, "PITCH"),
+  check(!pagesClean(m.canvas) && listRowIs(m.canvas, 0, "INPUT PAD", "ON") && cursorRowIs(m.canvas, 1, kPitchFormant, "PITCH"),
         "menu: a cursor move repaints");
   clearAllDirty(m.canvas);
   m.step(3, false);  // the cursor passes the last row to item 4, so the window scrolls to start at item 1
@@ -1483,21 +1483,21 @@ void checkScreenshots() {
   unison.draw();
   check(cursorRowIs(unison.canvas, kUnisonCrowd, kUnisonCrowd, "UNISON") &&
             listRowIs(unison.canvas, kInput, kLabel[kInput], kDefaultValue[kInput]) &&
-            listRowIs(unison.canvas, kOctaveFormant, kLabel[kOctaveFormant], kDefaultValue[kOctaveFormant]),
+            listRowIs(unison.canvas, kPitchFormant, kLabel[kPitchFormant], kDefaultValue[kPitchFormant]),
         "screens: menu rows with the cursor on SLOT 4 UNISON");
   writePgm(unison.canvas, "oled-menu-unison.pgm");
 
-  // The Octave and Formant row with the cursor on it, once with each card.
+  // The Pitch Shift and Formant Shift row with the cursor on it, once with each card.
   for (const bool formant : {false, true}) {
-    MenuRig octave;
-    octave.layout.card[kOctaveSlot] = formant ? Card::Formant : Card::Octave;
-    octave.openListAt(kOctaveFormant);
-    octave.draw();
-    check(cursorRowIs(octave.canvas, kOctaveFormant, kOctaveFormant, formant ? "FORMANT" : "PITCH") &&
-              listRowIs(octave.canvas, kInput, kLabel[kInput], kDefaultValue[kInput]) &&
-              listRowIs(octave.canvas, kUnisonCrowd, kLabel[kUnisonCrowd], kDefaultValue[kUnisonCrowd]),
+    MenuRig pitchShift;
+    pitchShift.layout.card[kPitchShiftSlot] = formant ? Card::FormantShift : Card::PitchShift;
+    pitchShift.openListAt(kPitchFormant);
+    pitchShift.draw();
+    check(cursorRowIs(pitchShift.canvas, kPitchFormant, kPitchFormant, formant ? "FORMANT" : "PITCH") &&
+              listRowIs(pitchShift.canvas, kInput, kLabel[kInput], kDefaultValue[kInput]) &&
+              listRowIs(pitchShift.canvas, kUnisonCrowd, kLabel[kUnisonCrowd], kDefaultValue[kUnisonCrowd]),
           formant ? "screens: menu rows with the cursor on SLOT 3 FORMANT" : "screens: menu rows with the cursor on SLOT 3 PITCH");
-    writePgm(octave.canvas, formant ? "oled-menu-formant.pgm" : "oled-menu-octave.pgm");
+    writePgm(pitchShift.canvas, formant ? "oled-menu-formant.pgm" : "oled-menu-pitch-shift.pgm");
   }
 
   MenuRig mob;
@@ -1607,9 +1607,9 @@ void checkMenu() {
   checkMenuClicks();
   checkMenuReverbValue();
   checkMenuReverbClick();
-  checkMenuOctaveFormantValue();
-  checkMenuOctaveFormantRedraw();
-  checkMenuOctaveFormantClick();
+  checkMenuPitchFormantValue();
+  checkMenuPitchFormantRedraw();
+  checkMenuPitchFormantClick();
   checkMenuUnisonCrowdValue();
   checkMenuUnisonCrowdRedraw();
   checkMenuUnisonCrowdClick();

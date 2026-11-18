@@ -10,7 +10,7 @@
 #include "engine/pitch.h"
 #include "engine/psola.h"
 
-// The grain voice that the Mob card's copies, the Formant card and the Growl card share. It reads a ring
+// The grain voice that the Mob card's copies, the Formant Shift card and the Growl card share. It reads a ring
 // of its owner's and cuts grains on a period grid, with a pitch ratio and a grain playback rate of its
 // own. The owner of the ring, the period and the mix (FormantFx, Crowd, Growl) drives it. The ring's length
 // is a template argument, the Mob card's ring by default.

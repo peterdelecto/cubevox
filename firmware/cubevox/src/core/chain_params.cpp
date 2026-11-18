@@ -15,8 +15,8 @@ ChainParams::ChainParams() {
   inputGate.tuning = cv::inputGateTuning();
   gate.on = false;
   pitchCards.autotune.on = false;
-  pitchCards.octave.on = false;
-  pitchCards.octave.mix = cv::kOctaveDefaultMix;  // until composeSnapshot reads its pot
+  pitchCards.pitchShift.on = false;
+  pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;  // until composeSnapshot reads its pot
   pitchCards.formant.on = false;
   crowd.on = false;
   growl.on = false;

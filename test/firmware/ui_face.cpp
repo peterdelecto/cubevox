@@ -246,7 +246,7 @@ void checkReadoutReplacedAgainstProof() {
   r.ticks(5);
   check(sameCanvas(r.live, readoutScreen(r.layout, 4, 0, 160.0f)), "face: the first readout settles on 160 MS");
 
-  r.turn(2, 0, 12.0f);  // octave semitones, step 12 is 0 ST
+  r.turn(2, 0, 12.0f);  // pitch shift semitones, step 12 is 0 ST
   r.tick();
   check(matchesGolden(r.live, "switch-1"), "face: one slot's readout replaced by another's, step 1 matches the proof frame");
   r.tick();

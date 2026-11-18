@@ -79,13 +79,13 @@ class Box {
   void tick(const PanelInput& in, uint32_t nowMs);
 
   // The menu's SLOT 3, 4, 6 and 8 rows. A layout the box would not load stays as it is.
-  void swapOctaveFormant();
+  void swapPitchFormant();
   void swapUnisonMob();
   void swapDistortionGrowl();
   void swapReverb();
 
   // The card switches under slots 3, 4, 6 and 7. Each applies its menu action until the slot holds
-  // `card` (Octave, Formant or the Formant follower; Unison or Mob; Distortion or Growl; Gate,
+  // `card` (Pitch Shift, Formant Shift or the Formant follower; Unison or Mob; Distortion or Growl; Gate,
   // Lofi or Chatter). When no step of the cycle reaches it, because the box would not load that
   // layout, the layout stays as it was.
   void pickSlot3Card(Card card);

@@ -31,15 +31,15 @@ shared stage, the first pitch-group slot or the shared grain grid are history.
 | lower (knob B) | MIX | continuous, 0..100 % | `MIX 100 %` |
 
 1. Card id `formant`, display name `Formant Shift` (was Formant, owner 2026-11-17; Octave became Pitch Shift the same day), Group Pitch, Engine Pitch (like Octave), cost row
-   `costs::kFormant`, card id 11 after Crowd.
+   `costs::kFormantShift`, card id 11 after Crowd.
 2. SHIFT is stepped like Octave's SEMITONES, so 0 is findable and the readout names whole
    semitones. SHIFT glides through the 20 ms one-pole in semitones, because a bare step reads
    x1.23 of steady-state curvature next to SHIFT 0 and the glide holds every step under x1.02. On
    the first call after the voice starts, SHIFT takes the knob outright.
 3. Defaults (level rule, tests, emulator start): SHIFT −3 st, MIX 100 %.
 4. MIX is the amount knob, the lower pot, as on every card (owner 2026-10-30).
-5. The card swaps with Octave in slot 3 through its own SLOT n row (`octaveFormantSlot`,
-   `UiAction::SwapOctaveFormant`, values OCTAVE and FORMANT), built like the UNISON / MOB row. The
+5. The card swaps with Octave in slot 3 through its own SLOT n row (`pitchFormantSlot`,
+   `UiAction::SwapPitchFormant`, values PITCH and FORMANT), built like the UNISON / MOB row. The
    emulator's slot 3 carries an OCTAVE over FORMANT switch.
 
 ## 3. Where it acts
@@ -130,7 +130,7 @@ shared stage, the first pitch-group slot or the shared grain grid are history.
    `mix`), `applyToggle` (`out.pitchCards.formant.on`).
 2. `layout.cpp`: `layoutCost` adds `kTracker` once when Autotune, Crowd or Formant is placed, and
    `kPitchStage` once when Octave or Formant is placed without Autotune.
-3. `costs.h`: `kFormant{3, 4, false}`, an estimate. One `FormantPsolaVoice` is about one Mob copy
+3. `costs.h`: `kFormantShift{3, 4, false}`, an estimate. One `FormantPsolaVoice` is about one Mob copy
    (Mob's eight measured 12.3 % mean, so about 1.5 % each), plus the mix and the fine pass. The
    fine pass is counted here so a layout without Autotune is covered; with Autotune placed it is
    counted twice, about one point. `firmware/stress.py` places Formant and sweeps SHIFT, so a

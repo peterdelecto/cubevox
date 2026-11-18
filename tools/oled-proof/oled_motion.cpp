@@ -632,7 +632,7 @@ struct Effect {
 const Effect kEffects[] = {
     {"2", "echo-time", "ECHO  TIME", {4, 0, 120, 210}},
     {"3", "reverb-mix", "REVERB  MIX", {7, 1, 30, 65}},
-    {"4", "octave-semitones", "PITCH SHIFT  SEMITONES", {2, 0, 0, -12}},
+    {"4", "pitch-shift-semitones", "PITCH SHIFT  SEMITONES", {2, 0, 0, -12}},
     {"5", "gate-threshold", "GATE  THRESHOLD", {6, 0, -40, -24}},
 };
 

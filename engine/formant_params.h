@@ -4,7 +4,7 @@
 
 #include "engine/common.h"
 
-// The Formant card's panel range and its tuning. Apraxia drives the same engine with its MIX pinned at 1.
+// The Formant Shift card's panel range and its tuning. Apraxia drives the same engine with its MIX pinned at 1.
 
 namespace cv {
 
@@ -20,7 +20,7 @@ constexpr int kFormantVoiceMaxShiftSt = 12;
 // The trim table's entries, one per whole semitone from -12 to +12 st.
 constexpr int kFormantShiftSteps = 2 * kFormantVoiceMaxShiftSt + 1;
 
-// The averaging time of the running powers behind the Formant mix's level gain, and that gain's
+// The averaging time of the running powers behind the Formant Shift mix's level gain, and that gain's
 // ceiling (+6 dB).
 constexpr float kFormantPowerSec = 0.04f;
 constexpr float kFormantLevelGainMax = 2.0f;

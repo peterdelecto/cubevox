@@ -21,7 +21,7 @@ enum class ApplyResult : uint8_t {
 // the brightness cycle through their values.
 // The reverb action swaps the reverb card between Spring and Chasm in its slot. It changes nothing
 // when no slot holds a reverb card, or when the other card would push the layout past the CPU budget.
-// The Octave and Formant action moves the slot that holds Octave, Formant or Apraxia to the next of
+// The Pitch and Formant action moves the slot that holds Pitch Shift, Formant Shift or Apraxia to the next of
 // the three in that order, wrapping, as the slot 7 action does below.
 // The Unison and Mob action swaps the slot that holds Unison or Mob to the other, as the slot 6
 // action does below.

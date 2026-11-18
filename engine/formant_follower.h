@@ -9,7 +9,7 @@
 // Apraxia: the throat drops on every syllable. The card moves the Formant voice's SHIFT with the singing,
 // the way an envelope-filter pedal moves its filter with the pluck. The pitch stays where it is. The card
 // drives the Formant engine with its MIX pinned at 1, so the output is the shifted voice alone at the
-// Formant card's trim.
+// Formant Shift card's trim.
 //
 // The syllable sweep (`syllable_sweep.h`) reads each block of the card's input, the block the slot ahead
 // hands it. SHIFT is RANGE times the sweep. RANGE runs from -12 st at the pot's bottom through 0 at noon

@@ -101,7 +101,7 @@ bool Box::applyAction(UiAction action) {
   return false;
 }
 
-void Box::swapOctaveFormant() { applyAction(UiAction::SwapOctaveFormant); }
+void Box::swapPitchFormant() { applyAction(UiAction::SwapPitchFormant); }
 
 void Box::swapUnisonMob() { applyAction(UiAction::SwapUnisonCrowd); }
 
@@ -109,7 +109,7 @@ void Box::swapDistortionGrowl() { applyAction(UiAction::SwapDistortionGrowl); }
 
 void Box::swapReverb() { applyAction(UiAction::SwapReverb); }
 
-void Box::pickSlot3Card(Card card) { pickCycledCard(card, UiAction::SwapOctaveFormant, octaveFormantSlot); }
+void Box::pickSlot3Card(Card card) { pickCycledCard(card, UiAction::SwapPitchFormant, pitchFormantSlot); }
 
 void Box::pickSlot4Card(Card card) { pickCycledCard(card, UiAction::SwapUnisonCrowd, unisonCrowdSlot); }
 

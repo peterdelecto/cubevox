@@ -1,6 +1,6 @@
 // Level rule: every stage at its default engaged setting lands 0 to +0.5 dB
-// (out/in RMS) on vocal-like program material. The reverb, Formant, Lo-fi and Chatter rows take every
-// setting from the registry, as the box runs them. The reverb, Formant MIX, Lo-fi, Chatter, Echo, Unison and
+// (out/in RMS) on vocal-like program material. The reverb, Formant Shift, Lo-fi and Chatter rows take every
+// setting from the registry, as the box runs them. The reverb, Formant Shift MIX, Lo-fi, Chatter, Echo, Unison and
 // Distortion rows run on Adam's clips in samples/: the synthetic program puts its energy where the telephone
 // band cuts and where the reverb loops cut, its noise floor holds the Chatter card's word open, its steady
 // tone beats against its own echo and chorus copies, and it sits 5 to 7 dB louder than the clips, where
@@ -168,7 +168,7 @@ cv::GateParams gateCard() {
 
 cv::PitchCardParams pitchOff() {
   cv::PitchCardParams p;
-  p.octave.on = false;
+  p.pitchShift.on = false;
   return p;
 }
 
@@ -228,16 +228,16 @@ bool crowdRows() {
   return ok;
 }
 
-// The Formant card at SHIFT `shiftSt` with Autotune off, as the registry sets it. The card's trim is
-// set for the wet path alone (MIX 100 %), as the Mob, Octave and reverb cards' are. A `shiftSt` past the
+// The Formant Shift card at SHIFT `shiftSt` with Autotune off, as the registry sets it. The card's trim is
+// set for the wet path alone (MIX 100 %), as the Mob, Pitch Shift and reverb cards' are. A `shiftSt` past the
 // panel's +-7 st is the voice at Apraxia's reach, which pins MIX at 1 and takes SHIFT up to +-12 st.
 cv::PitchCardParams boxFormantAt(int shiftSt, float mix) {
   ChainParams chain;
-  applyPlacement(Card::Formant, chain);
-  applyToggle(Card::Formant, true, chain);
+  applyPlacement(Card::FormantShift, chain);
+  applyToggle(Card::FormantShift, true, chain);
   const int panelSt = std::clamp(shiftSt, -cv::kFormantMaxShiftSt, cv::kFormantMaxShiftSt);
-  applyKnob(Card::Formant, 0, static_cast<float>(panelSt + cv::kFormantMaxShiftSt), chain);
-  applyKnob(Card::Formant, 1, mix, chain);
+  applyKnob(Card::FormantShift, 0, static_cast<float>(panelSt + cv::kFormantMaxShiftSt), chain);
+  applyKnob(Card::FormantShift, 1, mix, chain);
   chain.pitchCards.formant.shiftSt = shiftSt;
   return chain.pitchCards;
 }
@@ -301,12 +301,12 @@ bool clipRows(const char* label, const ClipFn& through, double lo, double hi, do
   return ok;
 }
 
-// The Formant card on the program at MIX 50 % and on Adam's clips: the voices sit from correlated (the
+// The Formant Shift card on the program at MIX 50 % and on Adam's clips: the voices sit from correlated (the
 // program) to unrelated (the clips), and the level gain keeps both inside the mid band. The wet path
 // alone (MIX 100 %) runs at every SHIFT on Adam's clips, to Apraxia's reach of +-12 st. The grains sum to a level that follows SHIFT
 // and the three clips differ by up to 1.2 dB under one trim, so each clip is held to the mid band and
 // the mean of the three to the rule, which the per-SHIFT trim table is fit to. The synthetic program
-// at the default SHIFT is reported next to them, as Octave's is not held to the rule either.
+// at the default SHIFT is reported next to them, as Pitch Shift's is not held to the rule either.
 bool formantRows(const Signal& in) {
   bool ok = true;
   {
@@ -346,28 +346,28 @@ bool formantRows(const Signal& in) {
   return ok;
 }
 
-// The Octave card as the registry sets it, at SEMITONES `semis` and MIX `mix`, Autotune off.
-cv::PitchCardParams boxOctave(int semis, float mix) {
+// The Pitch Shift card as the registry sets it, at SEMITONES `semis` and MIX `mix`, Autotune off.
+cv::PitchCardParams boxPitchShift(int semis, float mix) {
   ChainParams chain;
-  applyPlacement(Card::Octave, chain);
-  applyToggle(Card::Octave, true, chain);
-  applyKnob(Card::Octave, 0, static_cast<float>(semis + cv::OctaveVoice::kMaxSemis), chain);
-  applyKnob(Card::Octave, 1, mix, chain);
+  applyPlacement(Card::PitchShift, chain);
+  applyToggle(Card::PitchShift, true, chain);
+  applyKnob(Card::PitchShift, 0, static_cast<float>(semis + cv::PitchShiftVoice::kMaxSemis), chain);
+  applyKnob(Card::PitchShift, 1, mix, chain);
   return chain.pitchCards;
 }
 
-// The Octave card on Adam's clips. Its two taps sit 20 ms apart in the input, so a note adds
+// The Pitch Shift card on Adam's clips. Its two taps sit 20 ms apart in the input, so a note adds
 // coherently where 20 ms holds a whole number of periods and cancels in part where it holds a half,
 // and the gain swings 2 dB with the sung pitch. The synthetic program sits between the peaks and
 // cannot stand in for him. The wet path alone (MIX 100 %) is held to the rule on the mean of the
 // three clips at four intervals, each clip to the rule with its slack (they read +0.13 to +0.29 dB).
 // MIX 50 % reads -0.16 to +0.09 dB and is held to +-0.4 dB.
-bool octaveRows() {
+bool pitchShiftRows() {
   bool ok = true;
   for (int semis : {-12, -5, 7, 12}) {
     char label[40];
-    std::snprintf(label, sizeof label, "octave %+d st mix 1", semis);
-    const cv::PitchCardParams p = boxOctave(semis, 1.0f);
+    std::snprintf(label, sizeof label, "pitch shift %+d st mix 1", semis);
+    const cv::PitchCardParams p = boxPitchShift(semis, 1.0f);
     double mean = 0.0;
     int count = 0;
     ok &= clipRows(
@@ -383,11 +383,11 @@ bool octaveRows() {
       ok &= verdict(name, mean, kLoDb, kHiDb);
     }
   }
-  const cv::PitchCardParams half = boxOctave(-12, 0.5f);
+  const cv::PitchCardParams half = boxPitchShift(-12, 0.5f);
   double mean = 0.0;
   int count = 0;
   ok &= clipRows(
-      "octave -12 st mix .5",
+      "pitch shift -12 st mix .5",
       [&](const Signal& padded) {
         auto s = std::make_unique<Stage<PitchSeries>>();
         return Through{padded, run(padded, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, half); })};
@@ -434,7 +434,7 @@ bool autotuneRows() {
   return ok;
 }
 
-// The Formant card directly behind a running Autotune at every SHIFT, MIX 100 %, on Adam's clips. The card
+// The Formant Shift card directly behind a running Autotune at every SHIFT, MIX 100 %, on Adam's clips. The card
 // joins Autotune's grain pass, and its stage is the audio it adds on top of Autotune's, so each clip's output is
 // read against Autotune's own output over the same clip. The rows are held as the card alone is: each clip to
 // the mid band and the mean of the three to the rule. The group trim (kFormantGroupTrimDb) keeps the single
@@ -847,7 +847,7 @@ bool slotRows(const Signal& in) {
   ok &= simple<PitchSeries>("autotune key C", in, autotune);
   ok &= autotuneRows();
 
-  ok &= octaveRows();
+  ok &= pitchShiftRows();
 
   ok &= unisonRows();
   ok &= unisonSwitchOnRows();

@@ -9,7 +9,7 @@
 //    block reads high: the board's memset stored a byte at a time, about 250k cycles for a 51 kB ring, so the
 //    one block read 47 % of the budget against a settled worst of 7 %. Its word-wise memset (board/fastmem.cpp)
 //    cuts that to about 4 %, and a stopped Mob card still clears its ring a slice a block, and the switch-on
-//    finds it clear. Autotune, Octave and Formant keep writing their ring while stopped, so they clear
+//    finds it clear. Autotune, Pitch Shift and Formant Shift keep writing their ring while stopped, so they clear
 //    nothing and their switch-on finds the history; the check counts that. The host's memset is fast, so the
 //    ring work is counted as well as timed. The switch-on block's time is checked on all four.
 //
@@ -138,14 +138,14 @@ bool testOnsetSpread(const std::vector<Signal>& clips) {
 }
 
 // 2. A card switched on that keeps a ring. Layout: Input gate, two empty slots, Unison, Echo, the subject, Gate,
-// Spring. The subject is Autotune, Octave, Formant or Mob, each with the ring of its own input. Each toggle
+// Spring. The subject is Autotune, Pitch Shift, Formant Shift or Mob, each with the ring of its own input. Each toggle
 // starts and stops its card's engine and nothing else does.
 struct Rig {
   std::unique_ptr<cv::AutotuneFx> autotune = std::make_unique<cv::AutotuneFx>();
-  std::unique_ptr<cv::OctaveFx> octave = std::make_unique<cv::OctaveFx>();
+  std::unique_ptr<cv::PitchShiftFx> pitchShift = std::make_unique<cv::PitchShiftFx>();
   std::unique_ptr<cv::Unison> unison = std::make_unique<cv::Unison>();
   std::unique_ptr<cv::Distortion> distortion = std::make_unique<cv::Distortion>();
-  ChainEngines engines{*autotune, *octave, *unison, *distortion};
+  ChainEngines engines{*autotune, *pitchShift, *unison, *distortion};
   SlotFades fades;
 };
 
@@ -183,8 +183,8 @@ struct SwitchRun {
 uint32_t ringCleared(const Rig& rig, Card subject) {
   switch (subject) {
     case Card::Autotune: return rig.autotune->ringClearedForTest();
-    case Card::Octave: return rig.octave->ringClearedForTest();
-    case Card::Formant: return rig.engines.formant.ringClearedForTest();
+    case Card::PitchShift: return rig.pitchShift->ringClearedForTest();
+    case Card::FormantShift: return rig.engines.formant.ringClearedForTest();
     default: return rig.engines.crowd.ringForTest().clearedForTest();
   }
 }
@@ -200,8 +200,8 @@ int nonzeroIn(const Ring& ring) {
 int ringNonzero(const Rig& rig, Card subject) {
   switch (subject) {
     case Card::Autotune: return nonzeroIn(rig.autotune->ringForTest().data());
-    case Card::Octave: return nonzeroIn(rig.octave->ringForTest().data());
-    case Card::Formant: return nonzeroIn(rig.engines.formant.ringForTest().data());
+    case Card::PitchShift: return nonzeroIn(rig.pitchShift->ringForTest().data());
+    case Card::FormantShift: return nonzeroIn(rig.engines.formant.ringForTest().data());
     default: return nonzeroIn(rig.engines.crowd.ringForTest().data());
   }
 }
@@ -244,7 +244,7 @@ SwitchRun switchRun(const Signal& x, int offBlocks, Card subject) {
 }
 
 bool testSwitchOn(const std::vector<Signal>& clips, Card subject, const char* label) {
-  const int restFloats = cv::InputRing<cv::kOctaveRingLen>::kRestClearFloats;
+  const int restFloats = cv::InputRing<cv::kPitchShiftRingLen>::kRestClearFloats;
   char name[120];
   Signal x;
   for (const Signal& c : clips) x.insert(x.end(), c.begin(), c.end());
@@ -285,7 +285,7 @@ bool testSwitchOn(const std::vector<Signal>& clips, Card subject, const char* la
 
   const SwitchRun& r = runs[0];
   if (subject != Card::Crowd) {
-    // Autotune, Octave and Formant keep writing their ring while stopped, so a switch-on finds the history
+    // Autotune, Pitch Shift and Formant Shift keep writing their ring while stopped, so a switch-on finds the history
     // and nothing is ever cleared.
     std::snprintf(name, sizeof name, "%s: a stopped card keeps its ring and clears none of it", label);
     ok &= report(name, r.maxClearedInBlock == 0 && r.ringNotClear > 0,
@@ -325,8 +325,8 @@ int main() {
   bool ok = true;
   ok &= testOnsetSpread(clips);
   ok &= testSwitchOn(clips, Card::Autotune, "Autotune");
-  ok &= testSwitchOn(clips, Card::Octave, "Octave");
-  ok &= testSwitchOn(clips, Card::Formant, "Formant");
+  ok &= testSwitchOn(clips, Card::PitchShift, "Pitch Shift");
+  ok &= testSwitchOn(clips, Card::FormantShift, "Formant Shift");
   ok &= testSwitchOn(clips, Card::Crowd, "Mob");
   std::printf("%s pitch_spikes\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;

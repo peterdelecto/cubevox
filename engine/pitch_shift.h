@@ -11,33 +11,33 @@
 #include "engine/psola.h"
 #include "engine/smooth.h"
 
-// Octave: one voice a fixed number of semitones from the input, by an asynchronous granular
+// Pitch Shift: one voice a fixed number of semitones from the input, by an asynchronous granular
 // shifter. Two taps ride a shared sawtooth over a fixed window and are Hann-crossfaded, so no pitch
-// tracker is involved and the formants move with the pitch. OctaveFx owns the ring and the mix, and
+// tracker is involved and the formants move with the pitch. PitchShiftFx owns the ring and the mix, and
 // its fade is the only fade on the toggle. The voice's output passes a 5 Hz DC blocker before the mix,
 // so the dry path is untouched.
 
 namespace cv {
 
-struct OctaveTuning {
+struct PitchShiftTuning {
   float glideMs = 15.0f;        // interval glide
   float grainWindowMs = 40.0f;  // 20..80, rounded to an even number of samples
   float trimDb = 1.1f;          // level rule at MIX 1 (wet only), on Adam's clips
 };
 
 // The MIX the card starts on. The registry, the render tool and the tests all take it from here.
-constexpr float kOctaveDefaultMix = 0.10f;
+constexpr float kPitchShiftDefaultMix = 0.10f;
 
-struct OctaveParams {
+struct PitchShiftParams {
   bool on = false;     // panel toggle, off at the box's start; off fades the stage out
   int semitones = 12;  // panel knob, -12..12, 0 = off
-  float mix = kOctaveDefaultMix;  // panel knob
-  OctaveTuning tuning;
+  float mix = kPitchShiftDefaultMix;  // panel knob
+  PitchShiftTuning tuning;
 };
 
 // The ring length is a template argument, the Mob card's ring by default.
 template <int RingLen = kVoiceRingLen>
-class OctaveVoiceT {
+class PitchShiftVoiceT {
  public:
   using Ring = std::array<float, static_cast<size_t>(RingLen)>;
 
@@ -45,13 +45,13 @@ class OctaveVoiceT {
   static constexpr float kMinWindowMs = 20.0f;
   static constexpr float kMaxWindowMs = 80.0f;
 
-  void reset() { *this = OctaveVoiceT{}; }
+  void reset() { *this = PitchShiftVoiceT{}; }
 
   // Called once per block before rendering. Returns true if the stage is on. libm runs only when the
   // glide time moved.
-  bool prepare(const OctaveParams& p) {
+  bool prepare(const PitchShiftParams& p) {
     const int s = p.semitones < -kMaxSemis ? -kMaxSemis : (p.semitones > kMaxSemis ? kMaxSemis : p.semitones);
-    const OctaveTuning& t = p.tuning;
+    const PitchShiftTuning& t = p.tuning;
     semisT_ = static_cast<float>(s);
     level_.set(t.trimDb);
     // A voice that is not running jumps to its new interval instead of gliding in from a stale one.
@@ -70,13 +70,13 @@ class OctaveVoiceT {
 
   // The grain window in samples. The taps sit half a window apart, a whole number of samples, so they share
   // one fraction.
-  static float windowSamples(const OctaveTuning& t) {
+  static float windowSamples(const PitchShiftTuning& t) {
     return 2.0f * floorf(0.5f * clampf(t.grainWindowMs, kMinWindowMs, kMaxWindowMs) * kSmpPerMs + 0.5f);
   }
 
   // The farthest a tap reads behind the sample it plays, in whole samples: the far end of its sweep and the
   // read's reach.
-  static int deepestRead(const OctaveTuning& t) {
+  static int deepestRead(const PitchShiftTuning& t) {
     return static_cast<int>(kMinDelay + windowSamples(t) + kReadReach);
   }
 
@@ -254,6 +254,6 @@ class OctaveVoiceT {
   bool idle_ = true;
 };
 
-using OctaveVoice = OctaveVoiceT<>;
+using PitchShiftVoice = PitchShiftVoiceT<>;
 
 }  // namespace cv

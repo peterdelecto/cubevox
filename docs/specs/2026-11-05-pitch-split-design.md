@@ -36,14 +36,14 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
 | Card | Engine (new) | Ring holds | Ring floats | Ring bytes | Tracker | Memory |
 |---|---|---|---|---|---|---|
 | Autotune | `AutotuneFx` | its own input | 2,176 | 8,704 | own, fine pass, 8,472 B | DTCM |
-| Octave | `OctaveFx` | its own input | 3,920 | 15,680 | none | DTCM |
+| Octave | `PitchShiftFx` | its own input | 3,920 | 15,680 | none | DTCM |
 | Formant, Yawn | `FormantFx` (one engine, as Spring and Chasm share `Reverb`) | its own input | 3,852 | 15,408 | own, 8,472 B, runs only when not directly behind Autotune | D1 |
 | Mob | `Crowd` | Autotune's input when Autotune sits ahead, else Mob's own input | 12,756 | 51,024 | Autotune's when ahead, else own, 8,472 B | D1 |
 | Deepthroat | `Growl`, unchanged ring | its own input | 3,852 | 15,408 | Autotune's through the chain (section 2), else own, 8,472 B | D1 |
 
-1. `Engine::Pitch` splits into `Engine::Autotune`, `Engine::Octave` and `Engine::Formant`. `PitchFx` goes.
+1. `Engine::Pitch` splits into `Engine::Autotune`, `Engine::PitchShift` and `Engine::Formant`. `PitchFx` goes.
 2. `Group::Pitch` stays only as the protocol's group label (`protocol.cpp:586`). The chain stops reading it.
-3. `PsolaVoice`, `AutotuneVoice` and `OctaveVoice` take the ring length as a template argument, as
+3. `PsolaVoice`, `AutotuneVoice` and `PitchShiftVoice` take the ring length as a template argument, as
    `FormantPsolaVoiceT` already does. `FormantFx` uses Growl's `FormantPsolaVoiceT<3852>`.
 4. Each engine runs a call in `kBlock` chunks (write the chunk, push the tracker, render), so a ring sized
    for one block of calls holds any `n`.
@@ -56,7 +56,7 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
    Deepthroat still `rest()`, which zeroes 512 floats a block.
 6. `InputRing` counts the samples written since its last clear (`filled()`). After a clear, Octave and Formant
    stay off until their ring holds their deepest read and pass their input until then: Octave its taps' reach
-   (`OctaveVoice::deepestRead`, 1,927 samples at the 40 ms window), ending a chunk at that sample so any call
+   (`PitchShiftVoice::deepestRead`, 1,927 samples at the 40 ms window), ending a chunk at that sample so any call
    length comes on at one sample; Formant its lag, two periods and the chunk.
 7. Switch-on, toggle to the wet within 1 dB of settled (the card's crossfade times the slot fade's engine gain),
    147 Hz tone, the card off 400 ms before:
@@ -80,7 +80,7 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
 9. Octave's equal-power crossfade assumes its voice and its input are unrelated. Within a semitone of unison
    (SEMITONES stepping through 0) the voice is nearly a delayed copy, so a moving crossfade there is held the
    same way, weighted from fully at unison to not at all a semitone out; away from unison and settled, the
-   card runs as before. `octave_test` "through 0" starts the voice at 32 points of its sawtooth: at MIX 100 %
+   card runs as before. `pitch_shift_test` "through 0" starts the voice at 32 points of its sawtooth: at MIX 100 %
    the worst start reads x1.12 of steady-state curvature and 2.7 dB of dip (x1.21 and 4.9 dB without the
    hold); at MIX 10 % x1.010 and 0.98 dB. The limits of x1.0 and 2 dB held only at the one start the test used
    before.
@@ -90,7 +90,7 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
 | Ring | Deepest read | Plus a block and a pad | Length |
 |---|---|---|---|
 | Autotune | grain delay 1,040 + 1.5 × 686 + 1 tap = 2,070 | + 64 + 4 = 2,138; tracker replay needs 1,708 | 2,176 |
-| Octave | 80 ms window 3,840 + 4 + 3 taps = 3,847 (`octave.h` static_assert) | + 64 + 4 = 3,915 | 3,920 |
+| Octave | 80 ms window 3,840 + 4 + 3 taps = 3,847 (`pitch_shift.h` static_assert) | + 64 + 4 = 3,915 | 3,920 |
 | Formant | lag 1,040 + 686, a period past it, two periods of half-speed drift = 3,784 | + 64 + 4 | 3,852 (Growl's formula) |
 | Mob | 225 ms lag + 12 ms scatter + a grain (`psola.h`) | already in | 12,756 |
 
@@ -101,14 +101,14 @@ step 6. DTCM is 130,816 B. D1 is 524,288 B.
 
 | Region | Before | Moves | After |
 |---|---|---|---|
-| DTCM | 88,224 B, 67.4 % | − `PitchFx` 61,420; + `AutotuneFx` 18,132; + `OctaveFx` 16,048 | 60,984 B, 46.6 % |
+| DTCM | 88,224 B, 67.4 % | − `PitchFx` 61,420; + `AutotuneFx` 18,132; + `PitchShiftFx` 16,048 | 60,984 B, 46.6 % |
 | D1 | 186,647 B, 35.6 % | + Mob ring 51,024; + Mob tracker 8,472; + `FormantFx` 24,952; + Deepthroat tracker 8,472 | 279,567 B, 53.3 % |
 
 1. Autotune and Octave sit in DTCM because the default layout runs them every block.
 2. `FormantFx` sits in D1 beside `Growl`, which runs the same voice type from D1 and measured 5 / 7 on the box.
    If the stress run reads it slower than its row, it moves to DTCM (65.7 %).
 3. Fallback if Mob reads slower with its ring in D1 than its measured 14 / 17: Mob's ring returns to DTCM
-   and `AutotuneFx` and `OctaveFx` move to D1. DTCM is then 77,828 B, 59.5 %.
+   and `AutotuneFx` and `PitchShiftFx` move to D1. DTCM is then 77,828 B, 59.5 %.
 
 ## 2. Trackers and who reads them
 
@@ -230,8 +230,8 @@ read high.
 | Row | Before | After |
 |---|---|---|
 | `kAutotune` | 3 / 5, carries the stage's mix | 3 / 5, carries its own crossfade |
-| `kOctave` | 2 / 2, voice only | 2 / 2, the whole engine (0.251 us, 2.0 %) |
-| `kFormant`, `kFormantFollower` | 3 / 4, 4 / 5 | same; base read and mix were inside the stage |
+| `kPitchShift` | 2 / 2, voice only | 2 / 2, the whole engine (0.251 us, 2.0 %) |
+| `kFormantShift`, `kFormantFollower` | 3 / 4, 4 / 5 | same; base read and mix were inside the stage |
 | `kPitchStage` | 4 / 4 when Octave or Formant sits without Autotune | removed; each engine carries its own mix |
 | `kTracker` | 4 / 5 once when Autotune, Mob, Formant, Yawn or Deepthroat is placed | 4 / 5 once for Autotune's; once more for each of Formant or Yawn not directly behind Autotune, Mob with no Autotune ahead, Deepthroat with no Autotune ahead |
 
@@ -261,7 +261,7 @@ no menu layout pays a second tracker. A set_layout layout that pays several stay
 | `core_chain_run` | shared-stage checks replaced | new checks below |
 | `core_layout_fade` | `enginesToReset` bits per new engine | rewritten rows |
 | `core_layout` | `layoutCost` tracker terms | rows for each reuse and own-tracker case |
-| `autotune_test`, `octave_test`, `formant_test`, `formant_follower_test`, `knob_step_test`, `fastmath_test`, `core_block_tail` | port from `PitchFx` to the new engines | curvature and level gates hold |
+| `autotune_test`, `pitch_shift_test`, `formant_test`, `formant_follower_test`, `knob_step_test`, `fastmath_test`, `core_block_tail` | port from `PitchFx` to the new engines | curvature and level gates hold |
 
 ### New `core_chain_run` checks
 
@@ -285,9 +285,9 @@ no menu layout pays a second tracker. A set_layout layout that pays several stay
 
 Each step ends with `cmake --build build -j && ctest --test-dir build` at 100 % passed.
 
-1. Template the ring length in `PsolaVoice`, `AutotuneVoice` and `OctaveVoice`, defaulting to
+1. Template the ring length in `PsolaVoice`, `AutotuneVoice` and `PitchShiftVoice`, defaulting to
    `kVoiceRingLen`. No output moves.
-2. Add `AutotuneFx`, `OctaveFx` and `FormantFx` (with the follower call and the aligned base) beside
+2. Add `AutotuneFx`, `PitchShiftFx` and `FormantFx` (with the follower call and the aligned base) beside
    `PitchFx`, unused by the chain, each with a test against `PitchFx` running that card alone. Octave
    matches bit for bit (Q18 positions); Autotune and Formant match within −80 dB.
 3. Move Mob's ring and its fallback tracker into `Crowd` (D1), with a write call the chain makes. `PitchFx`

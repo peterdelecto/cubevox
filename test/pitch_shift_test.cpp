@@ -1,4 +1,4 @@
-// Octave checks: shift up/down, fifth, settled off is a plain copy (from the start and after an off
+// Pitch Shift checks: shift up/down, fifth, settled off is a plain copy (from the start and after an off
 // edge), the tracker hears only the dry input, no allocation, formants that move with the pitch, the
 // wet path's DC blocker, noise level, and SEMITONES through 0 without a cut. No window, no audio
 // device.
@@ -71,11 +71,11 @@ bool report(const char* name, bool ok, const char* fmt, double a, double b = 0.0
 
 static PitchSeries gFx;
 
-cv::PitchCardParams octaveOnly(int semis) {
+cv::PitchCardParams pitchShiftOnly(int semis) {
   cv::PitchCardParams p;
-  p.octave.on = true;
-  p.octave.semitones = semis;
-  p.octave.mix = 1.0f;
+  p.pitchShift.on = true;
+  p.pitchShift.semitones = semis;
+  p.pitchShift.mix = 1.0f;
   return p;
 }
 
@@ -99,13 +99,13 @@ double outputHz(double inHz, const cv::PitchCardParams& p) {
 // The granular shifter spreads each partial into window-rate sidebands. The tracker reads the pitch
 // within 3 cents at the worst of the three intervals, so the gate sits at +-5 cents.
 bool checkShift(const char* name, int semis, double expect) {
-  const double got = outputHz(220.0, octaveOnly(semis));
+  const double got = outputHz(220.0, pitchShiftOnly(semis));
   const double err = got > 0.0 ? cents(got, expect) : 9999.0;
   return report(name, std::fabs(err) <= 5.0, "out=%.2f Hz, expect %.2f, err=%.2f cents (+-5)",
                 got, expect, err);
 }
 
-bool testOctave() {
+bool testPitchShift() {
   bool ok = true;
   ok &= checkShift("octave up", 12, 440.0);
   ok &= checkShift("octave down", -12, 110.0);
@@ -118,22 +118,22 @@ bool testBypass() {
   const std::vector<float> in = tone(220.0, cv::kSampleRate);
   float worst = 0.0f;
   for (float mix : {0.0f, 0.5f, 1.0f}) {
-    cv::PitchCardParams p = octaveOnly(0);
-    p.octave.mix = mix;
+    cv::PitchCardParams p = pitchShiftOnly(0);
+    p.pitchShift.mix = mix;
     gFx.reset();
     const std::vector<float> out = run(gFx, in, p);
     for (size_t i = 0; i < in.size(); ++i) worst = std::max(worst, std::fabs(out[i] - in[i]));
   }
-  cv::PitchCardParams off = octaveOnly(12);
-  off.octave.mix = 0.5f;
-  off.octave.on = false;
+  cv::PitchCardParams off = pitchShiftOnly(12);
+  off.pitchShift.mix = 0.5f;
+  off.pitchShift.on = false;
   gFx.reset();
   const std::vector<float> offOut = run(gFx, in, off);
   for (size_t i = 0; i < in.size(); ++i) worst = std::max(worst, std::fabs(offOut[i] - in[i]));
   return report("bypass", worst == 0.0f, "semitones 0 at mix 0/0.5/1 and on=false max|out-in|=%.3g (0)", worst);
 }
 
-// Octave on for a second, then off by the toggle and by SEMITONES 0. Once the fades settle (277 ms
+// Pitch Shift on for a second, then off by the toggle and by SEMITONES 0. Once the fades settle (277 ms
 // on the box) the stage is a plain copy, bit for bit, whatever it did before.
 bool testOffEdge() {
   constexpr int kEdge = cv::kSampleRate;
@@ -141,13 +141,13 @@ bool testOffEdge() {
   const std::vector<float> in = tone(220.0, 2 * cv::kSampleRate);
   bool ok = true;
   for (int pass = 0; pass < 2; ++pass) {
-    cv::PitchCardParams on = octaveOnly(7);
-    on.octave.mix = 0.5f;
+    cv::PitchCardParams on = pitchShiftOnly(7);
+    on.pitchShift.mix = 0.5f;
     cv::PitchCardParams off = on;
     if (pass == 0) {
-      off.octave.on = false;
+      off.pitchShift.on = false;
     } else {
-      off.octave.semitones = 0;
+      off.pitchShift.semitones = 0;
     }
     gFx.reset();
     std::vector<float> out(in.size());
@@ -164,9 +164,9 @@ bool testOffEdge() {
   return ok;
 }
 
-// Octave and Autotune on together; the tracker must still hear only the dry tone.
+// Pitch Shift and Autotune on together; the tracker must still hear only the dry tone.
 bool testWiring() {
-  cv::PitchCardParams p = octaveOnly(12);
+  cv::PitchCardParams p = pitchShiftOnly(12);
   p.autotune.on = true;
   p.autotune.responseMs = 20.0f;
   gFx.reset();
@@ -191,8 +191,8 @@ bool testWiring() {
 }
 
 bool testNoAlloc() {
-  cv::PitchCardParams p = octaveOnly(-12);
-  p.octave.mix = 0.5f;
+  cv::PitchCardParams p = pitchShiftOnly(-12);
+  p.pitchShift.mix = 0.5f;
   p.autotune.on = true;
   const std::vector<float> in = tone(220.0, cv::kBlock * 64);
   gFx.reset();
@@ -261,7 +261,7 @@ bool testFormantMoves() {
   const std::vector<float> in = tone(220.0, 2 * cv::kSampleRate);
   const double inRel = centroidHz(in, 220.0, 1, 10, 1) / 220.0;
   gFx.reset();
-  const std::vector<float> c = run(gFx, in, octaveOnly(-12));
+  const std::vector<float> c = run(gFx, in, pitchShiftOnly(-12));
   const double fC = medianHz(c);
   const double rC = centroidHz(c, fC, 1, 10, 1) / fC / inRel;
   return report("formants move", std::fabs(rC - 1.0) <= 0.10,
@@ -276,8 +276,8 @@ bool testFormantMoves() {
 bool testDcBlocked() {
   constexpr double kLimit = 1e-3;  // -60 dBFS
   constexpr double kSettleMs = 200.0;
-  cv::PitchCardParams p = octaveOnly(12);
-  p.octave.tuning.trimDb = 0.0f;
+  cv::PitchCardParams p = pitchShiftOnly(12);
+  p.pitchShift.tuning.trimDb = 0.0f;
   std::vector<float> in(static_cast<size_t>(cv::kSampleRate * 11 / 10), 0.5f);
   std::fill(in.begin(), in.begin() + cv::kSampleRate / 10, 0.0f);
   gFx.reset();
@@ -309,7 +309,7 @@ bool testNoise() {
     s = s * 6364136223846793005ULL + 1442695040888963407ULL;
     v = 0.25f * (static_cast<float>(s >> 40) / 8388608.0f - 1.0f);
   }
-  const cv::PitchCardParams p = octaveOnly(-12);
+  const cv::PitchCardParams p = pitchShiftOnly(-12);
   gFx.reset();
   const std::vector<float> out = run(gFx, in, p);
   double ri = 0.0;
@@ -339,13 +339,13 @@ constexpr int kStarts = 32;
 std::vector<float> throughZeroRun(float mix, int gapBlocks, int start, double hz = 220.0) {
   const std::vector<float> in = tone(hz, kThroughTotal);
   std::vector<float> out(in.size());
-  cv::PitchCardParams p = octaveOnly(1);
-  p.octave.mix = mix;
+  cv::PitchCardParams p = pitchShiftOnly(1);
+  p.pitchShift.mix = mix;
   gFx.reset();
   for (int i = 0; i < kThroughTotal; i += cv::kBlock) {
     const int block = (i - kStepAt) / cv::kBlock;
-    p.octave.semitones = i < kStepAt ? 1 : (block < gapBlocks ? 0 : -1);
-    p.octave.on = i >= start;
+    p.pitchShift.semitones = i < kStepAt ? 1 : (block < gapBlocks ? 0 : -1);
+    p.pitchShift.on = i >= start;
     gFx.process(&in[static_cast<size_t>(i)], &out[static_cast<size_t>(i)], cv::kBlock, p);
   }
   return out;
@@ -413,7 +413,7 @@ bool testThroughZero() {
   return ok;
 }
 
-// The toggle crossfades the dry tone into the wet and back by the Octave fade alone. A switch off
+// The toggle crossfades the dry tone into the wet and back by the Pitch Shift fade alone. A switch off
 // and on, quick or slow, bends no harder than steady state either way.
 bool testToggle() {
   constexpr int kOffAt = cv::kSampleRate;
@@ -421,14 +421,14 @@ bool testToggle() {
   double worst = 0.0;
   for (float mix : {1.0f, 0.10f}) {
     for (int offBlocks : {2, 20, 400}) {
-      cv::PitchCardParams p = octaveOnly(7);
-      p.octave.mix = mix;
+      cv::PitchCardParams p = pitchShiftOnly(7);
+      p.pitchShift.mix = mix;
       gFx.reset();
       std::vector<float> out(in.size());
       const int total = static_cast<int>(in.size());
       const int onAt = kOffAt + offBlocks * cv::kBlock;
       for (int i = 0; i < total; i += cv::kBlock) {
-        p.octave.on = i < kOffAt || i >= onAt;
+        p.pitchShift.on = i < kOffAt || i >= onAt;
         gFx.process(&in[static_cast<size_t>(i)], &out[static_cast<size_t>(i)], cv::kBlock, p);
       }
       const double steady = std::max(peakCurvature(out, kOffAt - kSampleWindow, kOffAt),
@@ -438,7 +438,7 @@ bool testToggle() {
     }
   }
   return report("toggle off and on", worst <= 1.05,
-                "Octave off for 2, 20 and 400 blocks then on: peak curvature x%.3f of steady state (<= 1.05)", worst);
+                "Pitch Shift off for 2, 20 and 400 blocks then on: peak curvature x%.3f of steady state (<= 1.05)", worst);
 }
 
 // A voice whose MIX sits at 0 is not heard, so it sits out. MIX leaving 0, by a touch or a jump, picks
@@ -451,12 +451,12 @@ bool testMixLeavesZero() {
   double worst = 0.0;
   for (int semis : {12, -5}) {
     for (float mix : {0.015f, 0.5f, 1.0f}) {
-      cv::PitchCardParams p = octaveOnly(semis);
-      p.octave.mix = 0.0f;
+      cv::PitchCardParams p = pitchShiftOnly(semis);
+      p.pitchShift.mix = 0.0f;
       gFx.reset();
       std::vector<float> out(in.size());
       for (int i = 0; i < kTotal; i += cv::kBlock) {
-        if (i == kStepAt) p.octave.mix = mix;
+        if (i == kStepAt) p.pitchShift.mix = mix;
         gFx.process(&in[static_cast<size_t>(i)], &out[static_cast<size_t>(i)], cv::kBlock, p);
       }
       const double steady = std::max(peakCurvature(out, kStepAt - kSampleWindow, kStepAt),
@@ -471,8 +471,8 @@ bool testMixLeavesZero() {
 // (the voice's glide and window sync step per call, so the runs differ by rounding and a hair of timing).
 bool testAnyLength() {
   const std::vector<float> in = tone(220.0, cv::kSampleRate);
-  cv::PitchCardParams p = octaveOnly(7);
-  p.octave.mix = 0.5f;
+  cv::PitchCardParams p = pitchShiftOnly(7);
+  p.pitchShift.mix = 0.5f;
   gFx.reset();
   const std::vector<float> ref = run(gFx, in, p);
   double refPower = 0.0;
@@ -502,8 +502,8 @@ bool testAnyLength() {
 // the pitch stage's reset has to bring the voice back: finite and sounding again on the next call.
 bool testNanRecovery() {
   const std::vector<float> in = tone(220.0, cv::kSampleRate);
-  cv::PitchCardParams p = octaveOnly(12);
-  p.octave.mix = 0.5f;
+  cv::PitchCardParams p = pitchShiftOnly(12);
+  p.pitchShift.mix = 0.5f;
   gFx.reset();
   std::vector<float> out(in.size());
   const int poisonAt = cv::kSampleRate / 2;
@@ -534,7 +534,7 @@ bool testSilenceRest() {
   std::vector<float> in = tone(220.0, cv::kSampleRate);
   in.resize(5 * static_cast<size_t>(cv::kSampleRate), 0.0f);
   gFx.reset();
-  const std::vector<float> out = run(gFx, in, octaveOnly(12));
+  const std::vector<float> out = run(gFx, in, pitchShiftOnly(12));
   size_t subnormal = 0;
   for (const float x : out) subnormal += std::fpclassify(x) == FP_SUBNORMAL ? 1u : 0u;
   size_t live = 0;
@@ -547,7 +547,7 @@ bool testSilenceRest() {
 
 int main() {
   bool ok = true;
-  ok &= testOctave();
+  ok &= testPitchShift();
   ok &= testFifth();
   ok &= testBypass();
   ok &= testOffEdge();

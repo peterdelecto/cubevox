@@ -18,7 +18,7 @@
 #include "engine/smooth.h"
 #include "engine/upstream_pitch.h"
 
-// The engine of the Formant card and of Apraxia, which drives the same engine with its MIX pinned at 1.
+// The engine of the Formant Shift card and of Apraxia, which drives the same engine with its MIX pinned at 1.
 // It keeps a ring of its own input and cuts a grain voice from it. The voice plays at pitch ratio 1 and
 // moves the formants by the SHIFT rate. The base, the other half of MIX, is the same ring read at the
 // voice's lag, so the two line up at every setting and at SHIFT 0 the voice rebuilds the base.

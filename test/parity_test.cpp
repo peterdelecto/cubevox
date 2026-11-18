@@ -125,11 +125,11 @@ void cmpAutotune(const std::string& p, float pos, const cv::AutotuneParams& f, c
 }
 
 // The prototype sets only the glide (through its Slide macro), so the tuning's other fields run the
-// struct's own defaults on both sides. The firmware's Octave tuning is the engine's struct.
-static_assert(std::is_same<decltype(ChainParams::pitchCards.octave.tuning), cv::OctaveTuning>::value,
-              "the firmware's Octave params carry the engine's OctaveTuning");
+// struct's own defaults on both sides. The firmware's Pitch Shift tuning is the engine's struct.
+static_assert(std::is_same<decltype(ChainParams::pitchCards.pitchShift.tuning), cv::PitchShiftTuning>::value,
+              "the firmware's Pitch Shift params carry the engine's PitchShiftTuning");
 
-void cmpOctave(const std::string& p, float pos, const cv::OctaveParams& f, const cv::OctaveParams& e, bool rest) {
+void cmpPitchShift(const std::string& p, float pos, const cv::PitchShiftParams& f, const cv::PitchShiftParams& e, bool rest) {
   CMP(p, pos, f, e, semitones);
   CMP(p, pos, f, e, mix);
   if (!rest) return;
@@ -264,14 +264,14 @@ EmuState emuStart() {
   s.inputGate.tuning = cv::inputGateTuning();
   // The rest of the ProtoParams constructor
   s.gate.on = false;
-  s.pitchCards.octave.mix = cv::kOctaveDefaultMix;
+  s.pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;
   s.pitchCards.autotune.key = kStartKey;
   s.reverb.engine = cv::kReverbSpring;
   s.reverb.mix = 1.0f;
   s.reverb.time = 1.0f;
   // applyMacros at the default positions
   const auto& m = mc::kDefaultPos;
-  mc::octaveSlide(s.pitchCards.octave.tuning, m[mc::OctaveSlide]);
+  mc::pitchShiftSlide(s.pitchCards.pitchShift.tuning, m[mc::PitchShiftSlide]);
   mc::unison(s.unison.tuning, m[mc::UnisonMotion]);
   mc::distBody(s.distortion.tuning, m[mc::DistBody]);
   mc::distBite(s.distortion.tuning, m[mc::DistBite]);
@@ -301,8 +301,8 @@ ChainParams fwAtEmuStart(const EmuState& em) {
   applyKnob(Card::Gate, 1, posLog(kEmuDecayLoMs, kEmuDecayHiMs, em.gate.tuning.releaseMs), fw);
   applyKnob(Card::Autotune, 0, static_cast<float>(em.pitchCards.autotune.key), fw);
   applyKnob(Card::Autotune, 1, cv::AutotuneVoice::mechanicalOf(em.pitchCards.autotune.responseMs), fw);
-  applyKnob(Card::Octave, 0, static_cast<float>(em.pitchCards.octave.semitones - kEmuSemiLo), fw);
-  applyKnob(Card::Octave, 1, em.pitchCards.octave.mix, fw);
+  applyKnob(Card::PitchShift, 0, static_cast<float>(em.pitchCards.pitchShift.semitones - kEmuSemiLo), fw);
+  applyKnob(Card::PitchShift, 1, em.pitchCards.pitchShift.mix, fw);
   applyKnob(Card::Crowd, 0, em.crowd.width, fw);
   applyKnob(Card::Crowd, 1, static_cast<float>(em.crowd.voicesStep), fw);
   applyKnob(Card::Unison, 0, mc::kDefaultPos[mc::UnisonMotion] / 100.0f, fw);
@@ -362,21 +362,21 @@ void sweepAutotune() {
   }
 }
 
-void sweepOctave() {
+void sweepPitchShift() {
   for (int pos = 0; pos < kEmuSemiHi - kEmuSemiLo + 1; ++pos) {
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Octave, 0, static_cast<float>(pos), fw);
-    em.pitchCards.octave.semitones = kEmuSemiLo + pos;  // drawPedals SEMITONES
-    cmpOctave("sweep.octave.semitones", static_cast<float>(pos), fw.pitchCards.octave, em.pitchCards.octave, false);
+    applyKnob(Card::PitchShift, 0, static_cast<float>(pos), fw);
+    em.pitchCards.pitchShift.semitones = kEmuSemiLo + pos;  // drawPedals SEMITONES
+    cmpPitchShift("sweep.pitch_shift.semitones", static_cast<float>(pos), fw.pitchCards.pitchShift, em.pitchCards.pitchShift, false);
   }
   for (int i = 0; i <= kSweepSteps; ++i) {
     const float p = sweepPos(i);
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Octave, 1, p, fw);
-    em.pitchCards.octave.mix = p;  // drawPedals MIX, pedalPercent
-    cmpOctave("sweep.octave.mix", p, fw.pitchCards.octave, em.pitchCards.octave, false);
+    applyKnob(Card::PitchShift, 1, p, fw);
+    em.pitchCards.pitchShift.mix = p;  // drawPedals MIX, pedalPercent
+    cmpPitchShift("sweep.pitch_shift.mix", p, fw.pitchCards.pitchShift, em.pitchCards.pitchShift, false);
   }
 }
 
@@ -472,7 +472,7 @@ void defaults() {
   cmpGate("default.inputGate", 0.0f, fw.inputGate, em.inputGate, true);
   cmpGate("default.gate", 0.0f, fw.gate, em.gate, true);
   cmpAutotune("default.autotune", 0.0f, fw.pitchCards.autotune, em.pitchCards.autotune);
-  cmpOctave("default.octave", 0.0f, fw.pitchCards.octave, em.pitchCards.octave, true);
+  cmpPitchShift("default.pitch_shift", 0.0f, fw.pitchCards.pitchShift, em.pitchCards.pitchShift, true);
   cmpCrowd("default.crowd", 0.0f, fw.crowd, em.crowd);
   cmpUnison("default.unison", 0.0f, fw.unison, em.unison, true);
   cmpSlapback("default.slapback", 0.0f, fw.slapback, em.slapback, true);
@@ -515,7 +515,7 @@ int main() {
   sweepGate(Card::InputGate, "inputGate");
   sweepGate(Card::Gate, "gate");
   sweepAutotune();
-  sweepOctave();
+  sweepPitchShift();
   sweepCrowd();
   sweepUnison();
   sweepSlapback();

@@ -91,8 +91,8 @@ Signal runCard(Card c, const Signal& in, const ChainParams& a, const ChainParams
     case Engine::InputGate: return runFx<cv::Gate>(in, a, b, &ChainParams::inputGate);
     case Engine::Autotune:
       return runFxWith<cv::AutotuneFx>(in, a, b, [](const ChainParams& p) -> const cv::AutotuneParams& { return p.pitchCards.autotune; });
-    case Engine::Octave:
-      return runFxWith<cv::OctaveFx>(in, a, b, [](const ChainParams& p) -> const cv::OctaveParams& { return p.pitchCards.octave; });
+    case Engine::PitchShift:
+      return runFxWith<cv::PitchShiftFx>(in, a, b, [](const ChainParams& p) -> const cv::PitchShiftParams& { return p.pitchCards.pitchShift; });
     case Engine::Formant:
       return runFxWith<cv::FormantFx>(in, a, b, [](const ChainParams& p) -> const cv::FormantParams& { return p.pitchCards.formant; });
     case Engine::Unison: return runFx<cv::Unison>(in, a, b, &ChainParams::unison);
@@ -128,7 +128,7 @@ struct Step {
 // its bottom (20 ms). Both Spring knobs also move their whole travel in one step, up and down. Chatter's
 // AMOUNT sets the slice length as well as the loudness, so it walks its whole travel in tenths, from the
 // bottom, where the stage is a plain copy. A stepped knob of up to fifteen detents (the Mob card's VOICES,
-// the Formant card's SHIFT) moves across every detent in turn, and a longer one (Octave's SEMITONES) moves
+// the Formant Shift card's SHIFT) moves across every detent in turn, and a longer one (Pitch Shift's SEMITONES) moves
 // one detent at a quarter and at three quarters of its travel.
 constexpr int kWalkedDetents = 15;
 
@@ -400,10 +400,10 @@ constexpr size_t kLofiSlot = 6;
 
 Signal runLofiSlot(const Signal& in, const ChainParams& base, bool turnOn) {
   auto autotune = std::make_unique<cv::AutotuneFx>();
-  auto octave = std::make_unique<cv::OctaveFx>();
+  auto pitchShift = std::make_unique<cv::PitchShiftFx>();
   auto unison = std::make_unique<cv::Unison>();
   auto distortion = std::make_unique<cv::Distortion>();
-  auto engines = std::make_unique<ChainEngines>(*autotune, *octave, *unison, *distortion);
+  auto engines = std::make_unique<ChainEngines>(*autotune, *pitchShift, *unison, *distortion);
   auto snap = std::make_unique<ChainSnapshot>();
   snap->layout.card.fill(Card::Empty);
   snap->layout.card[kLofiSlot] = Card::Lofi;
