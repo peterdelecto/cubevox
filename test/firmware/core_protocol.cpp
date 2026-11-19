@@ -575,6 +575,7 @@ void checkOpTable() {
     const std::string line = std::string("{\"id\":4,\"cmd\":\"bench\",\"op\":\"") + opName(op) + "\"" +
                              (opTakesSlot(op) ? ",\"slot\":3" : "") +
                              (opTakesKnob(op) ? ",\"knob\":2,\"value\":40" : "") +
+                             (opTakesPotKnob(op) ? ",\"knob\":2" : "") +
                              (opTakesCycles(op) ? ",\"cycles\":1000" : "") +
                              (opTakesRow(op) ? ",\"row\":\"slot3\"" : "") + "}";
     check(parses(line.c_str(), r, err, true) && r.cmd == protocol::Command::Bench && r.op == op, "ops: every op round-trips in a bench build");
@@ -587,7 +588,23 @@ void checkOpTable() {
               (inRelease || err == std::string("op not in this build: ") + opName(op)),
           "ops: release build parse follows the class");
   }
-  check(kBenchOpCount == 34, "ops: thirty-four ops");
+  check(kBenchOpCount == 35, "ops: thirty-five ops");
+  check(opClass(BenchOp::PotTrace) == OpClass::Bench && !opAllowed(BenchOp::PotTrace, false) &&
+            opAllowed(BenchOp::PotTrace, true) && opTakesSlot(BenchOp::PotTrace) && opTakesPotKnob(BenchOp::PotTrace) &&
+            !opTakesKnob(BenchOp::PotTrace) && !opTakesCycles(BenchOp::PotTrace) && !opTakesRow(BenchOp::PotTrace) &&
+            opMinSlot(BenchOp::PotTrace) == kVrefintSlot && opMinSlot(BenchOp::SetKnob) == kMinBenchSlot,
+        "ops: pot_trace is a bench op taking a slot (0 for VREFINT) and a knob");
+  const std::string trace = "{\"id\":4,\"cmd\":\"bench\",\"op\":\"pot_trace\"";
+  check(parses((trace + ",\"slot\":3,\"knob\":2}").c_str(), r, err) && r.benchSlot == 3 && r.benchKnob == 2,
+        "pot_trace: a pot takes slot and knob");
+  check(parses((trace + ",\"slot\":0}").c_str(), r, err) && r.benchSlot == 0, "pot_trace: slot 0 needs no knob");
+  check(parses((trace + ",\"slot\":0,\"knob\":9}").c_str(), r, err), "pot_trace: slot 0 ignores the knob");
+  check(!parses((trace + ",\"slot\":3}").c_str(), r, err) && err == "missing knob", "pot_trace: a pot needs a knob");
+  check(!parses((trace + ",\"slot\":3,\"knob\":3}").c_str(), r, err), "pot_trace: knob 3 is refused");
+  check(!parses((trace + ",\"slot\":9,\"knob\":1}").c_str(), r, err) && !parses((trace + ",\"slot\":-1,\"knob\":1}").c_str(), r, err),
+        "pot_trace: slots 9 and -1 are refused");
+  check(!parses((trace + "}").c_str(), r, err) && err == "missing slot", "pot_trace: the slot is required");
+  check(!parses("{\"id\":4,\"cmd\":\"bench\",\"op\":\"slot_off\",\"slot\":0}", r, err), "ops: slot_off still refuses slot 0");
   check(opClass(BenchOp::Noise) == OpClass::Bench && !opAllowed(BenchOp::Noise, false) && opAllowed(BenchOp::Noise, true) &&
             !opTakesSlot(BenchOp::Noise) && !opTakesCycles(BenchOp::Noise),
         "ops: noise is a bench op with no arguments");

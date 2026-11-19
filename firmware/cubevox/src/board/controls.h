@@ -54,6 +54,16 @@ float controlsRawPot(int muxChannel);
 // the previous call or boot. Clears the channel's tally. Call from the main loop.
 noise::PotStats controlsTakePotNoise(int muxChannel);
 
+// Reads of one ADC3 channel taken back to back for the pot_trace op.
+constexpr int kTraceReads = 4096;
+constexpr int kTraceVrefint = -1;  // the muxChannel that selects ADC3's VREFINT channel
+
+// Stops the pot scan, parks the mux on `muxChannel` (or selects VREFINT for kTraceVrefint), waits the
+// mux settle time, then stores kTraceReads raw counts into `out` and the burst's length in `us`.
+// Restores the pot channel and restarts the scan step. Returns an error text, or null. Blocks the
+// main loop for about 0.35 s. Call from the main loop.
+const char* controlsTrace(int muxChannel, uint16_t* out, uint32_t& us);
+
 // Debounced toggle state; true = on (throw to GND).
 bool controlsToggleOn(int slot);
 #endif

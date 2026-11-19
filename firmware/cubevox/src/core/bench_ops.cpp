@@ -48,6 +48,7 @@ constexpr std::array<OpEntry, kBenchOpCount> kOps = {{
     {BenchOp::DiagClear, "diag_clear", OpClass::Service},
     {BenchOp::MenuClick, "menu_click", OpClass::Bench},
     {BenchOp::Noise, "noise", OpClass::Bench},
+    {BenchOp::PotTrace, "pot_trace", OpClass::Bench},
 }};
 
 constexpr std::array<const char*, kMenuRowCount> kRowNames = {{"slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq"}};
@@ -92,9 +93,15 @@ bool opFromName(const char* name, BenchOp& out) {
 
 bool opAllowed(BenchOp op, bool benchBuild) { return benchBuild || opClass(op) != OpClass::Bench; }
 
-bool opTakesSlot(BenchOp op) { return op == BenchOp::SlotOff || op == BenchOp::SlotOn || op == BenchOp::SetKnob; }
+bool opTakesSlot(BenchOp op) {
+  return op == BenchOp::SlotOff || op == BenchOp::SlotOn || op == BenchOp::SetKnob || op == BenchOp::PotTrace;
+}
 
 bool opTakesKnob(BenchOp op) { return op == BenchOp::SetKnob; }
+
+bool opTakesPotKnob(BenchOp op) { return op == BenchOp::PotTrace; }
+
+int opMinSlot(BenchOp op) { return op == BenchOp::PotTrace ? kVrefintSlot : kMinBenchSlot; }
 
 bool opTakesCycles(BenchOp op) { return op == BenchOp::Burn; }
 

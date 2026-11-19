@@ -212,6 +212,61 @@ noise::PotStats controlsTakePotNoise(int muxChannel) {
   return out;
 }
 
+namespace {
+
+// Points ADC3's one regular rank at `channel` with the pot scan's sample time. The ADC is disabled
+// (HAL_ADC_Stop), which the HAL needs before it opens the VREFINT path.
+bool configureChannel(uint32_t channel) {
+  ADC_ChannelConfTypeDef ch = {};
+  ch.Channel = channel;
+  ch.Rank = ADC_REGULAR_RANK_1;
+  ch.SamplingTime = kSampleTime;
+  ch.SingleDiff = ADC_SINGLE_ENDED;
+  ch.OffsetNumber = ADC_OFFSET_NONE;
+  return HAL_ADC_ConfigChannel(&gAdc, &ch) == HAL_OK;
+}
+
+// One start-and-wait conversion into `out`; false when it will not start or times out.
+bool convertOnce(uint16_t& out) {
+  if (HAL_ADC_Start(&gAdc) != HAL_OK) return false;
+  const uint32_t startUs = micros();
+  while (!__HAL_ADC_GET_FLAG(&gAdc, ADC_FLAG_EOC)) {
+    if (micros() - startUs >= kConversionTimeoutUs) return false;
+  }
+  out = static_cast<uint16_t>(HAL_ADC_GetValue(&gAdc));
+  return true;
+}
+
+bool traceBurst(uint16_t* out, uint32_t& us) {
+  const uint32_t beginUs = micros();
+  bool ok = true;
+  for (int i = 0; ok && i < kTraceReads; ++i) ok = convertOnce(out[i]);
+  us = micros() - beginUs;
+  return ok;
+}
+
+}  // namespace
+
+const char* controlsTrace(int muxChannel, uint16_t* out, uint32_t& us) {
+  if (gAdcError != nullptr) return "ADC3 is not set up";
+  const bool vrefint = muxChannel == kTraceVrefint;
+  HAL_ADC_Stop(&gAdc);  // drops a pot conversion in flight and disables the ADC
+  if (!configureChannel(vrefint ? ADC_CHANNEL_VREFINT : pins::kPotMuxAdcChannel)) {
+    configureChannel(pins::kPotMuxAdcChannel);
+    gScan = Scan::Select;
+    return "ADC3 channel setup failed";
+  }
+  if (!vrefint) selectChannel(static_cast<uint8_t>(muxChannel));
+  delayMicroseconds(kMuxSettleUs);
+  const bool ok = traceBurst(out, us);
+  HAL_ADC_Stop(&gAdc);
+  if (vrefint) LL_ADC_SetCommonPathInternalCh(__LL_ADC_COMMON_INSTANCE(ADC3), LL_ADC_PATH_INTERNAL_NONE);
+  const bool restored = configureChannel(pins::kPotMuxAdcChannel);
+  gScan = Scan::Select;  // the scan takes its next step with a fresh select and settle
+  if (!restored) return "ADC3 channel restore failed";
+  return ok ? nullptr : "ADC3 conversion failed";
+}
+
 bool controlsToggleOn(int slot) { return gToggles[slot].level(); }
 #endif
 
