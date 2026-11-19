@@ -98,7 +98,7 @@ constexpr Cost kReverbChasm{5, 7, true};    // 30.3k / 38.8k, stress run 2026-11
 // off against Autotune on, same clips): mean 0.867 of 1.408 us (62 %), voiced hop block 1.136 of
 // 1.910 us (59 %). The tracker takes 3.7 % and 4.5 %, rounded up to 4 and 5; Autotune's row takes the
 // rest, 2.3 % and 3.1 %, rounded up to 3 and 4, plus the extra worst point its row explains. Both
-// rows are estimates, and a board bench of the pair after the pass is owed. At the 50.4k ratio the
+// rows were estimates, and the stress run below has since read the pair. At the 50.4k ratio the
 // tracker's 0.867 us would read 6.8 points mean and its 1.136 us 8.9 points worst, against the 4 and
 // 5 held here.
 // The stress run of 2026-11-10 (v2.01.85) measured the pair as the Autotune slot, 4.6 to 4.7 % mean and 8.3 to 8.5 %

@@ -22,7 +22,7 @@ slot 1 … slot 8 → POLISH COMP → POLISH EQ → soft ceiling → output trim
    EQ state stay finite. The output cuts to zero, every engine clears in the silent blocks that
    follow, and the output fades back in; `status` counts it as `nan_blocks`.
 
-## Menu, final order (14 rows, 4 visible, Myrtle 7X12, no title row, 16 px row pitch)
+## Menu, final order (13 rows, 4 visible, Myrtle 7X12, no title row, 16 px row pitch)
 Owner 2026-10-30, proof A3 of `tools/oled-proof/menu-font-proof-2.png` ("the menu item text is too small", then "these are quite crammed" of the 12 and 13 px pitches): the list draws in the 7X12 font. Each row is a label at the left edge and a value right-aligned to the right edge, no colon.
 
 The order (owner 2026-10-30, "looks good") runs from the input to the output and ends with the rows touched once. The HPF and LPF rows left with the 2026-10-31 POLISH EQ spec; the SLOT rows came on 2026-11-01 (below and `2026-11-01-slot-7-choices-design.md`); BRIGHTNESS came on 2026-11-02 (`2026-10-24-oled-gui-design.md`, "Brightness and dimming"). Owner 2026-11-05: "INPUT -> INPUT PAD. change REVERB to SLOT 8 and allow selection of chasm or spring reverb. put it in order like the other SLOT selections. OUTPUT -> OUTPUT PAD. BRIGHTNESS -> OLED BRIGHT. add a function to hold down the menu encoder button to exit the menu". The rows below are the result: the reverb row moved from row 2 to sit with the other SLOT rows in slot order, and the two jack rows and the brightness row took new names.
