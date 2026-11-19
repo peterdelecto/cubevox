@@ -1534,6 +1534,60 @@ void checkVoiceWalk() {
 // ---------------------------------------------------------------------------------------------
 // Muted
 
+// The BYPASS banner is a lit bar over the scope's columns, rows 1 to 14, with the word dark in it and
+// one dark row 15 under it. Every pixel outside the bar and that row is the voice screen's own, at
+// every step of the walk, and the whole bar stays on the panel.
+void checkBypassBanner() {
+  check(kBannerTopY == 1 && kBannerBarRows == 14 && kBannerGapRows == 1, "banner: the bar is rows 1 to 14 with a dark row 15 under it");
+  const ScopeFrame f = sampleFrame(5);
+  bool outside = true;
+  bool barLit = true;
+  bool gapDark = true;
+  bool inkCentred = true;
+  bool onPanel = true;
+  for (uint32_t step = 0; step < 9; ++step) {
+    const Walk w = walkAt(step);
+    Canvas base;
+    Canvas with;
+    renderVoice(base, f, 9, true, w);
+    renderVoice(with, f, 9, true, w);
+    drawBypassBanner(with, w);
+    const int left = kScopeLeftX + w.x;
+    const int top = kBannerTopY + w.y;
+    onPanel = onPanel && top >= 0 && top + kBannerBarRows + kBannerGapRows <= kCanvasHeight && left + kScopeColumns <= kCanvasWidth;
+    int inkLeft = kCanvasWidth;
+    int inkRight = -1;
+    for (int y = 0; y < kCanvasHeight; ++y) {
+      for (int x = 0; x < kCanvasWidth; ++x) {
+        const bool inBar = x >= left && x < left + kScopeColumns && y >= top && y < top + kBannerBarRows;
+        const bool inGap = x >= left && x < left + kScopeColumns && y == top + kBannerBarRows;
+        if (!inBar && !inGap) outside = outside && lit(with, x, y) == lit(base, x, y);
+        if (inGap) gapDark = gapDark && !lit(with, x, y);
+        if (!inBar) continue;
+        if (lit(with, x, y)) continue;
+        // A dark pixel in the bar is the word's ink, which keeps 1 px of bar above and below.
+        barLit = barLit && y > top && y < top + kBannerBarRows - 1;
+        inkLeft = std::min(inkLeft, x);
+        inkRight = std::max(inkRight, x);
+      }
+    }
+    inkCentred = inkCentred && inkRight >= 0 && std::abs((inkLeft - left) - (left + kScopeColumns - 1 - inkRight)) <= 1;
+  }
+  check(onPanel, "banner: the bar and its dark row stay on the panel at every walk step");
+  check(outside, "banner: every pixel outside the bar and its dark row is the voice screen's own, at every walk step");
+  check(barLit, "banner: the bar's top and bottom rows are fully lit, the word keeps 1 px above and below");
+  check(gapDark, "banner: the row under the bar is dark");
+  check(inkCentred, "banner: the word is centred in the bar");
+
+  Canvas c;
+  renderVoice(c, f, 9, true, Walk{0, 0});
+  drawBypassBanner(c, Walk{0, 0});
+  check(!lit(c, kScopeLeftX - 1, 5) && lit(c, kScopeLeftX, 1) && lit(c, kScopeRightX, 14) && !lit(c, kScopeRightX, 15),
+        "banner: the bar spans columns 24 to 126 and leaves the clip mark and the meter box alone");
+  check(matchesGolden(c, "voice-bypass"), "banner: the voice screen with the banner matches the proof frame");
+  writePgm(c, "oled-voice-bypass.pgm");
+}
+
 void checkMuted() {
   Canvas c;
   renderMuted(c, "MUTED");
@@ -1821,6 +1875,47 @@ void checkOverloadRow() {
   renderVoice(several, silent, 0, false, Walk{0, 0});
   drawOverload(several, layout, slotBit(2) | slotBit(3) | slotBit(5), Walk{0, 0});
   writePgm(several, "oled-overload-3-several-cards.pgm");
+
+  // With the banner up the row sits on text row 2, y 16, under the banner's dark row, and every
+  // banner pixel stays as it was.
+  // With the OVERLOAD row up the banner is lowered to rows 9 to 22 with its dark row 23. The row, the
+  // meter box, its segments and the bar are all intact, and the row is the one drawn without the banner.
+  check(kBannerLoweredTopY == 9, "overload: the lowered banner's bar starts at row 9");
+  const ScopeFrame f = sampleFrame(5);
+  bool rowSame = true;
+  bool barIntact = true;
+  bool meterIntact = true;
+  for (uint32_t step = 0; step < 9; ++step) {
+    const Walk w = walkAt(step);
+    Canvas plain;
+    renderVoice(plain, f, 9, true, w);
+    Canvas lowered = plain;
+    drawBypassBanner(lowered, w, kBannerLoweredTopY);
+    Canvas barOnly = lowered;
+    drawOverload(lowered, layout, slotBit(7), w);
+    Canvas rowOnly = plain;
+    drawOverload(rowOnly, layout, slotBit(7), w);
+    for (int y = 0; y < kCanvasHeight; ++y) {
+      for (int x = 0; x < kCanvasWidth; ++x) {
+        const bool inRow = y >= 1 + w.y && y <= 7 + w.y;
+        const bool inBar = x >= kScopeLeftX + w.x && x < kScopeLeftX + w.x + kScopeColumns && y >= kBannerLoweredTopY + w.y &&
+                           y <= kBannerLoweredTopY + kBannerBarRows + w.y;
+        if (inRow) rowSame = rowSame && lit(lowered, x, y) == lit(rowOnly, x, y);
+        if (inBar) barIntact = barIntact && lit(lowered, x, y) == lit(barOnly, x, y);
+        if (x < kScopeLeftX + w.x && y > 7 + w.y) meterIntact = meterIntact && lit(lowered, x, y) == lit(plain, x, y);
+      }
+    }
+  }
+  check(rowSame, "overload: with the banner up the row's pixels are the ones of the frame without the banner");
+  check(barIntact, "overload: with the banner up the lowered bar and its dark row stay intact");
+  check(meterIntact, "overload: with the banner up the meter box and its segments stay intact");
+
+  Canvas golden;
+  renderVoice(golden, f, 9, true, Walk{0, 0});
+  drawBypassBanner(golden, Walk{0, 0}, kBannerLoweredTopY);
+  drawOverload(golden, layout, slotBit(7), Walk{0, 0});
+  check(matchesGolden(golden, "voice-bypass-overload"), "overload: the voice screen with the banner and the row matches the proof frame");
+  writePgm(golden, "oled-voice-bypass-overload.pgm");
 }
 
 }  // namespace
@@ -1854,6 +1949,7 @@ void checkScreens() {
   checkMeterAbsentOffVoice();
   checkVoiceRefresh();
   checkVoiceWalk();
+  checkBypassBanner();
   checkMuted();
   checkToggle();
   checkReadoutTitleBar();

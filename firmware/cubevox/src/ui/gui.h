@@ -23,7 +23,7 @@ constexpr uint32_t kWalkStepMs = 60000;
 enum class Screen : uint8_t {
   Voice,    // the input level bar beside the output's scope trace
   Readout,  // the knob that moved last, or the toggle that flipped last
-  Muted,    // the word of the top switch, MUTED or BYPASS
+  Muted,    // the word MUTED, full screen
   Menu,
 };
 
@@ -61,7 +61,8 @@ struct GuiFrame {
   bool toggle = false;
   bool on = false;
 
-  // Voice only.
+  // Voice only. `banner` draws the BYPASS banner over the voice screen.
+  bool banner = false;
   Walk walk = {0, 0};
 };
 
@@ -85,16 +86,19 @@ class Gui {
   void forceChange() { force_ = true; }
 
   // One UI tick. The open menu wins, then a live readout, then the top switch, then the voice.
-  GuiFrame tick(uint32_t nowMs, bool switchOn, bool menuOpen);
+  // `switchOn` shows MUTED. `banner` keeps the voice screen and sets GuiFrame::banner; it changes
+  // the screen by the same dissolve.
+  GuiFrame tick(uint32_t nowMs, bool switchOn, bool menuOpen, bool banner = false);
 
  private:
   struct Id {
     Screen screen;
     uint8_t slot;
     uint8_t knob;
+    bool banner = false;
   };
 
-  Id wanted(bool switchOn, bool menuOpen) const;
+  Id wanted(bool switchOn, bool menuOpen, bool banner) const;
   void advanceDissolve(Id want);
 
   float ease_;  // share of the gap the value closes each tick

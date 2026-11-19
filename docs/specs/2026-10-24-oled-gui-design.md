@@ -26,7 +26,7 @@ and fonts. The menu is `2026-10-24-polish-design.md` and does not change.
 2. A readout is live from a knob move until 2000 ms after the last move.
 3. A knob turned while the switch is on raises the readout. The chain keeps running and the knobs still apply when muted.
 4. The readout falls back to the resting screen, which is MUTED while the switch is on and the voice otherwise.
-5. The word comes from `Settings::topSwitch`. `Mute` reads MUTED and `Bypass` reads BYPASS.
+5. The word comes from `Settings::topSwitch`. `Mute` reads MUTED and `Bypass` reads BYPASS. Since v2.02.10 (owner 2026-11-19) only MUTED is a full screen; BYPASS is a banner over the live voice screen, `2026-11-06-scope-design.md` section 12, and items 3 and 4 hold for MUTED alone.
 6. The switch is on when `muteActive()` is true under `Mute`, and when `muteBypassOn()` is true under `Bypass`. `topSwitchEngaged` holds that rule.
 7. A knob moved under the open menu updates the readout state but does not show it. Closing the menu inside the hold shows the readout again.
 8. A readout belongs to the card its knob was on. When a new layout puts another card in that slot, the readout leaves at the next tick.

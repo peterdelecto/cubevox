@@ -326,3 +326,54 @@ same way. The bench image's clip source reads 0.99997 and does not light it.
 1. The noise of the open input at the top of Input Gain, against the -46 dBFS line.
 2. Whether the analog input reaches the converter's full scale before it clips. If the preamp clips
    first, `kClipLevel` comes down to where it does.
+
+## 12. BYPASS as a banner (owner 2026-11-19)
+
+Built at v2.02.10. Owner: "display BYPASS just as a banner rather than a full-screen so that the
+scope can still be seen", "scope and vu meter". This supersedes the full-screen BYPASS word of
+`2026-10-24-oled-gui-design.md`. MUTED stays a full screen.
+
+### 12.1 Adam's walk
+
+1. The top switch is set to BYPASS in the menu. Adam flips it on. The voice screen stays, and a lit
+   bar with the word BYPASS comes in across the top of the scope through the usual dissolve.
+2. He sings. The meter shows his input, the clip mark still lights on a clip, and the trace draws
+   his dry voice, which is what the output plays.
+3. He turns a knob. The readout covers the screen as always and falls back to the voice screen with
+   the banner.
+4. He flips the switch off. The banner leaves through the dissolve and the trace draws the effects
+   again.
+5. Goes wrong, a card is held for overload while bypass is on. The OVERLOAD row stays at the top
+   left and the banner sits one row under it, so both read in full and the meter box is whole.
+6. Goes wrong, a very loud note. The bar hides the tips of the tallest peaks. The rest of the trace
+   and the meter show the level.
+
+### 12.2 The banner
+
+| Item | Value |
+|---|---|
+| Bar | lit, columns 24 to 126 (the scope's columns), 14 rows |
+| Word | `BYPASS`, Myrtle 7X12, dark, centred in the bar, 1 row of bar above and below it |
+| Rows | bar on rows 1 to 14, one dark row on row 15 (`kBannerTopY`) |
+| Rows with the OVERLOAD row showing | bar on rows 9 to 22, dark row 23, row 8 blank under the OVERLOAD row (`kBannerLoweredTopY`) |
+| Draw order | trace, banner, OVERLOAD row, DEBUG load figure |
+| Motion | steady; in and out by the 2-frame dissolve; walks with the voice screen |
+
+The trace reaches rows 10 to 54, so the bar and its dark row cover its top 6 rows, and its top 14
+rows while the OVERLOAD row shows. The meter box, its segments and the clip mark are never touched
+by the bar. The OVERLOAD row covers the clip mark's rows while it shows, with or without the banner.
+
+### 12.3 The scope under bypass
+
+`BlockFlow::run` writes the dry input block into the scope's ring when bypass is on and the chain
+output otherwise, one write per block. The chain still runs under bypass.
+
+### 12.4 Code and tests
+
+1. `ui/gui`: the screen id carries a `banner` flag, and a change in it starts the dissolve.
+   `Screen::Muted` is picked only for the MUTE role.
+2. `ui/screens`: `drawBypassBanner(canvas, walk, topY)`.
+3. Goldens `voice-bypass` and `voice-bypass-overload`. `ui_face` and `ui_screens` check the
+   dissolve in and out, the pixels outside the bar, the live meter, clip mark and trace, the return
+   from a readout, MUTED unchanged, and every walk step. `core_block_tail` checks the ring under
+   bypass.

@@ -43,15 +43,17 @@ void Gui::toggleFlipped(int slot, bool on, uint32_t nowMs) {
   touchedMs_ = nowMs;
 }
 
-Gui::Id Gui::wanted(bool switchOn, bool menuOpen) const {
-  if (menuOpen) return {Screen::Menu, 0, 0};
-  if (readoutLive_) return {Screen::Readout, slot_, toggle_ ? kToggleId : knob_};
-  return {switchOn ? Screen::Muted : Screen::Voice, 0, 0};
+Gui::Id Gui::wanted(bool switchOn, bool menuOpen, bool banner) const {
+  if (menuOpen) return {Screen::Menu, 0, 0, false};
+  if (readoutLive_) return {Screen::Readout, slot_, toggle_ ? kToggleId : knob_, false};
+  if (switchOn) return {Screen::Muted, 0, 0, false};
+  return {Screen::Voice, 0, 0, banner};
 }
 
 // A change of screen starts a dissolve that shows step 1 at once and then each step in turn.
 void Gui::advanceDissolve(Id want) {
-  const bool changed = want.screen != shown_.screen || want.slot != shown_.slot || want.knob != shown_.knob;
+  const bool changed = want.screen != shown_.screen || want.slot != shown_.slot || want.knob != shown_.knob ||
+                       want.banner != shown_.banner;
   if (changed || force_) {
     shown_ = want;
     dissolve_ = 1;
@@ -61,7 +63,7 @@ void Gui::advanceDissolve(Id want) {
   }
 }
 
-GuiFrame Gui::tick(uint32_t nowMs, bool switchOn, bool menuOpen) {
+GuiFrame Gui::tick(uint32_t nowMs, bool switchOn, bool menuOpen, bool banner) {
   if (!started_) {
     started_ = true;
     startMs_ = nowMs;
@@ -69,10 +71,11 @@ GuiFrame Gui::tick(uint32_t nowMs, bool switchOn, bool menuOpen) {
   if (readoutLive_ && nowMs - touchedMs_ >= kReadoutHoldMs) readoutLive_ = false;
   if (readoutLive_ && !toggle_) value_ += (target_ - value_) * ease_;
 
-  advanceDissolve(wanted(switchOn, menuOpen));
+  advanceDissolve(wanted(switchOn, menuOpen, banner));
 
   GuiFrame frame;
   frame.screen = shown_.screen;
+  frame.banner = shown_.banner;
   frame.dissolve = dissolve_;
   frame.slot = slot_;
   frame.knob = knob_;
