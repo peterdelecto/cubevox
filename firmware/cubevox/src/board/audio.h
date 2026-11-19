@@ -14,6 +14,7 @@
 #include "core/compose.h"
 #include "core/level.h"
 #include "core/load_rule.h"
+#include "core/noise_tally.h"
 #include "core/panel.h"
 #include "core/scope.h"
 
@@ -139,6 +140,10 @@ AudioStats audioStats();
 #if CUBEVOX_BENCH
 // Clears late, overruns and maxCycles so a measurement can exclude the first blocks.
 void audioResetPeaks();
+
+// The input's peak, rms, block count, window length and clip flag since the previous call (or boot),
+// measured on the samples that enter the chain. Clears the window; call from the main loop.
+noise::InputStats audioTakeInputNoise();
 
 // Stops the RX DMA so no more blocks arrive, to prove the stall watch. The TX ring goes silent
 // within a ring, because no block refills it.

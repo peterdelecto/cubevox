@@ -9,6 +9,7 @@
 
 #include "board/build_kind.h"
 #include "core/layout.h"
+#include "core/noise_tally.h"
 #include "core/panel.h"
 
 // Sets up the mux selects, ADC3 and the toggles. A failed ADC leaves the panel unread, so the box
@@ -48,6 +49,10 @@ bool controlsTakeToggle(ToggleFlip& out);
 #if CUBEVOX_BENCH
 // Unfiltered pot read, 0..1, for the panel self-test. `muxChannel` is 0-based; valid once controlsSeeded().
 float controlsRawPot(int muxChannel);
+
+// The raw ADC reads of one mux channel (before the knob filter, in counts of a 12-bit scale) since
+// the previous call or boot. Clears the channel's tally. Call from the main loop.
+noise::PotStats controlsTakePotNoise(int muxChannel);
 
 // Debounced toggle state; true = on (throw to GND).
 bool controlsToggleOn(int slot);

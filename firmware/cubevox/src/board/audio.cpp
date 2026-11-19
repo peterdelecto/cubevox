@@ -182,6 +182,9 @@ bool gFailNextRestart = false;  // the fail_restart op: the next restart refuses
 volatile uint32_t gBurnCycles = 0;
 volatile uint32_t gBurnBlocksLeft = 0;
 volatile int gBurnSlot = -1;
+
+// The noise op's input window, tallied by the block interrupt and taken with that interrupt masked.
+noise::InputTally gInputNoise;
 #endif
 
 // The input's energy since the last audioTakeInputEnergy(), summed by the block interrupt.
@@ -341,7 +344,13 @@ void processHalf(int half) {
   loadInput(a.data(), rx);
   gInputSumSquares = gInputSumSquares + level::sumSquares(a.data(), kFramesPerHalf);
   gInputSamples = gInputSamples + kFramesPerHalf;
+#if CUBEVOX_BENCH
+  const bool blockClipped = gClipDetector.scan(a.data(), kFramesPerHalf);
+  if (blockClipped) gInputClipped = true;
+  gInputNoise.addBlock(a.data(), kFramesPerHalf, blockClipped);
+#else
   if (gClipDetector.scan(a.data(), kFramesPerHalf)) gInputClipped = true;
+#endif
   BlockFlow::Report report =
       gFlow.run(gChain, gHeld, start, a.data(), b.data(), bypassOn(), CycleCounter(), TxWriter{tx});
   if (report.discarded) gCounts.nanBlocks = gCounts.nanBlocks + 1;
@@ -982,6 +991,14 @@ void audioResetPeaks() {
     gSlotWorst[s] = 0;
   }
   NVIC_EnableIRQ(SWPMI1_IRQn);
+}
+
+noise::InputStats audioTakeInputNoise() {
+  NVIC_DisableIRQ(SWPMI1_IRQn);
+  const noise::InputTally window = gInputNoise;
+  gInputNoise = noise::InputTally{};
+  NVIC_EnableIRQ(SWPMI1_IRQn);
+  return window.stats(static_cast<float>(cv::kSampleRate));
 }
 #endif
 

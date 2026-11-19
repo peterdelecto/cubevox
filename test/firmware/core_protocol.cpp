@@ -587,7 +587,10 @@ void checkOpTable() {
               (inRelease || err == std::string("op not in this build: ") + opName(op)),
           "ops: release build parse follows the class");
   }
-  check(kBenchOpCount == 33, "ops: thirty-three ops");
+  check(kBenchOpCount == 34, "ops: thirty-four ops");
+  check(opClass(BenchOp::Noise) == OpClass::Bench && !opAllowed(BenchOp::Noise, false) && opAllowed(BenchOp::Noise, true) &&
+            !opTakesSlot(BenchOp::Noise) && !opTakesCycles(BenchOp::Noise),
+        "ops: noise is a bench op with no arguments");
   check(queries == 3 && services == 1, "ops: three query ops and one service op");
   check(opClass(BenchOp::DiagClear) == OpClass::Service && opAllowed(BenchOp::DiagClear, false) &&
             opAllowed(BenchOp::DiagClear, true),

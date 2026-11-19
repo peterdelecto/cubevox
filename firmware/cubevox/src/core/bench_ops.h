@@ -43,6 +43,7 @@ enum class BenchOp : uint8_t {
   Burn,
   DiagClear,
   MenuClick,
+  Noise,
   Count,
 };
 

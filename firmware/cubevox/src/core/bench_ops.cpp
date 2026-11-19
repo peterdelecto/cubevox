@@ -47,6 +47,7 @@ constexpr std::array<OpEntry, kBenchOpCount> kOps = {{
     {BenchOp::Burn, "burn", OpClass::Bench},
     {BenchOp::DiagClear, "diag_clear", OpClass::Service},
     {BenchOp::MenuClick, "menu_click", OpClass::Bench},
+    {BenchOp::Noise, "noise", OpClass::Bench},
 }};
 
 constexpr std::array<const char*, kMenuRowCount> kRowNames = {{"slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq"}};

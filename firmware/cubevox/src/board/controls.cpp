@@ -8,12 +8,16 @@
 #include "board/slots.h"
 #include "core/debounce.h"
 #include "core/knob_filter.h"
+#include "core/noise_tally.h"
 #include "core/registry.h"
 #include "core/timing.h"
 
 namespace {
 
 constexpr float kAdcFull = static_cast<float>(kAdcSetupFullScale);
+#if CUBEVOX_BENCH
+constexpr double kAdcTwelveBitScale = 4096.0 / (static_cast<double>(kAdcSetupFullScale) + 1.0);  // 1.0 at 12 bits
+#endif
 constexpr bool kToggleOnWhenLow = true;  // throw-to-GND position engages the effect
 
 // The 100 R / 1 nF at the ADC pin and the mux source impedance need at least 0.5 ms after a
@@ -45,6 +49,7 @@ bool gToggleChanged = false;
 ToggleFlip gFlip;  // the last debounced flip not yet taken; slot -1 for none
 #if CUBEVOX_BENCH
 std::array<float, kPotCount> gRaw;  // last unfiltered read per mux channel
+std::array<noise::PotTally, kPotCount> gNoise;  // raw ADC reads per mux channel since the last take
 #endif
 
 // One pot's turn: select its mux channel, start the conversion once the mux has settled, read it.
@@ -95,9 +100,11 @@ void readConversion(uint32_t nowMs) {
     if (micros() - gStepAtUs >= kConversionTimeoutUs) dropSample(nowMs, "timed out");
     return;
   }
-  const float position = knobPosition(static_cast<float>(HAL_ADC_GetValue(&gAdc)) / kAdcFull);
+  const uint32_t counts = HAL_ADC_GetValue(&gAdc);
+  const float position = knobPosition(static_cast<float>(counts) / kAdcFull);
 #if CUBEVOX_BENCH
   gRaw[gScanChannel] = position;
+  gNoise[gScanChannel].add(counts);
 #endif
   const PotOwner owner = potOwner(gScanChannel);
   gKnobs.update(gScanChannel, position, LastMoved{owner.slot, owner.knobB}, nowMs);
@@ -197,6 +204,13 @@ bool controlsTakeToggle(ToggleFlip& out) {
 
 #if CUBEVOX_BENCH
 float controlsRawPot(int muxChannel) { return gRaw[muxChannel]; }
+
+noise::PotStats controlsTakePotNoise(int muxChannel) {
+  noise::PotTally& tally = gNoise[muxChannel];
+  const noise::PotStats out = tally.stats(kAdcTwelveBitScale);
+  tally = noise::PotTally{};
+  return out;
+}
 
 bool controlsToggleOn(int slot) { return gToggles[slot].level(); }
 #endif
