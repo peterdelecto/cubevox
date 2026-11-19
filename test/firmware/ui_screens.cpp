@@ -1026,7 +1026,7 @@ void checkKeyRows() {
   check(sameRows(key, head, 0, kValueTop), "readout: the key's title bar and parameter name are as for any knob");
   writePgm(key, "oled-readout-key.pgm");
 
-  check(edgesDark(readoutOf(1, 0, 6.0f), kBarRows), "readout: the widest key name, F# / D#m, keeps the edges below the bar dark");
+  check(edgesDark(readoutOf(1, 0, 7.0f), kBarRows), "readout: the widest key name, F# / D#m, keeps the edges below the bar dark");
   ReadoutView stray = viewOf(1, 0, 3.5f);
   stray.target = 99;
   Canvas clamped;
@@ -1054,8 +1054,8 @@ void checkKeyFlats() {
   for (int i = 0; i < key.positions; ++i) flats += inkTimes(bandColumns(readoutOf(1, 0, static_cast<float>(i))), 'b');
   check(flats == 5, "readout: the five flats of Db / Bbm, Ab / Fm, Eb / Cm and Bb / Gm draw as the flat sign");
 
-  const Canvas flat = readoutOf(1, 0, 7.0f);
-  check(std::strcmp(knobLabel(key, 7), "Db / Bbm") == 0 && inkTimes(bandColumns(flat), 'b') == 2 &&
+  const Canvas flat = readoutOf(1, 0, 8.0f);
+  check(std::strcmp(knobLabel(key, 8), "Db / Bbm") == 0 && inkTimes(bandColumns(flat), 'b') == 2 &&
             inkTimes(bandColumns(flat), 'B') == 1,
         "readout: Db / Bbm shows two flats and one B");
   writePgm(flat, "oled-readout-key-flat.pgm");

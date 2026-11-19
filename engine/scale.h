@@ -18,6 +18,20 @@ constexpr std::array<const char*, kKeyCount> kKeyName = {"C / Am",   "G / Em",  
 
 constexpr std::array<int, 7> kMajor = {0, 2, 4, 5, 7, 9, 11};
 
+// The chromatic position takes the key index kKeyCount, past the twelve keys. Autotune pulls to the
+// nearest semitone there. Its label is CHROM because CHROMATIC does not fit the 128 px value field in
+// 16X24. The KEY pot has kKeyStepCount steps: step 0 is chromatic, steps 1 to 12 are
+// the keys in kKeyRoot order.
+constexpr int kKeyChromatic = kKeyCount;
+constexpr int kKeyStepCount = kKeyCount + 1;
+constexpr std::array<const char*, kKeyStepCount> kKeyStepName = {
+    "CHROM",     "C / Am",  "G / Em", "D / Bm",   "A / F#m",  "E / C#m", "B / G#m",
+    "F# / D#m",  "Db / Bbm", "Ab / Fm", "Eb / Cm", "Bb / Gm", "F / Dm"};
+
+// The key index a KEY pot step selects, and the step a key index sits at.
+constexpr int keyOfStep(int step) { return step <= 0 ? kKeyChromatic : step - 1; }
+constexpr int stepOfKey(int key) { return key == kKeyChromatic ? 0 : key + 1; }
+
 // A pitch in semitones on the MIDI numbering, A4 = 69. log2Fast alone is within 0.04 cents, which is
 // enough to move a pitch that sits on the edge of the hold band to the other side of it, so one Newton
 // step brings the logarithm to float rounding (the second-order error is under 1e-9 octave).
@@ -28,9 +42,14 @@ inline float midiOf(float hz) {
 }
 
 // How far the pitch midi sits above the nearest major-scale note of key `key` (a kKeyRoot index), in
-// semitones, by circular distance. A pitch halfway between two notes snaps to the lower one.
+// semitones, by circular distance. A pitch halfway between two notes snaps to the lower one. Key
+// kKeyChromatic takes every semitone as a note.
 inline float scaleDeviation(float midi, int key) {
   constexpr float kTieEps = 1e-4f;
+  if (key == kKeyChromatic) {
+    const float frac = midi - floorf(midi);
+    return frac <= 0.5f + kTieEps ? frac : frac - 1.0f;
+  }
   const int k = ((key % kKeyCount) + kKeyCount) % kKeyCount;
   const float above = midi - static_cast<float>(kKeyRoot[static_cast<size_t>(k)]);
   const float rel = above - 12.0f * floorf(above / 12.0f);  // [0, 12)

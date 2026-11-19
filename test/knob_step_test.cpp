@@ -135,8 +135,8 @@ constexpr int kWalkedDetents = 15;
 std::vector<Step> stepsFor(Card c, int knob) {
   const int detents = knobSteps(c, knob);
   if (c == Card::Autotune && knob == 0) {
-    // KEY moves the target note, so each of its twelve steps goes up and back, the wrap from the last
-    // key to the first included.
+    // KEY moves the target note, so each of its thirteen steps (chromatic and the twelve keys) goes up
+    // and back, the wrap from the last key to chromatic included.
     std::vector<Step> s;
     for (int d = 0; d < detents; ++d) {
       const int next = (d + 1) % detents;

@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr int kKeyPositions = cv::kKeyCount;
+constexpr int kKeyPositions = cv::kKeyStepCount;
 constexpr int kSemitoneMin = -cv::PitchShiftVoice::kMaxSemis;
 constexpr int kSemitoneMax = cv::PitchShiftVoice::kMaxSemis;
 constexpr int kSemitonePositions = kSemitoneMax - kSemitoneMin + 1;
@@ -49,7 +49,7 @@ constexpr std::array<CardDesc, kCardCount> kCards = {{
     {Card::InputGate, "input_gate", "Input gate", Engine::InputGate, 2, {kInputThreshold, kInputDecay}, Group::None,
      costs::kInputGate},
     {Card::Autotune, "autotune", "Autotune", Engine::Autotune, 2,
-     {{"Key", KnobKind::Stepped, kKeyPositions, 0.0f, kKeyPositions - 1, "", Curve::Linear, cv::kKeyName.data()},
+     {{"Key", KnobKind::Stepped, kKeyPositions, 0.0f, kKeyPositions - 1, "", Curve::Linear, cv::kKeyStepName.data()},
       kResponse},
      Group::Pitch, costs::kAutotune},
     // The ids "octave" and "formant" are the words the layout record stores; they stay as they are.
@@ -116,7 +116,7 @@ void applyGateKnob(int knob, float v, cv::GateParams& g, const KnobDesc& thresho
 
 void applyAutotuneKnob(int knob, float v, cv::AutotuneParams& a) {
   if (knob == 0) {
-    a.key = static_cast<int>(v);
+    a.key = cv::keyOfStep(static_cast<int>(v));
   } else {
     a.responseMs = knobValue(kResponse, v);
   }
