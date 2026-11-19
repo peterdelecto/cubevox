@@ -72,8 +72,8 @@ int usage() {
                "usage: cubevox-render <in> <out.wav> [--depth <0..1>] [--on 0|1] "
                "[--tuning k=v ...]\n"
                "       [--autotune] [--atkey <0..11>] [--response <1..500 ms>]\n"
-               "       [--pitch-shift <-12..12>] [--omix <0..1>, default 0.1, the box's start]\n"
-               "       [--formant-shift <-7..7>] [--fmix <0..1>]\n"
+               "       [--pitch-shift <-12..12>] [--pitch-shift-mix <0..1>, default 0.1, the box's start]\n"
+               "       [--formant-shift <-7..7>] [--formant-shift-mix <0..1>]\n"
                "       [--follower <-12..12>, RANGE] [--sensitivity <0..1>] [--follower-drive <drive.wav>]\n"
                "       [--follower-shift <shift.wav>]\n"
                "       [--crowd] [--width <0..1>] [--voices <0..9>]\n"
@@ -87,12 +87,12 @@ int usage() {
                "       [--eqdip <150..600 hz>,<-6..0 db>] [--eqpres <2000..6000 hz>,<0..6 db>]\n"
                "  autotune runs with --autotune, formant shift with --formant-shift, pitch shift with --pitch-shift, in that order, each on the\n"
                "  output of the one before it\n"
-               "  formant shift sets SHIFT in whole semitones with --formant-shift and the MIX with --fmix (default 1); with --autotune it\n"
+               "  formant shift sets SHIFT in whole semitones with --formant-shift and the MIX with --formant-shift-mix (default 1); with --autotune it\n"
                "  sits directly behind it, reads its tracker and cuts its voice from the tuned note\n"
                "  --follower runs the Apraxia card, the formant voice alone with SHIFT swept on each syllable, down for a\n"
                "  negative RANGE and up for a positive one; its value is RANGE in semitones, any value from -12 to +12 (the\n"
                "  box's default is -5), and --sensitivity is the SENSITIVITY pot (default 0.4); the card pins the voice's\n"
-               "  MIX at 1 and overrides --formant-shift's SHIFT and --fmix.\n"
+               "  MIX at 1 and overrides --formant-shift's SHIFT and --formant-shift-mix.\n"
                "  --follower-drive writes the card's drive, 0 to 1, and --follower-shift the voice's glided SHIFT at 1/12\n"
                "  of full scale a semitone (-12 st at -1, +12 st at +1), each as a mono WAV beside the render; the tuning\n"
                "  key decayMs sets the sweep's fall\n"
@@ -593,7 +593,7 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
       if (!parseFloat(argv[++i], &s) || s < -top || s > top || s != std::floor(s)) return false;
       op.semitones = static_cast<int>(s);
       havePitchShift = true;
-    } else if (std::strcmp(a, "--omix") == 0 && i + 1 < argc) {
+    } else if (std::strcmp(a, "--pitch-shift-mix") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &op.mix) || op.mix < 0.0f || op.mix > 1.0f) return false;
     } else if (std::strcmp(a, "--formant-shift") == 0 && i + 1 < argc) {
       float s = 0.0f;
@@ -601,7 +601,7 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
       if (!parseFloat(argv[++i], &s) || s < -top || s > top || s != std::floor(s)) return false;
       fp.shiftSt = static_cast<int>(s);
       haveFormant = true;
-    } else if (std::strcmp(a, "--fmix") == 0 && i + 1 < argc) {
+    } else if (std::strcmp(a, "--formant-shift-mix") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &fp.mix) || fp.mix < 0.0f || fp.mix > 1.0f) return false;
     } else if (std::strcmp(a, "--follower") == 0 && i + 1 < argc) {
       float& range = rp.follower.rangeSt;
