@@ -17,8 +17,9 @@ the end records how it got there and what went.
 ## Decisions
 
 1. One card, id `autotune`, name Autotune, Group Pitch, two knobs. KEY is the upper pot, twelve
-   positions round the circle of fifths from C (`kKeyName`, "C / Am" to "F / Dm"; the relative minor
-   shares the scale). RESPONSE is the lower pot, log and reversed: NATURAL (500 ms) on the left to
+   keys round the circle of fifths from C (`kKeyName`, "C / Am" to "F / Dm"; the relative minor
+   shares the scale), and since 2026-11-19 a chromatic position ahead of them (13 steps, see
+   "Chromatic position"). RESPONSE is the lower pot, log and reversed: NATURAL (500 ms) on the left to
    MECHANICAL (1 ms) on the right, as on the V3 (owner 2026-10-02); default 1 ms, the hard tune. No
    MIX knob; the slot's bypass toggle turns the card on and off, and it starts off.
 2. The correction runs inside `PitchFx` and replaces the dry path: the corrected voice crossfades in
@@ -82,6 +83,29 @@ the end records how it got there and what went.
    the `level_test` rows at KEY C read a mean of +0.11 dB at RESPONSE 1 ms, +0.32 at 100 ms and
    +0.35 at 500 ms, and every key at 1, 20, 100 and 500 ms reads +0.08 to +0.37. The synthetic row
    "autotune key C" reads +0.27.
+
+## Chromatic position (owner 2026-11-19)
+
+1. What Adam sees and hears. KEY has a thirteenth position. In it Autotune pulls every sung note to
+   the nearest semitone of the equal-tempered scale (A4 = 440 Hz, the reference the keys use). A note
+   outside a key (a blue note, a borrowed chord, a song that changes key) is kept, where a key would pull
+   it to a wrong note.
+2. Position. The chromatic position is the fully counter-clockwise end of the pot, ahead of `C / Am`.
+   KEY steps 0 to 12 are chromatic, then the twelve keys in their circle-of-fifths order. The engine's
+   default KEY stays C, and a layout record stores no pot positions, so no record changes.
+3. Label. The value field shows `CHROM`. `CHROMATIC` does not fit the value field in 16X24 (the readout
+   sweep in `ui_screens` fails on its own width), so the short word stands (`kKeyStepName`).
+4. Code. The engine's key index 12 is `kKeyChromatic`, past the twelve `kKeyRoot` indices.
+   `scaleDeviation` returns the offset to the nearest semitone there, a halfway pitch snaps to the lower
+   note, and the target costs less than the major-scale search. `keyOfStep` and `stepOfKey` convert the
+   pot step and the key index; the registry's `applyAutotuneKnob` applies them.
+5. Unchanged. RESPONSE, the 0.15 st hold at the halfway point (now between adjacent semitones), the
+   follow-within-a-fifth rule, the clamped-frame pass, the glide from 0 after a reset, the KEY step glide
+   (chromatic to C and back glides like any key change), the trim, the latency and the grain sharing
+   with Formant Shift or Apraxia.
+6. Tests. `dsp_test` "chromatic" (nearest semitone from 70 Hz to 1 kHz, C#4 kept, the hold, the 13
+   steps), `core_registry` (steps 0 to 12, labels), `ui_screens` (the key names, `CHROM` among them),
+   `level_test` rows "autotune key chromatic" (0 to +0.5 dB) and `knob_step_test` (all 13 steps).
 
 ## The pitch front end, `engine/pitch_fx.h`
 
