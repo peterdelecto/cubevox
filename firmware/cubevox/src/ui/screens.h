@@ -63,8 +63,8 @@ constexpr int kClipMarkTopY = 4;
 constexpr int kClipMarkRows = 3;
 static_assert(kMeterBoxTopY - (kClipMarkTopY + kClipMarkRows) == 1, "one blank row lies between the clip mark and the box");
 
-// The BYPASS banner is a lit bar over the scope's columns, kScopeLeftX to kScopeRightX, with the word
-// in dark 7X12 centred in it. The bar is kBannerBarRows tall, the text height plus kScreenPad above and
+// The BYPASS banner is a dark bar over the scope's columns, kScopeLeftX to kScopeRightX, with the word
+// in lit 7X12 centred in it. The bar is kBannerBarRows tall, the text height plus kScreenPad above and
 // below, and its top row is kBannerTopY. While the OVERLOAD row shows (5x7, rows kScreenPad to
 // kScreenPad + 6), the bar starts one blank row under it, at kBannerLoweredTopY. One dark row lies
 // under the bar. The bar and that row are drawn over the trace and leave every other pixel alone. The

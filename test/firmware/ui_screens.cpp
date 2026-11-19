@@ -1534,14 +1534,15 @@ void checkVoiceWalk() {
 // ---------------------------------------------------------------------------------------------
 // Muted
 
-// The BYPASS banner is a lit bar over the scope's columns, rows 1 to 14, with the word dark in it and
+// The BYPASS banner is a dark bar over the scope's columns, rows 1 to 14, with the word lit in it and
 // one dark row 15 under it. Every pixel outside the bar and that row is the voice screen's own, at
 // every step of the walk, and the whole bar stays on the panel.
 void checkBypassBanner() {
   check(kBannerTopY == 1 && kBannerBarRows == 14 && kBannerGapRows == 1, "banner: the bar is rows 1 to 14 with a dark row 15 under it");
   const ScopeFrame f = sampleFrame(5);
   bool outside = true;
-  bool barLit = true;
+  bool barIsWord = true;
+  bool wordClear = true;
   bool gapDark = true;
   bool inkCentred = true;
   bool onPanel = true;
@@ -1555,6 +1556,11 @@ void checkBypassBanner() {
     const int left = kScopeLeftX + w.x;
     const int top = kBannerTopY + w.y;
     onPanel = onPanel && top >= 0 && top + kBannerBarRows + kBannerGapRows <= kCanvasHeight && left + kScopeColumns <= kCanvasWidth;
+    // The word alone, drawn where the banner puts it.
+    Canvas word;
+    word.clear();
+    const char* const text = topSwitchWord(TopSwitch::Bypass);
+    word.drawText(left + (kScopeColumns - Canvas::textWidth(font7x12(), text)) / 2, top + kScreenPad, font7x12(), text);
     int inkLeft = kCanvasWidth;
     int inkRight = -1;
     for (int y = 0; y < kCanvasHeight; ++y) {
@@ -1564,9 +1570,10 @@ void checkBypassBanner() {
         if (!inBar && !inGap) outside = outside && lit(with, x, y) == lit(base, x, y);
         if (inGap) gapDark = gapDark && !lit(with, x, y);
         if (!inBar) continue;
-        if (lit(with, x, y)) continue;
-        // A dark pixel in the bar is the word's ink, which keeps 1 px of bar above and below.
-        barLit = barLit && y > top && y < top + kBannerBarRows - 1;
+        // A bar pixel is lit exactly where the word is, and the word keeps 1 px of bar above and below.
+        barIsWord = barIsWord && lit(with, x, y) == lit(word, x, y);
+        if (!lit(with, x, y)) continue;
+        wordClear = wordClear && y > top && y < top + kBannerBarRows - 1;
         inkLeft = std::min(inkLeft, x);
         inkRight = std::max(inkRight, x);
       }
@@ -1575,15 +1582,16 @@ void checkBypassBanner() {
   }
   check(onPanel, "banner: the bar and its dark row stay on the panel at every walk step");
   check(outside, "banner: every pixel outside the bar and its dark row is the voice screen's own, at every walk step");
-  check(barLit, "banner: the bar's top and bottom rows are fully lit, the word keeps 1 px above and below");
+  check(barIsWord && wordClear, "banner: the bar is dark and its lit pixels are the word BYPASS alone, 1 px clear of the bar's top and bottom rows");
   check(gapDark, "banner: the row under the bar is dark");
   check(inkCentred, "banner: the word is centred in the bar");
 
   Canvas c;
   renderVoice(c, f, 9, true, Walk{0, 0});
   drawBypassBanner(c, Walk{0, 0});
-  check(!lit(c, kScopeLeftX - 1, 5) && lit(c, kScopeLeftX, 1) && lit(c, kScopeRightX, 14) && !lit(c, kScopeRightX, 15),
-        "banner: the bar spans columns 24 to 126 and leaves the clip mark and the meter box alone");
+  check(!lit(c, kScopeLeftX - 1, 5) && !lit(c, kScopeLeftX, 1) && !lit(c, kScopeRightX, 14) && !lit(c, kScopeRightX, 15) && !lit(c, kScopeLeftX, 8) &&
+            !lit(c, kScopeRightX, 8),
+        "banner: the dark bar spans columns 24 to 126 and leaves the clip mark and the meter box alone");
   check(matchesGolden(c, "voice-bypass"), "banner: the voice screen with the banner matches the proof frame");
   writePgm(c, "oled-voice-bypass.pgm");
 }

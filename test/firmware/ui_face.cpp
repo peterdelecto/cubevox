@@ -405,15 +405,20 @@ void checkBypassBanner() {
   // Same drive without the switch: the banner changes only the bar and the dark row under it.
   off.ticks(14, dbToLinear(-12.0f), dbToLinear(-23.0f));
   bool outside = true;
-  bool barLit = false;
+  bool wordLit = false;
+  bool barEdgeDark = true;
   for (int y = 0; y < kCanvasHeight; ++y) {
     for (int x = 0; x < kCanvasWidth; ++x) {
       const bool inBand = x >= kScopeLeftX && x <= kScopeRightX && y >= kBannerTopY && y <= kBannerTopY + kBannerBarRows;
       if (!inBand) outside = outside && lit(on.live, x, y) == lit(off.live, x, y);
-      barLit = barLit || (inBand && lit(on.live, x, y));
+      if (!inBand) continue;
+      if (lit(on.live, x, y)) {
+        wordLit = true;
+        barEdgeDark = barEdgeDark && y > kBannerTopY && y < kBannerTopY + kBannerBarRows - 1;
+      }
     }
   }
-  check(outside && barLit, "banner: outside the bar and its dark row the frame is the one without the banner");
+  check(outside && wordLit && barEdgeDark, "banner: outside the bar and its dark row the frame is the one without the banner");
   check(meterShows(on.live, 9), "banner: the meter box and its 9 segments stay live under bypass");
   check(traceReach(on.live).down == expectedRows(-12.0f, peakDb(-12.0f)) && traceReach(on.live).up >= kBannerTopY, "banner: the trace stays live under bypass");
 
@@ -443,7 +448,11 @@ void checkBannerUnderReadout() {
   for (int y = kBannerTopY; y <= kBannerTopY + kBannerBarRows; ++y) {
     for (int x = kScopeLeftX; x <= kScopeRightX; ++x) band = band && lit(r.live, x, y) == lit(want.live, x, y);
   }
-  check(band && lit(r.live, kScopeLeftX, kBannerTopY), "banner: after the readout the voice screen returns with the banner");
+  bool wordBack = false;
+  for (int y = kBannerTopY; y < kBannerTopY + kBannerBarRows; ++y) {
+    for (int x = kScopeLeftX; x <= kScopeRightX; ++x) wordBack = wordBack || lit(r.live, x, y);
+  }
+  check(band && wordBack && !lit(r.live, kScopeLeftX, kBannerTopY), "banner: after the readout the voice screen returns with the banner");
 
   // With an OVERLOAD held the banner drops one blank row under the row and the meter box stays whole.
   FaceRig held;
@@ -452,8 +461,13 @@ void checkBannerUnderReadout() {
   held.ticks(4, dbToLinear(-12.0f), dbToLinear(-23.0f));
   bool barRows = true;
   for (int y = kBannerLoweredTopY; y < kBannerLoweredTopY + kBannerBarRows; ++y) {
-    barRows = barRows && lit(held.live, kScopeLeftX, y) && lit(held.live, kScopeRightX, y);
+    barRows = barRows && !lit(held.live, kScopeLeftX, y) && !lit(held.live, kScopeRightX, y);
   }
+  bool wordLit = false;
+  for (int y = kBannerLoweredTopY; y < kBannerLoweredTopY + kBannerBarRows; ++y) {
+    for (int x = kScopeLeftX; x <= kScopeRightX; ++x) wordLit = wordLit || lit(held.live, x, y);
+  }
+  barRows = barRows && wordLit;
   bool darkRow = true;
   for (int x = kScopeLeftX; x <= kScopeRightX; ++x) darkRow = darkRow && !lit(held.live, x, kBannerLoweredTopY + kBannerBarRows);
   bool boxWhole = true;
