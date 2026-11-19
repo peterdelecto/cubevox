@@ -34,8 +34,8 @@ enum class UiAction : uint8_t {
   CycleBrightness,
   ToggleDebug,
   SwapReverb,           // the layout's reverb card changes between Spring and Chasm
-  SwapOctaveFormant,    // the slot that holds Octave, Formant or Apraxia takes the next of the three
-  SwapUnisonCrowd,      // the slot that holds Unison or Mob takes the other card
+  SwapPitchFormant,     // the slot that holds Pitch Shift, Formant Shift or Apraxia takes the next of the three
+  SwapUnisonMob,      // the slot that holds Unison or Mob takes the other card
   SwapDistortionGrowl,  // the slot that holds Distortion or Deepthroat takes the other
   CycleSlot7Card,       // the slot that holds Gate, Lo-fi or Chatter takes the next of the three
   EnterDfu,

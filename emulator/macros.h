@@ -13,7 +13,7 @@
 
 #include "engine/chasm.h"
 #include "engine/distortion.h"
-#include "engine/octave.h"
+#include "engine/pitch_shift.h"
 #include "engine/spring.h"
 #include "engine/unison.h"
 
@@ -57,7 +57,7 @@ inline int atInt(const Anchor& a, float pos) { return static_cast<int>(at(a, pos
 
 using I = Interp;
 
-// Octave
+// Pitch Shift
 constexpr Anchor kOctSlide{2.0f, 15.0f, 120.0f, I::Log};              // glideMs
 
 // Unison RATE. The swing runs at twice its base, the chorus voicing the owner tuned.
@@ -100,7 +100,7 @@ constexpr Anchor kSpringTrebleLoss{4500.0f, 9000.0f, 10800.0f, I::Log};  // the 
 // ---- Macro positions ---------------------------------------------------------
 
 enum Id : int {
-  OctaveSlide,
+  PitchShiftSlide,
   UnisonMotion,
   DistBody,
   DistBite,
@@ -149,7 +149,7 @@ inline void formatAll(const State& s, char* buf, size_t size) {
 
 // ---- Apply: one function per macro -------------------------------------------
 
-inline void octaveSlide(OctaveTuning& t, float pos) { t.glideMs = at(kOctSlide, pos); }
+inline void pitchShiftSlide(PitchShiftTuning& t, float pos) { t.glideMs = at(kOctSlide, pos); }
 
 // RATE: the LFOs speed up; past the middle rate the swing narrows to cap the pitch swing.
 // Unison at RATE 50 %; the macro scales from here.

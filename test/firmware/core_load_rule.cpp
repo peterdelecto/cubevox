@@ -110,7 +110,7 @@ LoadStep idle(LoadRule& r, const Layout& layout, const Toggles& t, uint32_t nowM
   return r.update(in);
 }
 
-// Default layout: Input gate, Autotune, Octave, Unison, Echo, Distortion, Gate, Spring Reverb.
+// Default layout: Input gate, Autotune, Pitch Shift, Unison, Echo, Distortion, Gate, Spring Reverb.
 void checkWhichCard() {
   const Layout layout = defaultLayout();
   const Toggles on = allOn();
@@ -162,7 +162,7 @@ void checkBenchForce() {
 
 void checkAutotunePassedOver() {
   Toggles on = allOn();
-  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::Octave, Card::Crowd});
+  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::PitchShift, Card::Mob});
   LoadRule a;
   check(trip(a, mob, on, 1000, heavy(1)).slot == 3, "rule: Autotune is passed over while Mob sits behind it");
   Toggles mobOff = on;
@@ -170,13 +170,13 @@ void checkAutotunePassedOver() {
   LoadRule b;
   check(trip(b, mob, mobOff, 1000, heavy(1)).slot == 1, "rule: Autotune goes once the card that read its tracker is off");
 
-  const Layout formant = layoutOf({Card::Autotune, Card::Empty, Card::Formant, Card::Unison});
+  const Layout formantShift = layoutOf({Card::Autotune, Card::Empty, Card::FormantShift, Card::Unison});
   LoadRule c;
-  check(trip(c, formant, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Formant directly behind it");
-  const Layout apart = layoutOf({Card::Autotune, Card::Octave, Card::Formant});
+  check(trip(c, formantShift, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Formant Shift directly behind it");
+  const Layout apart = layoutOf({Card::Autotune, Card::PitchShift, Card::FormantShift});
   LoadRule d;
-  check(trip(d, apart, on, 1000, heavy(0)).slot == 0, "rule: a Formant card with a card between runs its own tracker, so Autotune goes");
-  const Layout growl = layoutOf({Card::Autotune, Card::Octave, Card::Growl});
+  check(trip(d, apart, on, 1000, heavy(0)).slot == 0, "rule: a Formant Shift card with a card between runs its own tracker, so Autotune goes");
+  const Layout growl = layoutOf({Card::Autotune, Card::PitchShift, Card::Growl});
   LoadRule g;
   check(trip(g, growl, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Deepthroat anywhere behind it");
   const Layout follower = layoutOf({Card::Autotune, Card::FormantFollower});
@@ -325,7 +325,7 @@ void checkBottom() {
         "bottom: with every card it may take out held, the rule does nothing more");
 
   // Autotune with a reader that is held: its slot waits behind that reader's hold.
-  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::Crowd});
+  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::Mob});
   LoadRule m;
   check(trip(m, mob, on, 1000, heavy(1)).slot == 2, "bottom: Mob goes first, ahead of the Autotune it reads");
   check(trip(m, mob, on, 1050, heavy(1)).slot == 1, "bottom: then Autotune, once no live card reads its tracker");
@@ -336,7 +336,7 @@ void checkStepText() {
   char text[64];
   LoadStep s;
   s.slot = 3;
-  s.card = Card::Crowd;
+  s.card = Card::Mob;
   s.lateCount = 31;
   loadStepText(s, text, sizeof(text));
   check(std::strcmp(text, "overload: Mob out, 31 of 48 late") == 0, "text: a step names the card and the late count");

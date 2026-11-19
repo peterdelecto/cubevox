@@ -22,8 +22,8 @@ bool report(const char* name, bool ok, const char* fmt, double a, double b = 0.0
   return ok;
 }
 
-// 1. Relative error of exp2Fast over the callers' range of -12..12 (Autotune, Octave, Formant, Echo),
-// in 1e-4 steps, and over -126..126, which takes in Bloom's -23.9 and Autotune's -15.
+// 1. Relative error of exp2Fast over the callers' range of -12..12 (Autotune, Pitch Shift, Formant Shift, Echo),
+// in 1e-4 steps, and over -126..126, which takes in Chatter's -23.9 and Autotune's -15.
 bool testExp2() {
   double worst = 0.0;
   double at = 0.0;
@@ -59,7 +59,7 @@ bool testLog2Fast() {
 }
 
 // 3. One block of the granular shifter at the fastest sweep (ratio 2, 20 ms window), restarted from an
-// arbitrary phase as Octave's prepare() does, stepped the way its render loop steps it.
+// arbitrary phase as Pitch Shift's prepare() does, stepped the way its render loop steps it.
 bool testRotorBlock() {
   const double window = 960.0;
   const double step = 2.0 * kPi * (1.0 - 2.0) / window;

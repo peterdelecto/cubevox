@@ -71,7 +71,7 @@ class AudioBlock {
   void noteGatePeak();
 
   std::unique_ptr<cv::AutotuneFx> autotune_;  // about 18 KB, so on the heap
-  std::unique_ptr<cv::OctaveFx> octave_;      // about 16 KB
+  std::unique_ptr<cv::PitchShiftFx> pitchShift_;     // about 16 KB
   std::unique_ptr<cv::Unison> unison_;
   std::unique_ptr<cv::Distortion> distortion_;
   ChainEngines engines_;

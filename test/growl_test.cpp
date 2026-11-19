@@ -5,10 +5,10 @@
 // is pinned by hash, the peak reads +10 dB at 2.5 kHz at GROWL 100 %, the lopsided clip lifts the fold's 2nd
 // harmonic and leaves no DC, the jitter repeats from reset, the wet
 // path's high-pass cuts 55 Hz by 10.7 dB, the throat drop leaves the heard pitch within 0.1 st, and an onset
-// leaves the pitch ratio, rasp rate and read lag alone. The card grows what reaches its slot, so an Octave
-// at +12 st ahead of it leaves the raw voice's pitch (the octave-up voice dropped by pitchSt), a Formant ahead
-// moves the output's spectral centroid with SHIFT as Formant's own output does, and a Unison ahead is in the
-// wet. The Octave and Autotune latencies the card reads are measured, a stopped card clears its ring a slice
+// leaves the pitch ratio, rasp rate and read lag alone. The card grows what reaches its slot, so a Pitch Shift
+// at +12 st ahead of it leaves the raw voice's pitch (the octave-up voice dropped by pitchSt), a Formant Shift ahead
+// moves the output's spectral centroid with SHIFT as Formant Shift's own output does, and a Unison ahead is in the
+// wet. The Pitch Shift and Autotune latencies the card reads are measured, a stopped card clears its ring a slice
 // a block, and with Autotune ahead the heard pitch and the level stay where the card had them. Each run feeds a
 // pitch series first, so the tracker runs, as the chain does. The clip rows skip
 // when samples/ is absent. No window, no audio device.
@@ -45,7 +45,7 @@ bool report(const char* name, bool ok, const char* detail) {
   return ok;
 }
 
-// The chain's order for a Growl card behind the pitch cards: Autotune, Formant and Octave run in series as
+// The chain's order for a Growl card behind the pitch cards: Autotune, Formant and Pitch Shift run in series as
 // `stage` says, each on the output of the one before, and the card runs on the series' output with the
 // tracker, shift and delay the series hands it. `autotunePlaced` is true in a menu layout, where the Autotune
 // card sits ahead with its toggle on or off and its tracker serves the card, and false in a layout with no
@@ -891,15 +891,15 @@ double trackedHz(const Signal& x, size_t from) {
   return frames > 0 ? sum / frames : 0.0;
 }
 
-// Octave at +12 st and MIX 100 % ahead of the card. The card's input is the octave-up voice and the card
+// Pitch Shift at +12 st and MIX 100 % ahead of the card. The card's input is the octave-up voice and the card
 // drops it by pitchSt, so the output sings the raw voice's pitch. A card that cut its grains from the raw
 // voice would read 110 Hz here, the raw voice dropped.
-bool checkOctaveAhead() {
+bool checkPitchShiftAhead() {
   const Signal in = sungNote(220.0, 2.5, -20.0);
   Rig rig;
-  rig.stage.octave.on = true;
-  rig.stage.octave.semitones = 12;
-  rig.stage.octave.mix = 1.0f;
+  rig.stage.pitchShift.on = true;
+  rig.stage.pitchShift.semitones = 12;
+  rig.stage.pitchShift.mix = 1.0f;
   const Signal out = rig.run(in, growlAt(0.0f, 0.0f));
   const double stageHz = trackedHz(rig.heard, static_cast<size_t>(kRate));
   const double outHz = trackedHz(out, static_cast<size_t>(kRate));
@@ -908,7 +908,7 @@ bool checkOctaveAhead() {
   char detail[160];
   std::snprintf(detail, sizeof detail, "stage %.1f Hz (%+.0f cents from 440), output %.1f Hz (%+.0f cents from the raw 220; the raw voice dropped is 110)",
                 stageHz, stageCents, outHz, outCents);
-  return report("octave ahead", stageHz > 0.0 && outHz > 0.0 && std::fabs(stageCents) < 35.0 && std::fabs(outCents) < 35.0, detail);
+  return report("pitch shift ahead", stageHz > 0.0 && outHz > 0.0 && std::fabs(stageCents) < 35.0 && std::fabs(outCents) < 35.0, detail);
 }
 
 // A held vowel at `hz`: harmonics shaped by three resonances at 700, 1200 and 2600 Hz, so a formant shift
@@ -947,10 +947,10 @@ double centroidHz(const Signal& x, size_t from, size_t to) {
   return den > 0.0 ? num / den : 0.0;
 }
 
-// Formant ahead of the card at SHIFT -5 and +5 st, MIX 100 %. Formant's own output moves its centroid by a
+// Formant Shift ahead of the card at SHIFT -5 and +5 st, MIX 100 %. Formant Shift's own output moves its centroid by a
 // ratio; the card's output follows with at least half that move in log terms. A card that cut its grains
 // from the raw voice would hold the ratio at 1 (the throat is the same at both).
-bool checkFormantAhead() {
+bool checkFormantShiftAhead() {
   const Signal in = vowel(165.0, 2.5, -20.0);
   struct Centroids {
     double stage;
@@ -970,9 +970,9 @@ bool checkFormantAhead() {
   const double stageMove = std::log2(hi.stage / lo.stage);
   const double outMove = std::log2(hi.out / lo.out);
   char detail[176];
-  std::snprintf(detail, sizeof detail, "centroid %.0f -> %.0f Hz in Formant's output (%+.2f oct), %.0f -> %.0f Hz in the card's (%+.2f oct, >= half)",
+  std::snprintf(detail, sizeof detail, "centroid %.0f -> %.0f Hz in Formant Shift's output (%+.2f oct), %.0f -> %.0f Hz in the card's (%+.2f oct, >= half)",
                 lo.stage, hi.stage, stageMove, lo.out, hi.out, outMove);
-  return report("formant ahead", stageMove > 0.1 && outMove >= 0.5 * stageMove, detail);
+  return report("formant shift ahead", stageMove > 0.1 && outMove >= 0.5 * stageMove, detail);
 }
 
 // Unison between the pitch cards and the card, DEPTH 100 %. The copies are in the card's input, so the
@@ -1055,8 +1055,8 @@ long delayOf(const Signal& a, const Signal& b, size_t from, size_t to, long lo, 
 
 // The delays the card reads off the pitch stage, against the stage measured. Autotune: a pulse train
 // at 220 Hz (in tune) comes out of the stage `outputLatency()` samples late, within the half period its
-// grain grid moves it by. Octave at +12 st and MIX 100 %: isolated impulses come out with their energy
-// centred `outputLatency()` samples late, on average over the phases of Octave's sawtooth.
+// grain grid moves it by. Pitch Shift at +12 st and MIX 100 %: isolated impulses come out with their energy
+// centred `outputLatency()` samples late, on average over the phases of Pitch Shift's sawtooth.
 bool checkStageLatency() {
   const Signal train = pulseTrain(220.0, 2.5, -20.0);
   Rig tuned;
@@ -1074,9 +1074,9 @@ bool checkStageLatency() {
     at.push_back(t);
   }
   Rig oct;
-  oct.stage.octave.on = true;
-  oct.stage.octave.semitones = 12;
-  oct.stage.octave.mix = 1.0f;
+  oct.stage.pitchShift.on = true;
+  oct.stage.pitchShift.semitones = 12;
+  oct.stage.pitchShift.mix = 1.0f;
   oct.run(clicks, growlAt(0.0f, 0.0f));
   double centroid = 0.0;
   for (const size_t t : at) {
@@ -1089,29 +1089,29 @@ bool checkStageLatency() {
     centroid += den > 0.0 ? num / den : 0.0;
   }
   centroid /= static_cast<double>(at.size());
-  const float octaveWant = oct.pitch->outputLatency();
+  const float pitchShiftWant = oct.pitch->outputLatency();
 
   char detail[200];
-  std::snprintf(detail, sizeof detail, "Autotune: measured %ld samples, stage says %.1f; Octave +12: measured %.0f, stage says %.1f", autotuneLag,
-                static_cast<double>(autotuneWant), centroid, static_cast<double>(octaveWant));
+  std::snprintf(detail, sizeof detail, "Autotune: measured %ld samples, stage says %.1f; Pitch Shift +12: measured %.0f, stage says %.1f", autotuneLag,
+                static_cast<double>(autotuneWant), centroid, static_cast<double>(pitchShiftWant));
   // Autotune's grains read a half period either side of the mean, depending on where its grid sits.
   const double autotuneSlack = 0.5 * (static_cast<double>(autotuneWant) - cv::PsolaVoice::kGrainDelay) + 20.0;
   return report("stage latency", std::fabs(static_cast<double>(autotuneLag) - autotuneWant) < autotuneSlack &&
-                                     std::fabs(centroid - octaveWant) < 150.0,
+                                     std::fabs(centroid - pitchShiftWant) < 150.0,
                 detail);
 }
 
-// The output stays finite and bounded with the pitch stage at its corners ahead of the card: Octave down and up
+// The output stays finite and bounded with the pitch stage at its corners ahead of the card: Pitch Shift down and up
 // at MIX 100 %, at the 50 % where the period it carries changes, and just under it, then all three stages
-// on, and an Octave MIX that crosses 50 % every five blocks. Calls of any length, from one sample to more than
+// on, and a Pitch Shift MIX that crosses 50 % every five blocks. Calls of any length, from one sample to more than
 // the ring holds, give the same.
 bool checkStagesFinite(const std::vector<Signal>& voices) {
   std::vector<Signal> inputs = voices;
   inputs.push_back(sungNote(180.0, 2.0, -18.0));
   struct Config {
-    bool octave;
+    bool pitchShift;
     int semis;
-    float octaveMix;
+    float pitchShiftMix;
     bool tuned;
     bool formant;
   };
@@ -1124,9 +1124,9 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
       for (const float pot : {0.0f, 1.0f}) {
         for (const float mix : {0.0f, 0.5f, 1.0f}) {
           Rig rig;
-          rig.stage.octave.on = c.octave;
-          rig.stage.octave.semitones = c.semis;
-          rig.stage.octave.mix = c.octaveMix;
+          rig.stage.pitchShift.on = c.pitchShift;
+          rig.stage.pitchShift.semitones = c.semis;
+          rig.stage.pitchShift.mix = c.pitchShiftMix;
           rig.stage.autotune.on = c.tuned;
           rig.stage.formant.on = c.formant;
           rig.stage.formant.shiftSt = -4;
@@ -1138,11 +1138,11 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
       }
     }
     Rig flip;
-    flip.stage.octave.on = true;
-    flip.stage.octave.semitones = 12;
+    flip.stage.pitchShift.on = true;
+    flip.stage.pitchShift.semitones = 12;
     Signal out(in.size());
     for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
-      flip.stage.octave.mix = (i / cv::kBlock / 5) % 2 == 0 ? 0.4f : 0.6f;
+      flip.stage.pitchShift.mix = (i / cv::kBlock / 5) % 2 == 0 ? 0.4f : 0.6f;
       flip.step(&in[i], &out[i], cv::kBlock, potAt(1.0f, 0.5f));
     }
     for (const float v : out) {
@@ -1155,9 +1155,9 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
     auto pitch = std::make_unique<PitchSeries>();
     auto growl = std::make_unique<cv::Growl>();
     cv::PitchCardParams pp;
-    pp.octave.on = true;
-    pp.octave.semitones = 12;
-    pp.octave.mix = 1.0f;
+    pp.pitchShift.on = true;
+    pp.pitchShift.semitones = 12;
+    pp.pitchShift.mix = 1.0f;
     Signal out(note.size());
     for (size_t i = 0; i < note.size(); i += n) {
       const int m = static_cast<int>(std::min(n, note.size() - i));
@@ -1170,7 +1170,7 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
     }
   }
   char detail[128];
-  std::snprintf(detail, sizeof detail, "%zu inputs, 4 stage settings and a flipping Octave MIX, 4 call lengths: %zu samples not finite (0), peak %.2f (< 8)",
+  std::snprintf(detail, sizeof detail, "%zu inputs, 4 stage settings and a flipping Pitch Shift MIX, 4 call lengths: %zu samples not finite (0), peak %.2f (< 8)",
                 inputs.size(), bad, static_cast<double>(peak));
   return report("finite behind the stages", bad == 0 && peak < 8.0f, detail);
 }
@@ -1270,21 +1270,21 @@ std::vector<long> pulsesOf(const Signal& x, size_t from, size_t to, long minDist
   return found;
 }
 
-// Octave at +12 st and MIX 100 % ahead, the card at GROWL 0 and DRIVE 0 on a pulse train. Each output pulse is
+// Pitch Shift at +12 st and MIX 100 % ahead, the card at GROWL 0 and DRIVE 0 on a pulse train. Each output pulse is
 // traced back to the card's input: it sits the card's read lag plus a stretch of up to two input periods
 // behind the input pulse its grain was cut from (a grain reads from a period past the lag, and the throat
 // stretches it). The stretch, its mean and spread over the second half of the note, is logged. The grains
 // land on the input's pulses when it holds still; a grid at the wrong period walks it round the period.
-bool checkOctavePulses() {
-  // The pulses wait in silence until Octave's ring holds its taps' reach, so its voice starts with them.
-  const size_t lead = static_cast<size_t>(cv::OctaveVoice::deepestRead(cv::OctaveTuning{}));
+bool checkPitchShiftPulses() {
+  // The pulses wait in silence until Pitch Shift's ring holds its taps' reach, so its voice starts with them.
+  const size_t lead = static_cast<size_t>(cv::PitchShiftVoice::deepestRead(cv::PitchShiftTuning{}));
   Signal in(lead, 0.0f);
   const Signal train = pulseTrain(220.0, 3.0, -20.0, 0.0);
   in.insert(in.end(), train.begin(), train.end());
   Rig rig;
-  rig.stage.octave.on = true;
-  rig.stage.octave.semitones = 12;
-  rig.stage.octave.mix = 1.0f;
+  rig.stage.pitchShift.on = true;
+  rig.stage.pitchShift.semitones = 12;
+  rig.stage.pitchShift.mix = 1.0f;
   Signal out = rig.run(in, growlAt(0.0f, 0.0f));
   out.erase(out.begin(), out.begin() + static_cast<long>(lead));
   rig.heard.erase(rig.heard.begin(), rig.heard.begin() + static_cast<long>(lead));
@@ -1312,7 +1312,7 @@ bool checkOctavePulses() {
   std::snprintf(detail, sizeof detail,
                 "%zu output pulses on %zu input pulses, read lag %.1f: offset %.1f samples (0 to %.0f), spread %.1f (< %.0f)",
                 got.size(), src.size(), static_cast<double>(lag), mean, 2.0 * period, spread, 0.3 * period);
-  return report("octave pulses", off.size() > 50 && mean >= 0.0 && mean <= 2.0 * period && spread < 0.3 * period, detail);
+  return report("pitch shift pulses", off.size() > 50 && mean >= 0.0 && mean <= 2.0 * period && spread < 0.3 * period, detail);
 }
 
 }  // namespace
@@ -1342,11 +1342,11 @@ int main() {
   ok &= checkBias();
   ok &= checkJitter();
   ok &= checkOnsetHolds();
-  ok &= checkOctaveAhead();
-  ok &= checkFormantAhead();
+  ok &= checkPitchShiftAhead();
+  ok &= checkFormantShiftAhead();
   ok &= checkUnisonAhead();
   ok &= checkStageLatency();
-  ok &= checkOctavePulses();
+  ok &= checkPitchShiftPulses();
   ok &= checkAutotuneAhead(voices, whole);
   ok &= checkStagesFinite(voices);
   ok &= checkRingRest();

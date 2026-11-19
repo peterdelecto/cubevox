@@ -256,10 +256,10 @@ void checkEnginesToReset() {
   check(enginesToReset(base, base) == 0, "reset: same layout resets nothing");
 
   Layout swapped = base;
-  swapped.card[1] = Card::Octave;
+  swapped.card[1] = Card::PitchShift;
   swapped.card[2] = Card::Autotune;
-  check(enginesToReset(base, swapped) == (bit(Engine::Autotune) | bit(Engine::Octave)),
-        "reset: swapping Autotune and Octave resets each engine once");
+  check(enginesToReset(base, swapped) == (bit(Engine::Autotune) | bit(Engine::PitchShift)),
+        "reset: swapping Autotune and Pitch Shift resets each engine once");
 
   Layout chasm = base;
   chasm.card[7] = Card::ReverbChasm;
@@ -274,30 +274,30 @@ void checkEnginesToReset() {
 
   Layout empty = base;
   empty.card[2] = Card::Empty;
-  check(enginesToReset(base, empty) == bit(Engine::Octave), "reset: a card leaving a slot resets its engine");
+  check(enginesToReset(base, empty) == bit(Engine::PitchShift), "reset: a card leaving a slot resets its engine");
   check(enginesToReset(empty, empty) == 0 && enginesToReset(Layout{{}}, Layout{{}}) == 0, "reset: empty slots reset nothing");
 }
 
-// The slot 7 choices: Gate and the incoming card's engine reset, and no other. The Octave to Formant swap in
-// slot 3 resets both engines, and Formant to Apraxia, which share the Formant engine, resets it once.
+// The slot 7 choices: Gate and the incoming card's engine reset, and no other. The Pitch Shift to Formant Shift swap in
+// slot 3 resets both engines, and Formant Shift to Apraxia, which share the Formant engine, resets it once.
 void checkEnginesToResetAtSlot7() {
   const Layout base = defaultLayout();
   auto bit = [](Engine e) { return 1u << static_cast<int>(e); };
-  Layout formant = base;
-  formant.card[2] = Card::Formant;
+  Layout formantShift = base;
+  formantShift.card[2] = Card::FormantShift;
   Layout lofi = base;
   lofi.card[6] = Card::Lofi;
-  Layout bloom = base;
-  bloom.card[6] = Card::Bloom;
+  Layout chatter = base;
+  chatter.card[6] = Card::Chatter;
   Layout apraxia = base;
   apraxia.card[2] = Card::FormantFollower;
-  check(enginesToReset(base, formant) == (bit(Engine::Octave) | bit(Engine::Formant)),
-        "reset: Octave to Formant in slot 3 resets the Octave and Formant engines");
-  check(enginesToReset(formant, apraxia) == bit(Engine::Formant),
-        "reset: Formant to Apraxia in slot 3 resets the Formant engine once, which both cards share");
+  check(enginesToReset(base, formantShift) == (bit(Engine::PitchShift) | bit(Engine::Formant)),
+        "reset: Pitch Shift to Formant Shift in slot 3 resets the Pitch Shift and Formant engines");
+  check(enginesToReset(formantShift, apraxia) == bit(Engine::Formant),
+        "reset: Formant Shift to Apraxia in slot 3 resets the Formant engine once, which both cards share");
   check(enginesToReset(base, lofi) == (bit(Engine::Gate) | bit(Engine::Lofi)) &&
-            enginesToReset(base, bloom) == (bit(Engine::Gate) | bit(Engine::Bloom)) &&
-            enginesToReset(lofi, bloom) == (bit(Engine::Lofi) | bit(Engine::Bloom)),
+            enginesToReset(base, chatter) == (bit(Engine::Gate) | bit(Engine::Chatter)) &&
+            enginesToReset(lofi, chatter) == (bit(Engine::Lofi) | bit(Engine::Chatter)),
         "reset: a slot 7 swap resets the engine it leaves and the engine it enters");
 }
 

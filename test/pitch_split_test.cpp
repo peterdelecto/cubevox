@@ -222,7 +222,7 @@ bool testSettledOffGroupEqualsAlone() {
   return ok;
 }
 
-// The pair, Autotune with Formant or Apraxia directly behind it, against the two cards run apart: Autotune,
+// The pair, Autotune with Formant Shift or Apraxia directly behind it, against the two cards run apart: Autotune,
 // then the card on Autotune's output with its own ring and tracker. Both hard-tuned to C major, MIX 100 %.
 struct PairRun {
   Signal pair;
@@ -339,7 +339,7 @@ double envelopeGap(const std::vector<double>& a, const std::vector<double>& b) {
 //    Autotune's own output, and the pair reads within a few cents of that, so a tighter bar would test the
 //    tracker. SHIFT 0 reads within 0.7 / 6 cents.
 // 2. Same throat: the pair's third-octave envelope sits within 1 dB of the cards apart on average over the
-//    bands, while a Formant SHIFT of -7 or +4 st moves it by more than twice that, so the measure sees a
+//    bands, while a Formant Shift SHIFT of -7 or +4 st moves it by more than twice that, so the measure sees a
 //    formant move.
 bool testPairMatchesCardsApart() {
   bool whole = true;
@@ -360,18 +360,18 @@ bool testPairMatchesCardsApart() {
         const PitchGap gp = pitchGap(tracked, pitchTrack(r.pair));
         const PitchGap ga = pitchGap(tracked, pitchTrack(r.apart));
         std::printf("NOTE %s %+d clip %zu, cents off Autotune's own output (median / 90th): pair %.2f / %.2f, apart %.2f / %.2f\n",
-                    apraxia ? "Apraxia RANGE" : "Formant SHIFT", st, c + 1, gp.median, gp.p90, ga.median, ga.p90);
+                    apraxia ? "Apraxia RANGE" : "Formant Shift SHIFT", st, c + 1, gp.median, gp.p90, ga.median, ga.p90);
         const std::vector<double> envPair = bandEnvelope(r.pair);
         const double gap = envelopeGap(envPair, bandEnvelope(r.apart));
         if (st == 0) flat = envPair;
         const double moved = st == 0 ? 0.0 : envelopeGap(envPair, flat);
         char name[120];
         std::snprintf(name, sizeof name, "%s pair, clip %zu, %s %+d: same note as the cards apart (median, p90 cents)",
-                      apraxia ? "Apraxia" : "Formant", c + 1, apraxia ? "RANGE" : "SHIFT", st);
+                      apraxia ? "Apraxia" : "Formant Shift", c + 1, apraxia ? "RANGE" : "SHIFT", st);
         ok &= report(name, g.median <= 7.0 && g.p90 <= 35.0, g.median, g.p90);
         if (c == kVoiceTake) continue;  // ten harmonics to 1.5 kHz leave the bands above empty: no envelope to read
         std::snprintf(name, sizeof name, "%s pair, clip %zu, %s %+d: same throat (envelope gap dB, moved from 0)",
-                      apraxia ? "Apraxia" : "Formant", c + 1, apraxia ? "RANGE" : "SHIFT", st);
+                      apraxia ? "Apraxia" : "Formant Shift", c + 1, apraxia ? "RANGE" : "SHIFT", st);
         ok &= report(name, gap <= 1.0 && (st == 0 || apraxia || moved > 2.0 * gap), gap, moved);
       }
     }

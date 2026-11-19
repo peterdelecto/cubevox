@@ -8,9 +8,9 @@
 // Holds a pitch card's crossfade at the power its law intends while the crossfade moves.
 //
 // A card crossfades its input against a voice that plays a grain delay later. A crossfade law assumes how the
-// two sides add: Octave's equal-power pair assumes they are unrelated, Formant's linear pair assumes they
+// two sides add: Pitch Shift's equal-power pair assumes they are unrelated, Formant Shift's linear pair assumes they
 // match. On a steady note the voice can sit in phase or out of phase with the input, so the sum swells or
-// cancels mid-fade: Formant's switch-on dipped 9 dB at 98 Hz, and Octave's step through SEMITONES 0 dipped
+// cancels mid-fade: Formant Shift's switch-on dipped 9 dB at 98 Hz, and Pitch Shift's step through SEMITONES 0 dipped
 // 4.9 dB by where the grain window sat. The caller hands each sample of a moving crossfade the power its law
 // intends (`want`) and the sum (`y`). Running powers over about 1.3 ms give the gain that turns one into the
 // other, held between kMinGain and kMaxGain and worked out every kEvery samples of the stream. The gain glides

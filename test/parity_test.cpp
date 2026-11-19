@@ -125,11 +125,11 @@ void cmpAutotune(const std::string& p, float pos, const cv::AutotuneParams& f, c
 }
 
 // The prototype sets only the glide (through its Slide macro), so the tuning's other fields run the
-// struct's own defaults on both sides. The firmware's Octave tuning is the engine's struct.
-static_assert(std::is_same<decltype(ChainParams::pitchCards.octave.tuning), cv::OctaveTuning>::value,
-              "the firmware's Octave params carry the engine's OctaveTuning");
+// struct's own defaults on both sides. The firmware's Pitch Shift tuning is the engine's struct.
+static_assert(std::is_same<decltype(ChainParams::pitchCards.pitchShift.tuning), cv::PitchShiftTuning>::value,
+              "the firmware's Pitch Shift params carry the engine's PitchShiftTuning");
 
-void cmpOctave(const std::string& p, float pos, const cv::OctaveParams& f, const cv::OctaveParams& e, bool rest) {
+void cmpPitchShift(const std::string& p, float pos, const cv::PitchShiftParams& f, const cv::PitchShiftParams& e, bool rest) {
   CMP(p, pos, f, e, semitones);
   CMP(p, pos, f, e, mix);
   if (!rest) return;
@@ -211,12 +211,12 @@ void cmpSpringTuning(const std::string& p, float pos, const cv::SpringTuning& f,
   CMP(p + ".spring", pos, f, e, restLevel);
 }
 
-// Neither side sets CrowdTuning, so both run the struct's own defaults and a tuning field needs no
-// line here. The firmware's Crowd tuning is the engine's struct.
-static_assert(std::is_same<decltype(ChainParams::crowd.tuning), cv::CrowdTuning>::value,
-              "the firmware's Crowd params carry the engine's CrowdTuning");
+// Neither side sets MobTuning, so both run the struct's own defaults and a tuning field needs no
+// line here. The firmware's Mob tuning is the engine's struct.
+static_assert(std::is_same<decltype(ChainParams::mob.tuning), cv::MobTuning>::value,
+              "the firmware's Mob params carry the engine's MobTuning");
 
-void cmpCrowd(const std::string& p, float pos, const cv::CrowdParams& f, const cv::CrowdParams& e) {
+void cmpMob(const std::string& p, float pos, const cv::MobParams& f, const cv::MobParams& e) {
   CMP(p, pos, f, e, width);
   CMP(p, pos, f, e, voicesStep);
 }
@@ -241,7 +241,7 @@ struct EmuState {
   cv::GateParams inputGate;
   cv::GateParams gate;
   cv::PitchCardParams pitchCards;
-  cv::CrowdParams crowd;
+  cv::MobParams mob;
   cv::UnisonParams unison;
   cv::SlapbackParams slapback;
   cv::DistortionParams distortion;
@@ -264,14 +264,14 @@ EmuState emuStart() {
   s.inputGate.tuning = cv::inputGateTuning();
   // The rest of the ProtoParams constructor
   s.gate.on = false;
-  s.pitchCards.octave.mix = cv::kOctaveDefaultMix;
+  s.pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;
   s.pitchCards.autotune.key = kStartKey;
   s.reverb.engine = cv::kReverbSpring;
   s.reverb.mix = 1.0f;
   s.reverb.time = 1.0f;
   // applyMacros at the default positions
   const auto& m = mc::kDefaultPos;
-  mc::octaveSlide(s.pitchCards.octave.tuning, m[mc::OctaveSlide]);
+  mc::pitchShiftSlide(s.pitchCards.pitchShift.tuning, m[mc::PitchShiftSlide]);
   mc::unison(s.unison.tuning, m[mc::UnisonMotion]);
   mc::distBody(s.distortion.tuning, m[mc::DistBody]);
   mc::distBite(s.distortion.tuning, m[mc::DistBite]);
@@ -301,10 +301,10 @@ ChainParams fwAtEmuStart(const EmuState& em) {
   applyKnob(Card::Gate, 1, posLog(kEmuDecayLoMs, kEmuDecayHiMs, em.gate.tuning.releaseMs), fw);
   applyKnob(Card::Autotune, 0, static_cast<float>(em.pitchCards.autotune.key), fw);
   applyKnob(Card::Autotune, 1, cv::AutotuneVoice::mechanicalOf(em.pitchCards.autotune.responseMs), fw);
-  applyKnob(Card::Octave, 0, static_cast<float>(em.pitchCards.octave.semitones - kEmuSemiLo), fw);
-  applyKnob(Card::Octave, 1, em.pitchCards.octave.mix, fw);
-  applyKnob(Card::Crowd, 0, em.crowd.width, fw);
-  applyKnob(Card::Crowd, 1, static_cast<float>(em.crowd.voicesStep), fw);
+  applyKnob(Card::PitchShift, 0, static_cast<float>(em.pitchCards.pitchShift.semitones - kEmuSemiLo), fw);
+  applyKnob(Card::PitchShift, 1, em.pitchCards.pitchShift.mix, fw);
+  applyKnob(Card::Mob, 0, em.mob.width, fw);
+  applyKnob(Card::Mob, 1, static_cast<float>(em.mob.voicesStep), fw);
   applyKnob(Card::Unison, 0, mc::kDefaultPos[mc::UnisonMotion] / 100.0f, fw);
   applyKnob(Card::Unison, 1, em.unison.depth, fw);
   applyKnob(Card::Slapback, 0, posLinear(kEmuSlapLoMs, kEmuSlapHiMs, em.slapback.tuning.timeMs), fw);
@@ -362,41 +362,41 @@ void sweepAutotune() {
   }
 }
 
-void sweepOctave() {
+void sweepPitchShift() {
   for (int pos = 0; pos < kEmuSemiHi - kEmuSemiLo + 1; ++pos) {
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Octave, 0, static_cast<float>(pos), fw);
-    em.pitchCards.octave.semitones = kEmuSemiLo + pos;  // drawPedals SEMITONES
-    cmpOctave("sweep.octave.semitones", static_cast<float>(pos), fw.pitchCards.octave, em.pitchCards.octave, false);
+    applyKnob(Card::PitchShift, 0, static_cast<float>(pos), fw);
+    em.pitchCards.pitchShift.semitones = kEmuSemiLo + pos;  // drawPedals SEMITONES
+    cmpPitchShift("sweep.pitch_shift.semitones", static_cast<float>(pos), fw.pitchCards.pitchShift, em.pitchCards.pitchShift, false);
   }
   for (int i = 0; i <= kSweepSteps; ++i) {
     const float p = sweepPos(i);
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Octave, 1, p, fw);
-    em.pitchCards.octave.mix = p;  // drawPedals MIX, pedalPercent
-    cmpOctave("sweep.octave.mix", p, fw.pitchCards.octave, em.pitchCards.octave, false);
+    applyKnob(Card::PitchShift, 1, p, fw);
+    em.pitchCards.pitchShift.mix = p;  // drawPedals MIX, pedalPercent
+    cmpPitchShift("sweep.pitch_shift.mix", p, fw.pitchCards.pitchShift, em.pitchCards.pitchShift, false);
   }
 }
 
-// emulator/main.cpp drawCrowdBlock: DIVERGE is a percentSlider, so the knob position is the engine
+// emulator/main.cpp drawMobBlock: DIVERGE is a percentSlider, so the knob position is the engine
 // field. VOICES is a ten-step slider, so the step index is the engine field.
-void sweepCrowd() {
+void sweepMob() {
   for (int i = 0; i <= kSweepSteps; ++i) {
     const float p = sweepPos(i);
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Crowd, 0, p, fw);
-    em.crowd.width = p;
-    cmpCrowd("sweep.crowd.width", p, fw.crowd, em.crowd);
+    applyKnob(Card::Mob, 0, p, fw);
+    em.mob.width = p;
+    cmpMob("sweep.mob.width", p, fw.mob, em.mob);
   }
   for (int step = 0; step < cv::kVoicesSteps; ++step) {
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Crowd, 1, static_cast<float>(step), fw);
-    em.crowd.voicesStep = static_cast<uint8_t>(step);
-    cmpCrowd("sweep.crowd.voices", static_cast<float>(step), fw.crowd, em.crowd);
+    applyKnob(Card::Mob, 1, static_cast<float>(step), fw);
+    em.mob.voicesStep = static_cast<uint8_t>(step);
+    cmpMob("sweep.mob.voices", static_cast<float>(step), fw.mob, em.mob);
   }
 }
 
@@ -472,8 +472,8 @@ void defaults() {
   cmpGate("default.inputGate", 0.0f, fw.inputGate, em.inputGate, true);
   cmpGate("default.gate", 0.0f, fw.gate, em.gate, true);
   cmpAutotune("default.autotune", 0.0f, fw.pitchCards.autotune, em.pitchCards.autotune);
-  cmpOctave("default.octave", 0.0f, fw.pitchCards.octave, em.pitchCards.octave, true);
-  cmpCrowd("default.crowd", 0.0f, fw.crowd, em.crowd);
+  cmpPitchShift("default.pitch_shift", 0.0f, fw.pitchCards.pitchShift, em.pitchCards.pitchShift, true);
+  cmpMob("default.mob", 0.0f, fw.mob, em.mob);
   cmpUnison("default.unison", 0.0f, fw.unison, em.unison, true);
   cmpSlapback("default.slapback", 0.0f, fw.slapback, em.slapback, true);
   cmpDistortion("default.distortion", 0.0f, fw.distortion, em.distortion, true);
@@ -515,8 +515,8 @@ int main() {
   sweepGate(Card::InputGate, "inputGate");
   sweepGate(Card::Gate, "gate");
   sweepAutotune();
-  sweepOctave();
-  sweepCrowd();
+  sweepPitchShift();
+  sweepMob();
   sweepUnison();
   sweepSlapback();
   sweepDistortion();

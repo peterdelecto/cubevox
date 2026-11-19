@@ -16,17 +16,17 @@ enum class Card : uint8_t {
   Empty,
   InputGate,
   Autotune,
-  Octave,
+  PitchShift,
   Unison,
   Slapback,
   Distortion,
   Gate,
   ReverbSpring,
   ReverbChasm,
-  Crowd,
-  Formant,
+  Mob,
+  FormantShift,
   Lofi,
-  Bloom,
+  Chatter,
   FormantFollower,
   Growl,
   Count,
@@ -38,12 +38,12 @@ constexpr int kCardCount = static_cast<int>(Card::Count);
 // so the registry keeps every id shorter than it by at least two characters.
 constexpr size_t kCardIdBytes = 16;
 
-// Engines the audio block owns. Cards map onto them: the Formant card and Apraxia share Formant, and
+// Engines the audio block owns. Cards map onto them: the Formant Shift card and Apraxia share Formant, and
 // both reverb cards share Reverb. Every engine with a ring keeps a ring of its own input and runs in its
-// own slot. The Crowd, Growl and Formant engines read Autotune's tracker when an Autotune card sits ahead
+// own slot. The Mob, Growl and Formant engines read Autotune's tracker when an Autotune card sits ahead
 // of them, and run a tracker of their own otherwise. Count ends the list.
 enum class Engine : uint8_t {
-  InputGate, Autotune, Octave, Formant, Unison, Slapback, Distortion, Gate, Reverb, Crowd, Lofi, Bloom, Growl, Count
+  InputGate, Autotune, PitchShift, Formant, Unison, Slapback, Distortion, Gate, Reverb, Mob, Lofi, Chatter, Growl, Count
 };
 
 constexpr int kEngineCount = static_cast<int>(Engine::Count);

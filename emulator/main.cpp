@@ -31,7 +31,7 @@
 #include "../emulator/open_panel.h"
 #include "../emulator/stage_feedback.h"
 #include "engine/common.h"
-#include "engine/crowd.h"
+#include "engine/mob.h"
 #include "engine/distortion.h"
 #include "engine/gate.h"
 #include "engine/pitch_params.h"
@@ -46,7 +46,7 @@ namespace {
 
 constexpr int kWindowW = 1440;
 constexpr int kWindowH = 840;  // owner's laptop shows ~847 px of window
-constexpr float kWideColumnW = 400.0f;     // second column (Octave, Unison) width
+constexpr float kWideColumnW = 400.0f;     // second column (Pitch Shift, Unison) width
 constexpr float kLabelW = 175.0f;          // room right of each slider for its label
 constexpr float kAutotuneKeyW = 80.0f;     // KEY combo width
 constexpr float kMeterW = 100.0f;
@@ -83,7 +83,7 @@ struct ProtoParams {
   cv::GateParams inputGate;
   cv::GateParams gate;
   cv::PitchCardParams pitchCards;
-  cv::CrowdParams crowd;
+  cv::MobParams mob;
   cv::UnisonParams unison{false, kStartDepth, {}};
   cv::SlapbackParams slapback{true, kStartSlapMix, {}};
   cv::DistortionParams distortion{true, kStartDrive, kStartTone, {}};
@@ -109,7 +109,7 @@ struct ProtoParams {
     inputGate.on = true;
     applyInputGateDefaults(inputGate);
     gate.on = false;
-    pitchCards.octave.on = false;
+    pitchCards.pitchShift.on = false;
     unison.on = false;
     distortion.on = false;
     reverb.on = false;
@@ -117,7 +117,7 @@ struct ProtoParams {
     slapback.on = true;
     eq.on = true;
     pitchCards.autotune.key = kStartKey;
-    pitchCards.octave.mix = cv::kOctaveDefaultMix;
+    pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;
     reverb.engine = cv::kReverbSpring;
     reverb.mix = 1.0f;
     reverb.time = 1.0f;  // full MIX with full decay, Adam's starting sound
@@ -167,7 +167,7 @@ unsigned gInputRate = 0;                 // UI-thread-only; its sample rate
 cv::Gate gInputGate;
 cv::Gate gGate;
 PitchSeries gPitchSeries;
-cv::Crowd gCrowd;
+cv::Mob gMob;
 cv::Unison gUnison;
 cv::Slapback gSlapback;
 cv::Distortion gDistortion;
@@ -260,7 +260,7 @@ void dataCallback(ma_device*, void* output, const void* input, ma_uint32 frameCo
     gInputGate.reset();
     gGate.reset();
     gPitchSeries.reset();
-    gCrowd.reset();
+    gMob.reset();
     gUnison.reset();
     gSlapback.reset();
     gDistortion.reset();
@@ -300,12 +300,12 @@ void dataCallback(ma_device*, void* output, const void* input, ma_uint32 frameCo
     }
     gPolish.processFront(in.data(), in.data(), n, params.eq);
     gInputGate.process(in.data(), mono.data(), n, params.inputGate);
-    gCrowd.write(mono.data(), n);
-    gPitchSeries.process(mono.data(), tmp.data(), n, params.pitchCards, params.crowd.on);
-    // The Crowd card cuts its copies from the ring the pitch cards' input went into and takes their
-    // output as its lead. `in` is free once the input gate has read it, so it holds the Crowd card's
+    gMob.write(mono.data(), n);
+    gPitchSeries.process(mono.data(), tmp.data(), n, params.pitchCards, params.mob.on);
+    // The Mob card cuts its copies from the ring the pitch cards' input went into and takes their
+    // output as its lead. `in` is free once the input gate has read it, so it holds the Mob card's
     // output.
-    gCrowd.process(tmp.data(), in.data(), n, params.crowd, gPitchSeries.crowdPitch());
+    gMob.process(tmp.data(), in.data(), n, params.mob, gPitchSeries.mobPitch());
     gUnison.process(in.data(), mono.data(), n, params.unison);
     gSlapback.process(mono.data(), tmp.data(), n, params.slapback);
     gDistortion.process(tmp.data(), mono.data(), n, params.distortion);
@@ -350,7 +350,7 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
   const auto onOff = [](bool b) { return b ? "on" : "off"; };
   static const char* const kReverb[2] = {"SPRING", "CHASM"};
   const cv::AutotuneParams& at = p.pitchCards.autotune;
-  const cv::OctaveParams& o = p.pitchCards.octave;
+  const cv::PitchShiftParams& o = p.pitchCards.pitchShift;
   const cv::ReverbParams& r = p.reverb;
   const int re = r.engine == cv::kReverbChasm ? cv::kReverbChasm : cv::kReverbSpring;
   const float decays[2] = {r.spring.decay, r.chasm.feedback};
@@ -360,14 +360,14 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
   const int n = std::snprintf(
       buf, size,
       "%s\n"
-      "Choices: Input gate on; Gate %s; Autotune %s; Octave %s; Crowd %s; Unison %s; Slapback %s; "
+      "Choices: Input gate on; Gate %s; Autotune %s; Pitch Shift %s; Mob %s; Unison %s; Slapback %s; "
       "Distortion %s; Reverb %s, engine %s; Output EQ %s\n"
       "Knobs: Input gate THRESHOLD %.0f dB, DECAY %.0f ms; Gate THRESHOLD %.0f dB, DECAY %.0f ms; Autotune KEY %s, RESPONSE "
-      "%.0f %% mechanical (%.0f ms); Octave SEMITONES %+d, MIX %.0f %%; Crowd DIVERGE "
+      "%.0f %% mechanical (%.0f ms); Pitch Shift SEMITONES %+d, MIX %.0f %%; Mob DIVERGE "
       "%.0f %%, VOICES %s; Unison DEPTH "
       "%.0f %%, RATE %.0f %%; Slapback AMOUNT %.0f %%, TIME %.0f ms; Distortion DRIVE %.0f %%, TONE %.0f %%; Reverb MIX "
       "%.0f %%, TIME %.0f %% (wet %.0f %%, decay %.0f %%)\n",
-      macros, onOff(p.gate.on), onOff(at.on), onOff(o.on), onOff(p.crowd.on), onOff(p.unison.on),
+      macros, onOff(p.gate.on), onOff(at.on), onOff(o.on), onOff(p.mob.on), onOff(p.unison.on),
       onOff(p.slapback.on), onOff(p.distortion.on), onOff(r.on), kReverb[re], onOff(p.eq.on),
       static_cast<double>(p.inputGate.thresholdDb),
       static_cast<double>(p.inputGate.tuning.releaseMs), static_cast<double>(p.gate.thresholdDb),
@@ -376,8 +376,8 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
       static_cast<double>(cv::AutotuneVoice::mechanicalOf(at.responseMs) * 100.0f),
       static_cast<double>(at.responseMs), o.semitones,
       static_cast<double>(o.mix * 100.0f),
-      static_cast<double>(p.crowd.width * 100.0f),
-      cv::kVoicesName[p.crowd.voicesStep < cv::kVoicesSteps ? p.crowd.voicesStep : cv::kVoicesMob],
+      static_cast<double>(p.mob.width * 100.0f),
+      cv::kVoicesName[p.mob.voicesStep < cv::kVoicesSteps ? p.mob.voicesStep : cv::kVoicesMob],
       static_cast<double>(p.unison.depth * 100.0f),
       static_cast<double>(p.macros.pos[cv::macros::UnisonMotion]),
       static_cast<double>(p.slapback.amount * 100.0f),
@@ -391,14 +391,14 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
 // Finder launches have no stdout, so the text also goes to the clipboard
 // and into a read-only field beside the button.
 // Fills gTuningText with the copied-settings text.
-void formatTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
+void formatTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
                   const cv::DistortionTuning& d, const cv::ChasmTuning& c, const cv::PolishParams& e,
                   const cv::GateTuning& ig, const cv::GateTuning& g, const cv::AutotuneTuning& at,
                   const ProtoParams& params) {
   const int prefix = static_cast<int>(snapshotLines(params, gTuningText, sizeof(gTuningText)));
   std::snprintf(
       gTuningText + prefix, sizeof(gTuningText) - static_cast<size_t>(prefix),
-      "OctaveTuning{%.1ff, %.0ff, %.1ff}\n"
+      "PitchShiftTuning{%.1ff, %.0ff, %.1ff}\n"
       "UnisonTuning{{%.1ff, %.1ff}, {%.2ff, %.2ff}, %.1ff, %.1ff, %.1ff, %.1ff, %.2ff, %.3ff, %.1ff}\n"
       "SlapbackTuning{%.1ff, %.0ff, %.2ff, %.1ff, %.1ff}\n"
       "DistortionTuning{%.0ff, %.0ff, %.1ff, %.0ff, %.1ff, %.1ff, %.2ff, %.0ff, %.1ff, %.0ff, %.1ff, %.1ff, "
@@ -427,9 +427,9 @@ void formatTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv
                 sb.chirpSections, sb.chirpA, sb.trebleLossHz, sb.bassCutHz, sb.returnLpHz,
                 sb.wobbleDepth, sb.wobbleRateHz, sb.wetDb, sb.restLevel);
   used = std::strlen(gTuningText);
-  const cv::CrowdTuning& ct = params.crowd.tuning;
+  const cv::MobTuning& ct = params.mob.tuning;
   std::snprintf(gTuningText + used, sizeof(gTuningText) - used,
-                "\nCrowdTuning{{%.2ff, %.2ff, %.2ff, %.2ff}, {%.2ff, %.2ff, %.2ff, %.2ff}, {%.1ff, %.1ff, %.1ff, "
+                "\nMobTuning{{%.2ff, %.2ff, %.2ff, %.2ff}, {%.2ff, %.2ff, %.2ff, %.2ff}, {%.1ff, %.1ff, %.1ff, "
                 "%.1ff}, {%.0ff, %.0ff, %.0ff, %.0ff}, %.2ff, %.0ff, %.1ff, %.2ff, %.2ff, %.0ff, %.0ff, "
                 "%.0ff, %.1ff, %.1ff, %.1ff, %.2ff, %.3ff, %.2ff, %.1ff, %.1ff, {%.2ff, %.2ff, %.2ff, %.2ff}}",
                 ct.pitchSt[0], ct.pitchSt[1], ct.pitchSt[2], ct.pitchSt[3], ct.formantSt[0], ct.formantSt[1],
@@ -450,7 +450,7 @@ void formatTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv
       at.trimDb, at.grainDelay);
 }
 
-void printTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
+void printTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
                  const cv::DistortionTuning& d, const cv::ChasmTuning& c, const cv::PolishParams& e,
                  const cv::GateTuning& ig, const cv::GateTuning& g, const cv::AutotuneTuning& at,
                  const ProtoParams& params) {
@@ -459,7 +459,7 @@ void printTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv:
       "// AutotuneTuning: trimDb, grainDelay\n"
       "// GateTuning: attackMs, holdMs, releaseMs, rangeDb, kneeDb, detectorHpHz, hysteresisDb, "
       "detectorAttackMs, detectorReleaseMs\n"
-      "// OctaveTuning: glideMs, grainWindowMs, trimDb\n"
+      "// PitchShiftTuning: glideMs, grainWindowMs, trimDb\n"
       "// UnisonTuning: {baseDelayMs[0], baseDelayMs[1]}, {lfoHz[0], lfoHz[1]}, swingMinMs, "
       "swingMaxMs, wetMaxDb, trimDb, topFrom, topSwingGain, topWetDb\n"
       "// SlapbackTuning: timeMs, lowpassHz, feedback, wetMaxDb, trimDb\n"
@@ -474,7 +474,7 @@ void printTuning(const cv::OctaveTuning& o, const cv::UnisonTuning& t, const cv:
       "// SpringTuning: springMs1, springMs2, springMs3, feedbackLo, feedbackHi, diffuse, chirpSections, "
       "chirpA, trebleLossHz, bassCutHz, returnLpHz, wobbleDepth, wobbleRateHz, "
       "wetDb, restLevel\n"
-      "// CrowdTuning: {pitchSt[0..3]}, {formantSt[0..3]}, {shelfDb[0..3]}, {delayMs[0..3]}, lagScale, shelfHz, voiceDb, "
+      "// MobTuning: {pitchSt[0..3]}, {formantSt[0..3]}, {shelfDb[0..3]}, {delayMs[0..3]}, lagScale, shelfHz, voiceDb, "
       "trimDb, trimBottomDb, hpHz, maxLagMs, gapFloorDb, scatterMs, driftCents, driftHoldS, "
       "widthKnee, widthKneeFrac, widthLagBottom, widthLagMs, levelScatterDb, {contour[0..3]}\n%s\n",
       gTuningText);
@@ -544,7 +544,7 @@ bool tuningLeaf(const char* probeName, const char* label) {
 }
 
 // Long tuning sections split into sub-nodes so no column ever needs a scroll bar.
-void drawOctaveRaw(cv::OctaveTuning& o) {
+void drawPitchShiftRaw(cv::PitchShiftTuning& o) {
   ImGui::SliderFloat("Trim", &o.trimDb, -12.0f, 12.0f, "%.1f dB");
   ImGui::SliderFloat("Tracking speed (ms)", &o.glideMs, 0.0f, 100.0f, "%.0f ms");
   ImGui::SliderFloat("Grain window", &o.grainWindowMs, 20.0f, 80.0f, "%.0f ms");
@@ -564,11 +564,11 @@ void voiceSliders(const char* name, std::array<float, 4>& v, float lo, float hi,
   }
 }
 
-// The Crowd card's tuning is split into sub-nodes so no column ever needs a scroll bar. These are
+// The Mob card's tuning is split into sub-nodes so no column ever needs a scroll bar. These are
 // the copies' settings. Each slider spans the range the engine clamps to, except Formant and
 // Tone shelf at, which keep a finer stretch inside it.
-void drawCrowdVoiceNodes(cv::CrowdTuning& t) {
-  namespace cd = cv::crowd_detail;
+void drawMobVoiceNodes(cv::MobTuning& t) {
+  namespace cd = cv::mob_detail;
   if (tuningNode("Formants")) {
     voiceSliders("Formant", t.formantSt, -4.0f, 4.0f, "%+.2f st");
     ImGui::TreePop();
@@ -580,7 +580,7 @@ void drawCrowdVoiceNodes(cv::CrowdTuning& t) {
     ImGui::TreePop();
   }
   if (tuningNode("Delay")) {
-    voiceSliders("Delay", t.delayMs, cd::kMinDelayMs, static_cast<float>(cv::kCrowdMaxLagMs), "%.0f ms");
+    voiceSliders("Delay", t.delayMs, cd::kMinDelayMs, static_cast<float>(cv::kMobMaxLagMs), "%.0f ms");
     ImGui::SliderFloat("Lag scale", &t.lagScale, cd::kMinLagScale, cd::kMaxLagScale, "%.2f x");
     ImGui::SliderFloat("Lag at bottom", &t.widthLagBottom, cd::kMinLagBottom, cd::kMaxLagBottom, "%.2f x");
     ImGui::SliderFloat("Lag at top", &t.widthLagMs, 0.0f, cd::kMaxWidthLagMs, "%.0f ms");
@@ -596,7 +596,7 @@ void drawCrowdVoiceNodes(cv::CrowdTuning& t) {
 // One checkbox per tuned copy, each setting its bit in solo; a soloed tuned copy plays without its
 // raised copy. The boxes are independent, so two copies can be heard together. The mask is not saved
 // with the state.
-void drawCrowdSoloNode(uint8_t& solo) {
+void drawMobSoloNode(uint8_t& solo) {
   if (!tuningNode("Solo")) return;
   for (unsigned i = 0; i < 4; ++i) {
     char label[8];
@@ -610,18 +610,18 @@ void drawCrowdSoloNode(uint8_t& solo) {
 
 // Scatter gives each copy a fresh timing offset and a fresh loudness at every gap in the material.
 // Drift walks each copy's pitch slowly around its offset. All three are off at 0.
-void drawCrowdScatterNode(cv::CrowdTuning& t) {
+void drawMobScatterNode(cv::MobTuning& t) {
   if (!tuningNode("Scatter")) return;
-  ImGui::SliderFloat("Timing scatter", &t.scatterMs, 0.0f, cv::crowd_detail::kMaxScatterMs, "%.1f ms");
-  ImGui::SliderFloat("Level scatter", &t.levelScatterDb, 0.0f, cv::crowd_detail::kMaxLevelScatterDb, "%.1f dB");
-  ImGui::SliderFloat("Pitch drift", &t.driftCents, 0.0f, cv::crowd_detail::kMaxDriftCents, "%.1f cents");
+  ImGui::SliderFloat("Timing scatter", &t.scatterMs, 0.0f, cv::mob_detail::kMaxScatterMs, "%.1f ms");
+  ImGui::SliderFloat("Level scatter", &t.levelScatterDb, 0.0f, cv::mob_detail::kMaxLevelScatterDb, "%.1f dB");
+  ImGui::SliderFloat("Pitch drift", &t.driftCents, 0.0f, cv::mob_detail::kMaxDriftCents, "%.1f cents");
   ImGui::TreePop();
 }
 
 // Contour is the share of Adam's rises and falls a copy follows, per copy. A contour of 1 is off.
-void drawCrowdContourNode(cv::CrowdTuning& t) {
+void drawMobContourNode(cv::MobTuning& t) {
   if (tuningNode("Contour")) {
-    voiceSliders("Contour", t.contour, cv::crowd_detail::kMinContour, cv::crowd_detail::kMaxContour, "%.2f x");
+    voiceSliders("Contour", t.contour, cv::mob_detail::kMinContour, cv::mob_detail::kMaxContour, "%.2f x");
     ImGui::TreePop();
   }
 }
@@ -758,11 +758,11 @@ void drawReverbRaw(cv::ChasmTuning& c, cv::SpringTuning& b) {
 
 // Reset and Print cover every effect's tuning.
 void drawTuningButtons(ProtoParams& params, float resetW, float copyW) {
-  cv::OctaveTuning& ot = params.pitchCards.octave.tuning;
+  cv::PitchShiftTuning& ot = params.pitchCards.pitchShift.tuning;
   if (ImGui::Button("Reset to defaults", ImVec2(resetW, 0.0f))) {
-    ot = cv::OctaveTuning{};
+    ot = cv::PitchShiftTuning{};
     params.pitchCards.autotune.tuning = cv::AutotuneTuning{};
-    params.crowd.tuning = cv::CrowdTuning{};
+    params.mob.tuning = cv::MobTuning{};
     params.unison.tuning = cv::UnisonTuning{};
     params.slapback.tuning = cv::SlapbackTuning{};
     params.distortion.tuning = cv::DistortionTuning{};
@@ -954,12 +954,12 @@ std::vector<StateField> stateFields(ProtoParams& p) {
   add("autotune.on", &at.on);
   add("autotune.key", &at.key);
   add("autotune.response", &at.responseMs);
-  cv::OctaveParams& o = p.pitchCards.octave;
+  cv::PitchShiftParams& o = p.pitchCards.pitchShift;
   add("octave.on", &o.on);
   add("octave.semitones", &o.semitones);
   add("octave.mix", &o.mix);
-  add("crowd.on", &p.crowd.on);
-  add("crowd.width", &p.crowd.width);
+  add("crowd.on", &p.mob.on);
+  add("crowd.width", &p.mob.width);
   add("unison.on", &p.unison.on);
   add("unison.depth", &p.unison.depth);
   add("slapback.on", &p.slapback.on);
@@ -1060,7 +1060,7 @@ void applyMacros(ProtoParams& p) {
   namespace mc = cv::macros;
   const auto& m = p.macros.pos;
   cv::ReverbParams& r = p.reverb;
-  mc::octaveSlide(p.pitchCards.octave.tuning, m[mc::OctaveSlide]);
+  mc::pitchShiftSlide(p.pitchCards.pitchShift.tuning, m[mc::PitchShiftSlide]);
   mc::unison(p.unison.tuning, m[mc::UnisonMotion]);
   mc::distBody(p.distortion.tuning, m[mc::DistBody]);
   mc::distBite(p.distortion.tuning, m[mc::DistBite]);
@@ -1123,14 +1123,14 @@ void macroSlider(const char* label, const char* help, float& pos, const F& apply
   hint(help);
 }
 
-void drawOctaveTuning(cv::OctaveParams& o, cv::macros::State& m) {
+void drawPitchShiftTuning(cv::PitchShiftParams& o, cv::macros::State& m) {
   if (!tuningHeader("octave")) return;
   if (gAdvanced) {
-    drawOctaveRaw(o.tuning);
+    drawPitchShiftRaw(o.tuning);
     return;
   }
-  macroSlider("Slide", "how slowly it glides to a new note", m.pos[cv::macros::OctaveSlide],
-              [&](float p) { cv::macros::octaveSlide(o.tuning, p); });
+  macroSlider("Slide", "how slowly it glides to a new note", m.pos[cv::macros::PitchShiftSlide],
+              [&](float p) { cv::macros::pitchShiftSlide(o.tuning, p); });
 }
 
 // The Autotune card has no macros, so its tuning is the raw field in both views.
@@ -1139,13 +1139,13 @@ void drawAutotuneTuning(cv::AutotuneParams& a) {
   drawAutotuneRaw(a.tuning);
 }
 
-// The Crowd card has no macros, so its tuning is the raw fields in both views.
-void drawCrowdTuning(cv::CrowdParams& d) {
+// The Mob card has no macros, so its tuning is the raw fields in both views.
+void drawMobTuning(cv::MobParams& d) {
   if (!tuningHeader("crowd")) return;
-  drawCrowdVoiceNodes(d.tuning);
-  drawCrowdScatterNode(d.tuning);
-  drawCrowdContourNode(d.tuning);
-  drawCrowdSoloNode(d.solo);
+  drawMobVoiceNodes(d.tuning);
+  drawMobScatterNode(d.tuning);
+  drawMobContourNode(d.tuning);
+  drawMobSoloNode(d.solo);
 }
 
 void drawUnisonTuning(cv::UnisonTuning& t) {
@@ -1277,12 +1277,12 @@ void drawAutotuneBlock(cv::AutotuneParams& a, const ProtoState& state) {
   ImGui::PopID();
 }
 
-void drawOctaveBlock(cv::OctaveParams& o, cv::macros::State& macros) {
+void drawPitchShiftBlock(cv::PitchShiftParams& o, cv::macros::State& macros) {
   ImGui::PushID("octave");
-  ImGui::Checkbox("OCTAVE", &o.on);
+  ImGui::Checkbox("PITCH SHIFT", &o.on);
   ImGui::SliderInt("SEMITONES", &o.semitones, -12, 12, "%+d st");
   percentSlider("MIX", o.mix);
-  drawOctaveTuning(o, macros);
+  drawPitchShiftTuning(o, macros);
   ImGui::PopID();
 }
 
@@ -1328,15 +1328,15 @@ void drawGateBlock(const char* id, const char* label, cv::GateParams& g, float g
   ImGui::PopID();
 }
 
-void drawCrowdBlock(cv::CrowdParams& d) {
+void drawMobBlock(cv::MobParams& d) {
   ImGui::PushID("crowd");
-  ImGui::Checkbox("CROWD", &d.on);
+  ImGui::Checkbox("MOB", &d.on);
   percentSlider("DIVERGE", d.width);
   int voices = d.voicesStep;
   if (ImGui::SliderInt("VOICES", &voices, 0, cv::kVoicesMob, cv::kVoicesName[static_cast<size_t>(voices)])) {
     d.voicesStep = static_cast<uint8_t>(voices);
   }
-  drawCrowdTuning(d);
+  drawMobTuning(d);
   ImGui::PopID();
 }
 
@@ -1572,7 +1572,7 @@ void drawPedals(ProtoParams& params) {
   gPedalBottom = 0.0f;
   const auto next = [] { ImGui::SameLine(0.0f, kPedalGap); };
   cv::AutotuneParams& at = params.pitchCards.autotune;
-  cv::OctaveParams& o = params.pitchCards.octave;
+  cv::PitchShiftParams& o = params.pitchCards.pitchShift;
   char semis[16];
   std::snprintf(semis, sizeof(semis), "%+d st", o.semitones);
 
@@ -1594,7 +1594,7 @@ void drawPedals(ProtoParams& params) {
     pedalSwitch("autotuneSwitch", at.on);
   });
   next();
-  pedal("OCTAVE", o.on, w, [&] {
+  pedal("PITCH SHIFT", o.on, w, [&] {
     pedalPercent("MIX", o.mix);
     pedalEncoder("SEMITONES", o.semitones, -12, 12, semis);
   });
@@ -1730,9 +1730,9 @@ void drawColumns(ProtoParams& params, const ProtoState& state) {
   });
   ImGui::SameLine(0.0f, kColumnGap);
   column(1, kWideColumnW, [&] {
-    moduleBox("octaveBox", true,
-              [&] { drawOctaveBlock(params.pitchCards.octave, params.macros); });
-    moduleBox("crowdBox", false, [&] { drawCrowdBlock(params.crowd); });
+    moduleBox("pitchShiftBox", true,
+              [&] { drawPitchShiftBlock(params.pitchCards.pitchShift, params.macros); });
+    moduleBox("crowdBox", false, [&] { drawMobBlock(params.mob); });
     moduleBox("unisonBox", false, [&] { drawUnisonBlock(params.unison, params.macros); });
   });
   ImGui::SameLine(0.0f, kColumnGap);
@@ -1922,7 +1922,7 @@ int runLayoutProbe() {
 
   // Default macro positions must reproduce the engine tuning defaults (the firmware's).
   const auto tuningText = [](const ProtoParams& q) {
-    formatTuning(q.pitchCards.octave.tuning, q.unison.tuning, q.slapback.tuning, q.distortion.tuning,
+    formatTuning(q.pitchCards.pitchShift.tuning, q.unison.tuning, q.slapback.tuning, q.distortion.tuning,
                  q.reverb.chasm.tuning, q.eq, q.inputGate.tuning, q.gate.tuning,
                  q.pitchCards.autotune.tuning, q);
     return std::string(gTuningText);
@@ -2061,7 +2061,7 @@ int printDefaults() {
   ImGui::CreateContext();
   ProtoParams params;
   applyMacros(params);
-  printTuning(params.pitchCards.octave.tuning, params.unison.tuning, params.slapback.tuning,
+  printTuning(params.pitchCards.pitchShift.tuning, params.unison.tuning, params.slapback.tuning,
               params.distortion.tuning, params.reverb.chasm.tuning, params.eq,
               params.inputGate.tuning, params.gate.tuning, params.pitchCards.autotune.tuning, params);
   ImGui::DestroyContext();

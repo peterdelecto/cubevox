@@ -40,7 +40,7 @@ constexpr int kStepWindow = cv::kSampleRate / 10;
 
 // A steady output reaches its own peak in every window, so a clean step reads 1.0 give or take the
 // grain engines' window-to-window wobble (about 0.02 %). The smallest click the engine audit
-// measured, an octave voice reset at 10 % MIX, read 1.6.
+// measured, a Pitch Shift voice reset at 10 % MIX, read 1.6.
 constexpr double kMaxRatio = 1.05;
 static_assert(kStepAt % cv::kBlock == 0, "the step lands on a block edge");
 
@@ -71,16 +71,16 @@ Signal runFx(const Signal& in, const ChainParams& a, const ChainParams& b, P Cha
   return runFxWith<Fx>(in, a, b, [field](const ChainParams& p) -> const P& { return p.*field; });
 }
 
-// Runs `in` through the Crowd card as the chain does when it sits alone: with no Autotune card ahead, the
+// Runs `in` through the Mob card as the chain does when it sits alone: with no Autotune card ahead, the
 // card writes its own ring and runs its own tracker.
-Signal runCrowd(const Signal& in, const ChainParams& a, const ChainParams& b) {
-  auto fx = std::make_unique<cv::Crowd>();
+Signal runMob(const Signal& in, const ChainParams& a, const ChainParams& b) {
+  auto fx = std::make_unique<cv::Mob>();
   fx->reset();
   Signal out(in.size());
   for (int i = 0; i < kTotal; i += cv::kBlock) {
     const size_t k = static_cast<size_t>(i);
     const ChainParams& p = i < kStepAt ? a : b;
-    fx->process(&in[k], &out[k], cv::kBlock, p.crowd, cv::CrowdPitch{});
+    fx->process(&in[k], &out[k], cv::kBlock, p.mob, cv::MobPitch{});
   }
   return out;
 }
@@ -91,8 +91,8 @@ Signal runCard(Card c, const Signal& in, const ChainParams& a, const ChainParams
     case Engine::InputGate: return runFx<cv::Gate>(in, a, b, &ChainParams::inputGate);
     case Engine::Autotune:
       return runFxWith<cv::AutotuneFx>(in, a, b, [](const ChainParams& p) -> const cv::AutotuneParams& { return p.pitchCards.autotune; });
-    case Engine::Octave:
-      return runFxWith<cv::OctaveFx>(in, a, b, [](const ChainParams& p) -> const cv::OctaveParams& { return p.pitchCards.octave; });
+    case Engine::PitchShift:
+      return runFxWith<cv::PitchShiftFx>(in, a, b, [](const ChainParams& p) -> const cv::PitchShiftParams& { return p.pitchCards.pitchShift; });
     case Engine::Formant:
       return runFxWith<cv::FormantFx>(in, a, b, [](const ChainParams& p) -> const cv::FormantParams& { return p.pitchCards.formant; });
     case Engine::Unison: return runFx<cv::Unison>(in, a, b, &ChainParams::unison);
@@ -100,9 +100,9 @@ Signal runCard(Card c, const Signal& in, const ChainParams& a, const ChainParams
     case Engine::Distortion: return runFx<cv::Distortion>(in, a, b, &ChainParams::distortion);
     case Engine::Gate: return runFx<cv::Gate>(in, a, b, &ChainParams::gate);
     case Engine::Reverb: return runFx<cv::Reverb>(in, a, b, &ChainParams::reverb);
-    case Engine::Crowd: return runCrowd(in, a, b);
+    case Engine::Mob: return runMob(in, a, b);
     case Engine::Lofi: return runFx<cv::Lofi>(in, a, b, &ChainParams::lofi);
-    case Engine::Bloom: return runFx<cv::Bloom>(in, a, b, &ChainParams::bloom);
+    case Engine::Chatter: return runFx<cv::Chatter>(in, a, b, &ChainParams::chatter);
     case Engine::Growl:  // the audition cards have no knob-step rows yet
     case Engine::Count: break;
   }
@@ -128,7 +128,7 @@ struct Step {
 // its bottom (20 ms). Both Spring knobs also move their whole travel in one step, up and down. Chatter's
 // AMOUNT sets the slice length as well as the loudness, so it walks its whole travel in tenths, from the
 // bottom, where the stage is a plain copy. A stepped knob of up to fifteen detents (the Mob card's VOICES,
-// the Formant card's SHIFT) moves across every detent in turn, and a longer one (Octave's SEMITONES) moves
+// the Formant Shift card's SHIFT) moves across every detent in turn, and a longer one (Pitch Shift's SEMITONES) moves
 // one detent at a quarter and at three quarters of its travel.
 constexpr int kWalkedDetents = 15;
 
@@ -147,18 +147,18 @@ std::vector<Step> stepsFor(Card c, int knob) {
   }
   if (detents == 0) {
     std::vector<Step> s;
-    if (c == Card::Bloom && knob == 1) {
+    if (c == Card::Chatter && knob == 1) {
       for (int tenth = 0; tenth < 10; ++tenth) s.push_back({0.1f * static_cast<float>(tenth), 0.1f * static_cast<float>(tenth) + kContinuousStep});
     } else {
       for (float p : {0.2f, 0.5f, 0.8f}) s.push_back({p, p + kContinuousStep});
     }
-    if (c == Card::Bloom) s.push_back({1.0f - kContinuousStep, 1.0f});
+    if (c == Card::Chatter) s.push_back({1.0f - kContinuousStep, 1.0f});
     // The Spring card's knobs also move the whole travel in one step each way, as a fast turn would.
     if (c == Card::ReverbSpring) {
       s.push_back({0.0f, 1.0f});
       s.push_back({1.0f, 0.0f});
     }
-    if (c == Card::Bloom && knob == 0) s.push_back({0.0f, kContinuousStep});
+    if (c == Card::Chatter && knob == 0) s.push_back({0.0f, kContinuousStep});
     // Lo-fi's TONE and AMOUNT also step at the last touch below the top of their travel.
     if (c == Card::Lofi) s.push_back({1.0f - kContinuousStep, 1.0f});
     return s;
@@ -400,10 +400,10 @@ constexpr size_t kLofiSlot = 6;
 
 Signal runLofiSlot(const Signal& in, const ChainParams& base, bool turnOn) {
   auto autotune = std::make_unique<cv::AutotuneFx>();
-  auto octave = std::make_unique<cv::OctaveFx>();
+  auto pitchShift = std::make_unique<cv::PitchShiftFx>();
   auto unison = std::make_unique<cv::Unison>();
   auto distortion = std::make_unique<cv::Distortion>();
-  auto engines = std::make_unique<ChainEngines>(*autotune, *octave, *unison, *distortion);
+  auto engines = std::make_unique<ChainEngines>(*autotune, *pitchShift, *unison, *distortion);
   auto snap = std::make_unique<ChainSnapshot>();
   snap->layout.card.fill(Card::Empty);
   snap->layout.card[kLofiSlot] = Card::Lofi;

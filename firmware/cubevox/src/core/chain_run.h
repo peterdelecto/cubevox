@@ -14,17 +14,17 @@
 #include "core/slots.h"
 #include "engine/autotune_fx.h"
 #include "engine/formant_fx.h"
-#include "engine/octave_fx.h"
+#include "engine/pitch_shift_fx.h"
 #include "engine/upstream_pitch.h"
 
-// Gathers the engines the chain runs, each in reset state once constructed. AutotuneFx, OctaveFx, Unison
+// Gathers the engines the chain runs, each in reset state once constructed. AutotuneFx, PitchShiftFx, Unison
 // and Distortion are references because the board places them in DTCM.
 struct ChainEngines {
-  ChainEngines(cv::AutotuneFx& autotuneFx, cv::OctaveFx& octaveFx, cv::Unison& unisonFx, cv::Distortion& distortionFx)
-      : autotune(autotuneFx), octave(octaveFx), unison(unisonFx), distortion(distortionFx) {}
+  ChainEngines(cv::AutotuneFx& autotuneFx, cv::PitchShiftFx& pitchShiftFx, cv::Unison& unisonFx, cv::Distortion& distortionFx)
+      : autotune(autotuneFx), pitchShift(pitchShiftFx), unison(unisonFx), distortion(distortionFx) {}
 
-  cv::AutotuneFx& autotune;  // its tracker also serves the Formant, Crowd and Growl engines behind it
-  cv::OctaveFx& octave;
+  cv::AutotuneFx& autotune;  // its tracker also serves the Formant, Mob and Growl engines behind it
+  cv::PitchShiftFx& pitchShift;
   cv::FormantFx formant;  // a plain global like the others; 26 kB with its ring, its own tracker and two voices
   cv::FormantFollower follower;  // sets the Formant voice's SHIFT ahead of each Formant call while Apraxia is placed
   cv::Gate inputGate;
@@ -33,9 +33,9 @@ struct ChainEngines {
   cv::Distortion& distortion;
   cv::Gate gate;
   cv::Reverb reverb;
-  cv::Crowd crowd;  // 60 kB: a ring and a tracker of its own, fed by the Autotune slot when one sits ahead
+  cv::Mob mob;  // 60 kB: a ring and a tracker of its own, fed by the Autotune slot when one sits ahead
   cv::Lofi lofi;
-  cv::Bloom bloom;  // the Chatter card's engine, 46 kB, three slices; reads inputGate's detector as its word key
+  cv::Chatter chatter;  // the Chatter card's engine, 46 kB, three slices; reads inputGate's detector as its word key
   cv::Growl growl;  // keeps a 15 kB ring of its own input and a tracker for when no Autotune sits ahead
 
   cv::Polish polish;  // CLEANUP EQ
@@ -58,7 +58,7 @@ struct ChainCycles {
 //   2. `adjacent` is true while nothing but Empty slots has been walked since it. The Formant engine joins
 //      Autotune's grain pass (its tracker and its input) only then.
 //   3. `upstream` is what Deepthroat and the Formant engine read: Autotune's tracker result, the shift the
-//      slots since have put on the pitch and the delay they have put on the audio. The Octave card adds its
+//      slots since have put on the pitch and the delay they have put on the audio. The Pitch Shift card adds its
 //      interval to the shift while its voice carries half the power, and its latency to the delay. The
 //      Formant engine adds the part of its lag that Autotune's latency does not already count: none once
 //      Autotune is settled on, since the Formant engine directly behind it cuts Autotune's input and waits
@@ -75,7 +75,7 @@ struct StageContext {
   cv::TrackerNeeds tracker;  // Autotune: what the readers behind it ask of its tracker
   cv::GridMarks groupGrid;   // Autotune: the grain grid of the Formant voice directly behind it, when one runs
   bool feedsFormant = false; // Autotune: a live Formant engine sits directly behind it, so Autotune's input goes to it
-  bool feedsCrowd = false;   // Autotune: a Mob card sits behind it, so Autotune's input goes into Mob's ring
+  bool feedsMob = false;   // Autotune: a Mob card sits behind it, so Autotune's input goes into Mob's ring
   float slotShare = 1.0f;    // the slot's toggle fade, 0 dry .. 1 engine
   float slotGain0 = 1.0f;    // the slot's engine gain at the block's first sample, the S curve of mixSlotFade
   float slotGain1 = 1.0f;    // and at its last
@@ -88,7 +88,7 @@ struct StageContext {
 // placed, the call takes the Formant voice's SHIFT from the follower's envelope of `in`. A Mob card reads Autotune's
 // tracker and correction when one sits ahead, and runs its own tracker on its own ring otherwise. A Deepthroat card
 // reads Autotune's tracker with `path.upstream`. A Chatter card keys on the Input gate's detector when the
-// layout places that card (`p.bloom.keyFromGate`), reading `engines.inputGate.open()` as the block stands when
+// layout places that card (`p.chatter.keyFromGate`), reading `engines.inputGate.open()` as the block stands when
 // it runs. It cuts its slices from `in`.
 bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n, const ChainParams& p,
               PitchPath& path, const StageContext& ctx = StageContext{});
@@ -156,15 +156,15 @@ void mixSlotFade(float* wet, const float* dry, int n, int from, int to);
 // crossfade. A slot settled off runs no engine and writes nothing, so the caller keeps its buffers
 // and the dry input passes. A stopped engine with a ring clears a slice of it each block (its `rest`), so
 // the clear at its next start is already done. A slot that starts a fade in has its engine cleared first,
-// except Autotune, Octave and the Formant engine, which clear themselves on their first call after a rest.
+// except Autotune, Pitch Shift and the Formant engine, which clear themselves on their first call after a rest.
 // A flip back during a fade-out leaves the running engine alone. The Input gate's engine runs while its slot
 // is off, because its detector feeds the status reply's `floor_dbfs` and keys the Chatter card; its own off
 // fade ends inside the slot fade, so the settled slot passes the input bit for bit.
 //
 // The Autotune engine runs while its toggle is off whenever a reader behind it is on or fading: the
-// Formant engine directly behind it, a Crowd card or a Growl card. It keeps the tracker warm, and the slot
-// then passes the dry input, as an Input gate slot does, once the toggle's fade has run. While Crowd sits
-// behind it, the Autotune slot also writes its own input into the Crowd card's ring. A slot that waits for an
+// Formant engine directly behind it, a Mob card or a Growl card. It keeps the tracker warm, and the slot
+// then passes the dry input, as an Input gate slot does, once the toggle's fade has run. While Mob sits
+// behind it, the Autotune slot also writes its own input into the Mob card's ring. A slot that waits for an
 // engine clear (SlotFades::setWaiting) rests as a slot settled off does, even the Input gate's and Autotune's.
 // Returns false when it wrote nothing.
 bool runSlot(ChainEngines& engines, SlotFades& fades, int s, const ChainSnapshot& snap, const float* in, float* out,

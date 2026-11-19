@@ -7,10 +7,10 @@
 #include "engine/crossfade_hold.h"
 #include "engine/fastmath.h"
 #include "engine/input_ring.h"
-#include "engine/octave.h"
+#include "engine/pitch_shift.h"
 #include "engine/smooth.h"
 
-// The Octave card's engine. It keeps a ring of its own input, cuts the granular voice from it and mixes
+// The Pitch Shift card's engine. It keeps a ring of its own input, cuts the granular voice from it and mixes
 // the voice against the input at equal power. The voice needs no pitch, so the engine runs no tracker.
 // The toggle's fade and the MIX knob share the one crossfade, so the dry and wet stay equal-power at every
 // fade. A stopped card in the layout keeps writing its ring (idle), so a switch-on finds the taps' history
@@ -21,15 +21,15 @@
 
 namespace cv {
 
-// The ring holds the voice's deepest read, the 80 ms window and the taps' reach (octave.h checks it),
+// The ring holds the voice's deepest read, the 80 ms window and the taps' reach (pitch_shift.h checks it),
 // a block and a pad.
-constexpr int kOctaveRingLen = 3920;
-static_assert(kOctaveRingLen >= static_cast<int>(OctaveVoice::kMaxWindowMs * kSmpPerMs) + 4 + 3 + kBlock + 4,
+constexpr int kPitchShiftRingLen = 3920;
+static_assert(kPitchShiftRingLen >= static_cast<int>(PitchShiftVoice::kMaxWindowMs * kSmpPerMs) + 4 + 3 + kBlock + 4,
               "the ring holds the voice's deepest read");
 
-class OctaveFx {
+class PitchShiftFx {
  public:
-  OctaveFx() { reset(); }
+  PitchShiftFx() { reset(); }
 
   // Leaves the ring zero, as at power-on and when a layout swap places the card.
   void reset() {
@@ -49,9 +49,9 @@ class OctaveFx {
   // Runs n samples of any call length, in chunks of at most kBlock. in and out may be the same buffer.
   // A chunk ends where the ring comes to hold the taps' deepest read, so the card comes on at that sample
   // whatever the call length.
-  void process(const float* in, float* out, int n, const OctaveParams& p) {
+  void process(const float* in, float* out, int n, const PitchShiftParams& p) {
     idle_ = false;
-    const int deepest = OctaveVoice::deepestRead(p.tuning);
+    const int deepest = PitchShiftVoice::deepestRead(p.tuning);
     for (int c = 0; c < n;) {
       int m = n - c < kBlock ? n - c : kBlock;
       const int filled = ring_.filled();
@@ -74,7 +74,7 @@ class OctaveFx {
   float outputLatency() const { return gains_.wet * gains_.wet * voice_.latency(); }
 
   // Test hooks: the ring, and the floats the ring clears have zeroed.
-  const InputRing<kOctaveRingLen>& ringForTest() const { return ring_; }
+  const InputRing<kPitchShiftRingLen>& ringForTest() const { return ring_; }
   uint32_t ringClearedForTest() const { return ring_.clearedForTest(); }
 
  private:
@@ -104,7 +104,7 @@ class OctaveFx {
   }
 
   // `deepest` is the taps' deepest read behind the sample they play.
-  void chunk(const float* in, float* out, int n, const OctaveParams& p, int deepest) {
+  void chunk(const float* in, float* out, int n, const PitchShiftParams& p, int deepest) {
     // The card waits until the ring holds what the taps read: `deepest` samples ahead of the chunk's first.
     // A voice coming on starts clean only when its crossfade has settled at zero; while the crossfade is
     // still up the running voice carries on.
@@ -209,8 +209,8 @@ class OctaveFx {
     }
   }
 
-  InputRing<kOctaveRingLen> ring_;
-  OctaveVoiceT<kOctaveRingLen> voice_;
+  InputRing<kPitchShiftRingLen> ring_;
+  PitchShiftVoiceT<kPitchShiftRingLen> voice_;
   std::array<float, kBlock> buf_{};  // the voice's chunk
   CrossfadeHold cross_;              // holds a moving crossfade at the unrelated pair's power
   float mix_ = 0.0f;                 // MIX after its smoothing

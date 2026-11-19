@@ -1,4 +1,4 @@
-// Chatter checks (the Bloom engine). Word schedule: first-capture, two-plays, skip-12db, loop, leading-edge,
+// Chatter checks (the Chatter engine). Word schedule: first-capture, two-plays, skip-12db, loop, leading-edge,
 // rearm-once. AMOUNT laws: slice-law, wet-law. LENGTH tail: tail-law, tail-20ms, tail-slice,
 // tail-after-stop, tail-on-clips, age-limit, loop-under-word. Cuts with a gap: straddle, clip-gaps. A new word
 // and the key: next-word, yield, key-blip, key-hold, own-key. Output: source, no-clicks, dry-unity,
@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-#include "engine/bloom.h"
+#include "engine/chatter.h"
 #include "engine/gate.h"
 
 #include "alloc_guard.h"
@@ -31,10 +31,10 @@ namespace {
 
 constexpr double kPi = 3.14159265358979323846;
 constexpr int kMs = cv::kSampleRate / 1000;
-constexpr int kWord = cv::Bloom::kWord;
-constexpr int kTail = cv::Bloom::kTail;
-constexpr int kFade = cv::Bloom::kFade;
-constexpr int kVoices = cv::Bloom::kVoices;
+constexpr int kWord = cv::Chatter::kWord;
+constexpr int kTail = cv::Chatter::kTail;
+constexpr int kFade = cv::Chatter::kFade;
+constexpr int kVoices = cv::Chatter::kVoices;
 constexpr int kFadeSmp = 278;  // the pass window's fade, 5.8 ms at 48 kHz
 
 bool report(const char* name, bool ok, const char* fmt, double a = 0.0, double b = 0.0, double c = 0.0,
@@ -57,7 +57,7 @@ bool skipNoClips(const char* name) {
   return true;
 }
 
-static cv::Bloom gBloom;
+static cv::Chatter gChatter;
 
 using Signal = std::vector<float>;
 
@@ -170,7 +170,7 @@ struct Trace {
 
 // Runs in through b one sample per call, with the gate key per sample and `src` as the capture
 // source when given.
-Trace trace(cv::Bloom& b, const Signal& in, const std::vector<char>& key, cv::BloomParams p, const Signal* src = nullptr) {
+Trace trace(cv::Chatter& b, const Signal& in, const std::vector<char>& key, cv::ChatterParams p, const Signal* src = nullptr) {
   Trace t;
   p.keyFromGate = true;
   uint32_t lastArm = b.armedAt();
@@ -295,7 +295,7 @@ std::vector<Splice> splicesOf(const Trace& t, int voice) {
 struct GatedChatter {
   cv::Gate gate;
   cv::GateParams gp;
-  cv::BloomParams bp;
+  cv::ChatterParams bp;
 
   GatedChatter(float thresholdDb, float decayMs, float amount, float lengthMs) {
     gp.on = true;
@@ -306,26 +306,26 @@ struct GatedChatter {
     bp.amount = amount;
     bp.lengthMs = lengthMs;
     gate.reset();
-    gBloom.reset();
+    gChatter.reset();
   }
 
   void run(const float* in, float* gated, float* out, int n) {
     gate.process(in, gated, n, gp);
-    gBloom.process(gated, gated, out, n, bp, gate.open());
+    gChatter.process(gated, gated, out, n, bp, gate.open());
   }
 };
 
 // The slot holding the slice voice `k` plays; -1 when it plays none.
 int slotPlayedBy(int k) {
-  const uint32_t seq = gBloom.playingSeq(k);
-  for (int slot = 0; seq != 0 && slot < cv::Bloom::kSlices; ++slot)
-    if (gBloom.sliceValid(slot) && gBloom.sliceSeq(slot) == seq) return slot;
+  const uint32_t seq = gChatter.playingSeq(k);
+  for (int slot = 0; seq != 0 && slot < cv::Chatter::kSlices; ++slot)
+    if (gChatter.sliceValid(slot) && gChatter.sliceSeq(slot) == seq) return slot;
   return -1;
 }
 
 float slicePeak(int slot) {
   float peak = 0.0f;
-  for (int j = 0; j < gBloom.sliceLen(slot); ++j) peak = std::fmax(peak, std::fabs(gBloom.sliceData(slot)[j]));
+  for (int j = 0; j < gChatter.sliceLen(slot); ++j) peak = std::fmax(peak, std::fabs(gChatter.sliceData(slot)[j]));
   return peak;
 }
 
@@ -334,9 +334,9 @@ double silentShare(int slot) {
   constexpr int kWin = 2 * kMs;
   const float peak = slicePeak(slot);
   int windows = 0, quiet = 0;
-  for (int s = 0; s + kWin <= gBloom.sliceLen(slot); s += kWin) {
+  for (int s = 0; s + kWin <= gChatter.sliceLen(slot); s += kWin) {
     float pk = 0.0f;
-    for (int j = s; j < s + kWin; ++j) pk = std::fmax(pk, std::fabs(gBloom.sliceData(slot)[j]));
+    for (int j = s; j < s + kWin; ++j) pk = std::fmax(pk, std::fabs(gChatter.sliceData(slot)[j]));
     ++windows;
     quiet += pk < 0.1f * peak ? 1 : 0;
   }
@@ -347,8 +347,8 @@ double silentShare(int slot) {
 bool testFirstCapture() {
   const int ms = 600;
   const Signal in = vowel(ms, 0, 300);
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 300), cv::BloomParams{});
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 300), cv::ChatterParams{});
   if (t.arms.empty() || t.writes.empty()) return report("first-capture", false, "no capture armed (%.0f arms)", 0.0);
   const int arm = t.arms[0], write = t.writes[0];
   const bool armOk = arm == 40 * kMs;
@@ -368,11 +368,11 @@ struct SliceStats {
 SliceStats sliceStats(const Point& pt) {
   SliceStats s;
   const int ms = 1900;
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.amount = static_cast<float>(pt.amount);
   p.lengthMs = static_cast<float>(pt.lengthMs);
-  gBloom.reset();
-  const Trace t = trace(gBloom, vowel(ms, 0, 1700), keyOver(ms, 0, 1500), p);
+  gChatter.reset();
+  const Trace t = trace(gChatter, vowel(ms, 0, 1700), keyOver(ms, 0, 1500), p);
   const std::vector<Splice> sp = splicesOf(t, kWord);
   const SliceRange range = sliceRange(pt.amount, pt.lengthMs);
   if (sp.size() < 8) {
@@ -427,11 +427,11 @@ struct PlayStats {
 
 void checkTwoPlays(const Point& pt, PlayStats& s) {
   const int ms = 1900;
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.amount = static_cast<float>(pt.amount);
   p.lengthMs = static_cast<float>(pt.lengthMs);
-  gBloom.reset();
-  const Trace t = trace(gBloom, vowel(ms, 0, 1700), keyOver(ms, 0, 1500), p);
+  gChatter.reset();
+  const Trace t = trace(gChatter, vowel(ms, 0, 1700), keyOver(ms, 0, 1500), p);
   const int end = fallAfter(t.word, 0);
   const std::vector<Splice> sp = splicesOf(t, kWord);
   if (t.arms.size() < 8 || sp.size() < 8 || end < 0) {
@@ -478,10 +478,10 @@ bool testWetLaw() {
   for (double a : amounts) {
     const int ms = 700;
     const Signal in = vowel(ms, 0, 600);
-    cv::BloomParams p;
+    cv::ChatterParams p;
     p.amount = static_cast<float>(a);
-    gBloom.reset();
-    const Trace t = trace(gBloom, in, keyOver(ms, 0, 600), p);
+    gChatter.reset();
+    const Trace t = trace(gChatter, in, keyOver(ms, 0, 600), p);
     const double got = t.total[static_cast<size_t>(400 * kMs)];
     worst = std::fmax(worst, std::fabs(got - wetAt(a)));
     if (std::fabs(got - wetAt(a)) > 1e-5) ok = false;
@@ -500,8 +500,8 @@ bool testSkip() {
   const float quiet = 0.5f * std::pow(10.0f, -13.0f / 20.0f);
   const float near = 0.5f * std::pow(10.0f, -10.0f / 20.0f);
   const Signal in = sine(ms, {{0, 400, 0.5f}, {400, 900, quiet}, {900, 1400, near}});
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 1400), cv::BloomParams{});
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 1400), cv::ChatterParams{});
   auto at = [&](const std::vector<int>& v, int msAt) { return v[static_cast<size_t>(msAt * kMs)]; };
   const int takenQuiet = at(t.taken, 900) - at(t.taken, 400);
   const int skippedQuiet = at(t.skipped, 900) - at(t.skipped, 400);
@@ -517,9 +517,9 @@ bool testSkip() {
 bool testLoop() {
   const int ms = 900;
   const Signal in = sine(ms, {{0, 100, 0.5f}});
-  cv::BloomParams p;
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 800), p);
+  cv::ChatterParams p;
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 800), p);
   const int len = t.len[kWord][static_cast<size_t>(400 * kMs)];
   if (len == 0) return report("loop", false, "no slice looping at 400 ms (%.0f)", 0.0);
   double peak = 0.0, worst = 0.0;
@@ -599,10 +599,10 @@ bool testTail() {
                              {300.0, 700, 4000}, {2000.0, 200, 4500}, {3000.0, 200, 6500}};
   for (const TailCase& c : cases) {
     const Signal in = vowel(c.spanMs, 0, c.wordMs);
-    cv::BloomParams p;
+    cv::ChatterParams p;
     p.lengthMs = static_cast<float>(c.lengthMs);
-    gBloom.reset();
-    const Trace t = trace(gBloom, in, keyOver(c.spanMs, 0, c.wordMs), p);
+    gChatter.reset();
+    const Trace t = trace(gChatter, in, keyOver(c.spanMs, 0, c.wordMs), p);
     const int w = fallAfter(t.word, 0);
     if (w < 0) {
       ok = false;
@@ -629,10 +629,10 @@ bool testShortTail() {
   for (const int off : offsets) {
     const int wordMs = 700 + off;
     const Signal in = vowel(ms, 0, wordMs);
-    cv::BloomParams p;
+    cv::ChatterParams p;
     p.lengthMs = 20.0f;
-    gBloom.reset();
-    const Trace t = trace(gBloom, in, keyOver(ms, 0, wordMs), p);
+    gChatter.reset();
+    const Trace t = trace(gChatter, in, keyOver(ms, 0, wordMs), p);
     const int w = fallAfter(t.word, 0);
     int end = -1;
     for (size_t i = static_cast<size_t>(w < 0 ? 0 : w); i < t.total.size(); ++i)
@@ -681,14 +681,14 @@ double repeatCorrelation(const Signal& out, int w, int len) {
 
 TailEnd runTailEnd(int closeAt) {
   const int ms = 2600;
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.lengthMs = 600.0f;
   TailEnd e;
 
   // The input stops with the key, so the tail is the only sound after the word.
   const Signal in = vowel(ms, 0, closeAt);
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, closeAt), p);
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, closeAt), p);
   const int w = fallAfter(t.word, 0);
   if (w < 0) return e;
   e.ran = true;
@@ -747,17 +747,17 @@ bool testTailSlice() {
 bool testTailAfterStop() {
   const int ms = 1500;
   const Signal in = vowel(ms, 0, 400);
-  cv::BloomParams p;
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 450), p);
+  cv::ChatterParams p;
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 450), p);
   const int w = fallAfter(t.word, 0);
   if (w < 0 || !t.on[kTail][static_cast<size_t>(w)]) return report("tail-after-stop", false, "no tail after the word (%.0f)", 0.0);
   const uint32_t seq = t.seq[kTail][static_cast<size_t>(w)];
   float peak = 0.0f;
   uint32_t cutAt = 0;
-  for (int slot = 0; slot < cv::Bloom::kSlices; ++slot) {
-    if (!gBloom.sliceValid(slot) || gBloom.sliceSeq(slot) != seq) continue;
-    cutAt = gBloom.sliceCutAt(slot);
+  for (int slot = 0; slot < cv::Chatter::kSlices; ++slot) {
+    if (!gChatter.sliceValid(slot) || gChatter.sliceSeq(slot) != seq) continue;
+    cutAt = gChatter.sliceCutAt(slot);
     peak = slicePeak(slot);
   }
   float voicePeak = 0.0f;
@@ -801,21 +801,21 @@ void notePeak(const TailWatch& w, ClipTotals& c) {
 
 // A tail starts when the word's voice moves over, and from then on its slice must not change.
 void watchTail(TailWatch& w, ClipTotals& c) {
-  if (gBloom.voiceOn(kTail)) {
+  if (gChatter.voiceOn(kTail)) {
     if (w.seq == 0) {
-      w.seq = gBloom.playingSeq(kTail);
-      w.splice = gBloom.spliceAt(kTail);
+      w.seq = gChatter.playingSeq(kTail);
+      w.splice = gChatter.spliceAt(kTail);
       ++c.tails;
-      if (w.seq != static_cast<uint32_t>(gBloom.taken())) ++c.notNewest;
+      if (w.seq != static_cast<uint32_t>(gChatter.taken())) ++c.notNewest;
       notePeak(w, c);
-    } else if (gBloom.playingSeq(kTail) != w.seq || gBloom.spliceAt(kTail) != w.splice) {
+    } else if (gChatter.playingSeq(kTail) != w.seq || gChatter.spliceAt(kTail) != w.splice) {
       ++c.changes;
     }
   } else {
     w.seq = 0;
   }
   for (int k = 0; k < 2; ++k) {
-    const uint32_t seq = gBloom.voiceOn(kFade + k) ? gBloom.playingSeq(kFade + k) : 0u;
+    const uint32_t seq = gChatter.voiceOn(kFade + k) ? gChatter.playingSeq(kFade + k) : 0u;
     uint32_t& before = w.fadeSeq[static_cast<size_t>(k)];
     if (seq != 0 && before != 0 && seq != before) ++c.changes;
     before = seq;
@@ -831,12 +831,12 @@ void runClipRow(const Signal& in, float lengthMs, float decayMs, ClipTotals& c) 
     const int n = static_cast<int>(std::min<size_t>(cv::kBlock, in.size() - i));
     g.run(&in[i], &gated[i], &out[i], n);
     for (int j = 0; j < n; ++j) w.wordPeak = std::fmax(w.wordPeak, std::fabs(gated[i + static_cast<size_t>(j)]));
-    if (gBloom.inWord() && !w.wasWord) {
+    if (gChatter.inWord() && !w.wasWord) {
       w.wordPeak = 0.0f;
       w.wordStart = i;
     }
-    if (!gBloom.inWord() && w.wasWord) w.seq = 0;  // a word's end starts its own tail, whatever tail it overtakes
-    w.wasWord = gBloom.inWord();
+    if (!gChatter.inWord() && w.wasWord) w.seq = 0;  // a word's end starts its own tail, whatever tail it overtakes
+    w.wasWord = gChatter.inWord();
     w.pos = i;
     watchTail(w, c);
   }
@@ -872,13 +872,13 @@ double straddleGap(float amount, int stopMs) {
   for (size_t i = 0; i < in.size(); i += cv::kBlock) {
     const int n = static_cast<int>(std::min<size_t>(cv::kBlock, in.size() - i));
     g.run(&in[i], &gated[i], &out[i], n);
-    if (wasWord && !gBloom.inWord()) {
-      if (!gBloom.voiceOn(kTail)) return -1.0;
-      const double len = gBloom.playingLen(kTail);
-      const double end = double(gBloom.playingCutAt(kTail)) + len;
+    if (wasWord && !gChatter.inWord()) {
+      if (!gChatter.voiceOn(kTail)) return -1.0;
+      const double len = gChatter.playingLen(kTail);
+      const double end = double(gChatter.playingCutAt(kTail)) + len;
       return std::fmax(0.0, (end - double(stopMs) * kMs) / len);
     }
-    wasWord = gBloom.inWord();
+    wasWord = gChatter.inWord();
   }
   return -1.0;
 }
@@ -917,13 +917,13 @@ void countClipGaps(const Signal& in, float thresholdDb, float amount, GapCount& 
   for (size_t i = 0; i < in.size(); i += cv::kBlock) {
     const int n = static_cast<int>(std::min<size_t>(cv::kBlock, in.size() - i));
     g.run(&in[i], &gated[i], &out[i], n);
-    if (wasWord && !gBloom.inWord() && slotPlayedBy(kTail) >= 0) {
+    if (wasWord && !gChatter.inWord() && slotPlayedBy(kTail) >= 0) {
       const double silent = silentShare(slotPlayedBy(kTail));
       ++c.tails;
       c.over15 += silent > 0.15 ? 1 : 0;
       c.over35 += silent > 0.35 ? 1 : 0;
     }
-    wasWord = gBloom.inWord();
+    wasWord = gChatter.inWord();
   }
 }
 
@@ -961,11 +961,11 @@ bool testLeadingEdge() {
   const int ms = 800;
   const Signal in = vowel(ms, 0, 500);
   const Signal lagged = delayed(in, 60);
-  cv::BloomParams p;
-  gBloom.reset();
-  const Trace flat = trace(gBloom, in, keyOver(ms, 0, 500), p, &in);
-  gBloom.reset();
-  const Trace lag = trace(gBloom, in, keyOver(ms, 0, 500), p, &lagged);
+  cv::ChatterParams p;
+  gChatter.reset();
+  const Trace flat = trace(gChatter, in, keyOver(ms, 0, 500), p, &in);
+  gChatter.reset();
+  const Trace lag = trace(gChatter, in, keyOver(ms, 0, 500), p, &lagged);
   const int fFlat = firstPlay(flat, kWord, 0), fLag = firstPlay(lag, kWord, 0);
   if (fFlat < 0 || fLag < 0) return report("leading-edge", false, "a word played no slice (%.0f)", 0.0);
   const double delayMs = (fLag - fFlat) / double(kMs);
@@ -983,9 +983,9 @@ bool testLeadingEdge() {
 bool testRearmOnce() {
   const int ms = 1200;
   const Signal in = bursts(vowel(ms, 0, 1100), 70, 20, 100);
-  cv::BloomParams p;
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 1000), p);
+  cv::ChatterParams p;
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 1000), p);
   const int first = firstPlay(t, kWord, 0);
   if (first < 0) return report("rearm-once", false, "no slice played (%.0f)", 0.0);
   int armsBefore = 0;
@@ -1008,13 +1008,13 @@ struct NextWordRun {
 NextWordRun runNextWord() {
   const int ms = 2600;
   const Signal in = vowel(ms, 0, 2400);
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.amount = 0.5f;
   NextWordRun r;
-  gBloom.reset();
-  r.ref = trace(gBloom, in, keyOver(ms, 0, 600), p);
-  gBloom.reset();
-  r.t = trace(gBloom, in, keyOver(ms, {{0, 600}, {1000, 1700}}), p);
+  gChatter.reset();
+  r.ref = trace(gChatter, in, keyOver(ms, 0, 600), p);
+  gChatter.reset();
+  r.t = trace(gChatter, in, keyOver(ms, {{0, 600}, {1000, 1700}}), p);
   r.first = firstPlay(r.t, kWord, r.s);
   return r;
 }
@@ -1103,7 +1103,7 @@ bool testNextWord() {
 bool testYield() {
   const int ms = 2000;
   const Signal in = vowel(ms, 0, 1900);
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.lengthMs = 2000.0f;
   p.amount = 1.0f;
 
@@ -1111,8 +1111,8 @@ bool testYield() {
   // fades from there until 845 ms; the word ends at 700 ms. Word three opens at 705 ms and plays its first slice
   // at 800 ms, 45 ms before the first fade would have ended.
   const std::vector<std::pair<int, int>> runs = {{0, 350}, {600, 650}, {705, 1500}};
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, runs), p);
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, runs), p);
   const int s2 = 600 * kMs, s3 = 705 * kMs;
   const int p3 = firstPlay(t, kWord, s3);
   const bool tail1 = t.on[kTail][static_cast<size_t>(s2 - 1)];
@@ -1141,12 +1141,12 @@ bool testKeyBlip() {
   const Signal quiet = vowel(ms, 0, 400);
   Signal blipIn = quiet;
   for (int i = 1000 * kMs; i < 1040 * kMs; ++i) blipIn[static_cast<size_t>(i)] = 0.1f * std::sin(0.3f * static_cast<float>(i));
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.lengthMs = 3000.0f;
-  gBloom.reset();
-  const Trace plain = trace(gBloom, quiet, keyOver(ms, 0, 400), p);
-  gBloom.reset();
-  const Trace blip = trace(gBloom, blipIn, keyOver(ms, {{0, 400}, {1000, 1040}}), p);
+  gChatter.reset();
+  const Trace plain = trace(gChatter, quiet, keyOver(ms, 0, 400), p);
+  gChatter.reset();
+  const Trace blip = trace(gChatter, blipIn, keyOver(ms, {{0, 400}, {1000, 1040}}), p);
   bool same = plain.gain[kTail] == blip.gain[kTail] && plain.seq[kTail] == blip.seq[kTail];
   bool noFade = true, wordRan = false;
   for (size_t i = 0; i < blip.on[kFade].size(); ++i) {
@@ -1175,9 +1175,9 @@ HoldRun runHoldGap(int gapMs) {
   const int ms = 2600;
   const Signal src = vowel(ms, 0, 1400);
   const Signal zero(src.size(), 0.0f);
-  cv::BloomParams p;
-  gBloom.reset();
-  const Trace t = trace(gBloom, zero, keyOver(ms, {{0, 400}, {400 + gapMs, 1400}}), p, &src);
+  cv::ChatterParams p;
+  gChatter.reset();
+  const Trace t = trace(gChatter, zero, keyOver(ms, {{0, 400}, {400 + gapMs, 1400}}), p, &src);
   HoldRun h;
   for (size_t i = 1; i < t.word.size(); ++i) h.words += t.word[i] && !t.word[i - 1] ? 1 : 0;
   h.words += t.word[0] ? 1 : 0;
@@ -1212,18 +1212,18 @@ double tailStep(bool move) {
   const Signal src = vowel(ms, 0, 400);
   const Signal zero(src.size(), 0.0f);
   Signal out(src.size());
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.keyFromGate = true;
   p.amount = 1.0f;
   p.lengthMs = 3000.0f;
-  gBloom.reset();
+  gChatter.reset();
   for (size_t i = 0; i < src.size(); i += cv::kBlock) {
     if (move) {
       const bool high = (i / (40 * kMs) % 2) == 0;
       p.amount = high ? 1.0f : 0.3f;
       p.lengthMs = high ? 3000.0f : 1500.0f;
     }
-    gBloom.process(&zero[i], &src[i], &out[i], cv::kBlock, p, i < static_cast<size_t>(400 * kMs));
+    gChatter.process(&zero[i], &src[i], &out[i], cv::kBlock, p, i < static_cast<size_t>(400 * kMs));
   }
   double step = 0.0;
   for (size_t i = static_cast<size_t>(450 * kMs); i < static_cast<size_t>(2500 * kMs); ++i)
@@ -1242,23 +1242,23 @@ bool testKnobMoves() {
 // whether each equals the source through the 11 kHz low-pass and the pass window, starting clear at its
 // cut clock. The word runs to a dozen points and the slices that hold a finished cut are read.
 int slicesMatchSource(const Signal& in, const Signal& src, bool& match) {
-  cv::BloomParams q;
+  cv::ChatterParams q;
   q.keyFromGate = true;
   Signal y(in.size());
   int checked = 0;
   for (int stopMs = 400; stopMs < 700; stopMs += 25) {
-    gBloom.reset();
-    for (size_t i = 0; i < static_cast<size_t>(stopMs) * kMs; ++i) gBloom.process(&in[i], &src[i], &y[i], 1, q, true);
-    for (int slot = 0; slot < cv::Bloom::kSlices; ++slot) {
-      if (!gBloom.sliceValid(slot)) continue;
+    gChatter.reset();
+    for (size_t i = 0; i < static_cast<size_t>(stopMs) * kMs; ++i) gChatter.process(&in[i], &src[i], &y[i], 1, q, true);
+    for (int slot = 0; slot < cv::Chatter::kSlices; ++slot) {
+      if (!gChatter.sliceValid(slot)) continue;
       ++checked;
-      const uint32_t cut = gBloom.sliceCutAt(slot);
+      const uint32_t cut = gChatter.sliceCutAt(slot);
       cv::Biquad lp;
-      lp.setLowPass(cv::Bloom::kLowpassHz, cv::Bloom::kLowpassQ);
-      const int len = gBloom.sliceLen(slot);
+      lp.setLowPass(cv::Chatter::kLowpassHz, cv::Chatter::kLowpassQ);
+      const int len = gChatter.sliceLen(slot);
       for (int j = 0; j < len; ++j) {
         const double want = lp.run(src[cut + static_cast<uint32_t>(j)]) * passWindowAt(j, len);
-        if (std::fabs(gBloom.sliceData(slot)[j] - want) > 1e-5) match = false;
+        if (std::fabs(gChatter.sliceData(slot)[j] - want) > 1e-5) match = false;
       }
     }
   }
@@ -1270,15 +1270,15 @@ bool testSource() {
   const Signal in = vowel(ms, 0, 1100);
   const Signal src = sine(ms, {{0, 1100, 0.4f}}, 330.0);
   const std::vector<char> key = keyOver(ms, 0, 1000);
-  cv::BloomParams p;
-  gBloom.reset();
-  const Trace split = trace(gBloom, in, key, p, &src);
+  cv::ChatterParams p;
+  gChatter.reset();
+  const Trace split = trace(gChatter, in, key, p, &src);
   bool match = true;
   const int checked = slicesMatchSource(in, src, match);
 
   // Before the first slice plays the output is the dry input, whatever `src` is.
-  gBloom.reset();
-  const Trace same = trace(gBloom, in, key, p);
+  gChatter.reset();
+  const Trace same = trace(gChatter, in, key, p);
   bool dry = true;
   for (int i = 0; i < 100 * kMs; ++i)
     if (split.out[static_cast<size_t>(i)] != same.out[static_cast<size_t>(i)]) dry = false;
@@ -1287,11 +1287,11 @@ bool testSource() {
 
   // A call with src == in is the call without it.
   p.keyFromGate = true;
-  gBloom.reset();
+  gChatter.reset();
   Signal a(in.size()), b(in.size());
-  gBloom.process(in.data(), a.data(), static_cast<int>(in.size()), p, true);
-  gBloom.reset();
-  gBloom.process(in.data(), in.data(), b.data(), static_cast<int>(in.size()), p, true);
+  gChatter.process(in.data(), a.data(), static_cast<int>(in.size()), p, true);
+  gChatter.reset();
+  gChatter.process(in.data(), in.data(), b.data(), static_cast<int>(in.size()), p, true);
   const bool equalCall = a == b;
   return report("source", match && checked >= 12 && dry && d > 0.05 && equalCall,
                 "%.0f finished slices equal the source at their cut clock: %.0f; output before the first loop is the dry input's, and the loop follows the source: %.0f; src == in equals the short call: %.0f",
@@ -1310,8 +1310,8 @@ HeldTone runHeldTone(uint32_t limit) {
   const int ms = 4500;
   const float quiet = 0.5f * std::pow(10.0f, -20.0f / 20.0f);
   const Signal in = sine(ms, {{0, 300, 0.5f}, {300, 4400, quiet}});
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 4400), cv::BloomParams{});
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 4400), cv::ChatterParams{});
   HeldTone h;
   for (size_t i = 0; i < in.size(); ++i)
     if (t.seq[kWord][i] != 0) h.worstAge = std::max<uint32_t>(h.worstAge, static_cast<uint32_t>(i) - t.cut[kWord][i]);
@@ -1340,10 +1340,10 @@ LongTail runLongTail(double lengthMs, uint32_t limit) {
   LongTail r;
   const int span = 7000;
   const Signal in = vowel(span, 0, 900);
-  cv::BloomParams q;
+  cv::ChatterParams q;
   q.lengthMs = static_cast<float>(lengthMs);
-  gBloom.reset();
-  const Trace u = trace(gBloom, in, keyOver(span, 0, 800), q);
+  gChatter.reset();
+  const Trace u = trace(gChatter, in, keyOver(span, 0, 800), q);
   const int w = fallAfter(u.word, 0);
   if (w < 0) {
     r.ok = false;
@@ -1386,13 +1386,13 @@ bool testAgeLimit() {
 bool testLoopUnderWord() {
   const int ms = 1400;
   const Signal in = vowel(ms, 0, 500);
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 500), cv::BloomParams{});
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 500), cv::ChatterParams{});
   const int w = fallAfter(t.word, 0);
   const int first = firstPlay(t, kWord, 0);
   if (w < 0 || first < 0 || first >= w) return report("loop-under-word", false, "no slice played under the word (%.0f)", 0.0);
   const double wet = wetAt(0.5);
-  const double lengthMs = cv::BloomParams{}.lengthMs;
+  const double lengthMs = cv::ChatterParams{}.lengthMs;
   const bool loud = t.total[static_cast<size_t>(first + 5 * kMs)] > 0.99 * wet;
   const bool carries = t.total[static_cast<size_t>(w + 245)] > 0.95 * wet * std::exp(-245.0 / (lengthMs * kMs)) && t.loop[static_cast<size_t>(w)];
   return report("loop-under-word", loud && carries, "first slice at %.1f ms, gain at its 5 ms %.3f (wet %.3f), gain 5 ms after the word %.3f",
@@ -1404,25 +1404,25 @@ bool testLoopUnderWord() {
 bool testOwnKey() {
   auto amp = [](double db) { return static_cast<float>(std::pow(10.0, db / 20.0)); };
   auto wordAfter = [&](double db, int lenMs) {
-    gBloom.reset();
-    cv::BloomParams p;
+    gChatter.reset();
+    cv::ChatterParams p;
     const Signal in = square(lenMs, {{0, lenMs, amp(db)}});
     float out[cv::kBlock];
-    for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) gBloom.process(&in[i], out, cv::kBlock, p);
-    return gBloom.inWord();
+    for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) gChatter.process(&in[i], out, cv::kBlock, p);
+    return gChatter.inWord();
   };
   const bool loud = wordAfter(-40.0, 20);
   const bool quiet = !wordAfter(-50.0, 20);
   const bool between = !wordAfter(-46.0, 20);
 
-  gBloom.reset();
-  cv::BloomParams p;
+  gChatter.reset();
+  cv::ChatterParams p;
   const Signal in = square(600, {{0, 100, amp(-40.0)}, {100, 300, amp(-47.0)}});
   float out[cv::kBlock];
   int closed = -1;
   for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
-    gBloom.process(&in[static_cast<size_t>(i)], out, cv::kBlock, p);
-    if (i >= 100 * kMs && !gBloom.inWord() && closed < 0) closed = i;
+    gChatter.process(&in[static_cast<size_t>(i)], out, cv::kBlock, p);
+    if (i >= 100 * kMs && !gChatter.inWord() && closed < 0) closed = i;
   }
   const bool holds = closed >= 300 * kMs + 50 * kMs - 2 * cv::kBlock && closed <= 300 * kMs + 50 * kMs + 2 * cv::kBlock;
   return report("own-key", loud && quiet && between && holds,
@@ -1435,8 +1435,8 @@ bool testOwnKey() {
 bool testNoClicks() {
   const int ms = 1200;
   const Signal in = vowel(ms, 0, 1000);
-  gBloom.reset();
-  const Trace t = trace(gBloom, in, keyOver(ms, 0, 1000), cv::BloomParams{});
+  gChatter.reset();
+  const Trace t = trace(gChatter, in, keyOver(ms, 0, 1000), cv::ChatterParams{});
   const std::vector<Splice> sp = splicesOf(t, kWord);
   std::vector<char> near(t.out.size(), 0);
   for (const Splice& s : sp)
@@ -1461,18 +1461,18 @@ bool testDryUnity() {
   const Signal silent(in.size(), 0.0f);
   bool dryExact = true;
   for (const float amount : {0.25f, 0.5f, 1.0f}) {
-    cv::BloomParams p;
+    cv::ChatterParams p;
     p.amount = amount;
-    gBloom.reset();
-    const Trace t = trace(gBloom, in, keyOver(ms, 0, 1200), p, &silent);
+    gChatter.reset();
+    const Trace t = trace(gChatter, in, keyOver(ms, 0, 1200), p, &silent);
     dryExact = dryExact && t.out == in;
   }
-  cv::BloomParams loud, quiet;
+  cv::ChatterParams loud, quiet;
   quiet.tuning.trimDb = loud.tuning.trimDb - 6.0f;
-  gBloom.reset();
-  const Trace a = trace(gBloom, in, keyOver(ms, 0, 1200), loud);
-  gBloom.reset();
-  const Trace b = trace(gBloom, in, keyOver(ms, 0, 1200), quiet);
+  gChatter.reset();
+  const Trace a = trace(gChatter, in, keyOver(ms, 0, 1200), loud);
+  gChatter.reset();
+  const Trace b = trace(gChatter, in, keyOver(ms, 0, 1200), quiet);
   const double half = std::pow(10.0, -6.0 / 20.0);
   double worst = 0.0, wet = 0.0;
   for (size_t i = 0; i < in.size(); ++i) {
@@ -1493,24 +1493,24 @@ bool testDeterminism() {
   const int ms = 4000;
   const Signal in = vowel(ms, 100, 3500);
   const std::vector<char> key = keyOver(ms, {{100, 700}, {1200, 1800}, {2300, 2900}});
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.lengthMs = 1000.0f;
-  gBloom.reset();
-  const Trace a = trace(gBloom, in, key, p);
-  gBloom.reset();
-  const Trace b = trace(gBloom, in, key, p);
+  gChatter.reset();
+  const Trace a = trace(gChatter, in, key, p);
+  gChatter.reset();
+  const Trace b = trace(gChatter, in, key, p);
 
   bool chunked = true;
   Signal ref;
   const int sizes[4] = {1, 7, 64, 1000};
   for (int c : sizes) {
-    gBloom.reset();
-    cv::BloomParams q;
+    gChatter.reset();
+    cv::ChatterParams q;
     q.keyFromGate = true;
     Signal out(in.size());
     for (size_t i = 0; i < in.size(); i += static_cast<size_t>(c)) {
       const int n = static_cast<int>(in.size() - i < static_cast<size_t>(c) ? in.size() - i : static_cast<size_t>(c));
-      gBloom.process(&in[i], &out[i], n, q, true);
+      gChatter.process(&in[i], &out[i], n, q, true);
     }
     if (ref.empty()) ref = out;
     else if (!sameBytes(ref, out)) chunked = false;
@@ -1524,13 +1524,13 @@ bool testDeterminism() {
 // which each call size divides, so it falls on a call boundary.
 Signal renderInCalls(const Signal& x, int call) {
   Signal out(x.size());
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.keyFromGate = true;
-  gBloom.reset();
+  gChatter.reset();
   for (size_t i = 0; i < x.size(); i += static_cast<size_t>(call)) {
     if (i == 112000) p.amount = 0.9f;
     if (i == 168000) p.lengthMs = 1500.0f;
-    gBloom.process(&x[i], &out[i], call, p, i >= 56000 && i < 224000);
+    gChatter.process(&x[i], &out[i], call, p, i >= 56000 && i < 224000);
   }
   return out;
 }
@@ -1557,15 +1557,15 @@ bool chunksAgree(const Signal& clips, int seed, bool gateKey) {
   Signal ref;
   for (const int call : {64, 128, 192, 384}) {
     Signal out(groups * 384);
-    cv::BloomParams p;
+    cv::ChatterParams p;
     p.keyFromGate = gateKey;
-    gBloom.reset();
+    gChatter.reset();
     for (size_t i = 0; i < out.size(); i += static_cast<size_t>(call)) {
       const size_t g = i / 384;
       p.amount = amount[g];
       p.lengthMs = length[g];
       p.on = on[g] != 0;
-      gBloom.process(&clips[i], &out[i], call, p, key[g] != 0);
+      gChatter.process(&clips[i], &out[i], call, p, key[g] != 0);
     }
     if (ref.empty()) ref = out;
     else if (!sameBytes(ref, out)) return false;
@@ -1631,14 +1631,14 @@ bool tracesMatch(const Trace& zero, const Trace& moved, uint32_t off) {
 
 // Renders in calls of `call` samples from a clock that starts at `start`, the gate key read at the first
 // sample of each call.
-Signal renderFrom(const Signal& in, const std::vector<char>& key, cv::BloomParams p, uint32_t start, int call) {
+Signal renderFrom(const Signal& in, const std::vector<char>& key, cv::ChatterParams p, uint32_t start, int call) {
   p.keyFromGate = true;
-  gBloom.reset();
-  gBloom.startClockAt(start);
+  gChatter.reset();
+  gChatter.startClockAt(start);
   Signal out(in.size());
   for (size_t i = 0; i < in.size(); i += static_cast<size_t>(call)) {
     const int n = static_cast<int>(in.size() - i < static_cast<size_t>(call) ? in.size() - i : static_cast<size_t>(call));
-    gBloom.process(&in[i], &out[i], n, p, key[i] != 0);
+    gChatter.process(&in[i], &out[i], n, p, key[i] != 0);
   }
   return out;
 }
@@ -1651,7 +1651,7 @@ bool testClockWrap() {
   struct Program {
     Signal in;
     std::vector<char> key;
-    cv::BloomParams p;
+    cv::ChatterParams p;
     std::vector<int> wrapAtSmp;  // samples from the start to the wrap
   };
   std::vector<Program> programs(2);
@@ -1675,14 +1675,14 @@ bool testClockWrap() {
   bool ok = true;
   for (Program& g : programs) {
     g.p.keyFromGate = true;
-    gBloom.reset();
-    const Trace zero = trace(gBloom, g.in, g.key, g.p);
+    gChatter.reset();
+    const Trace zero = trace(gChatter, g.in, g.key, g.p);
     const Signal zero64 = renderFrom(g.in, g.key, g.p, 0, 64);
     for (const int wrap : g.wrapAtSmp) {
       const uint32_t start = 0u - static_cast<uint32_t>(wrap);
-      gBloom.reset();
-      gBloom.startClockAt(start);
-      const Trace moved = trace(gBloom, g.in, g.key, g.p);
+      gChatter.reset();
+      gChatter.startClockAt(start);
+      const Trace moved = trace(gChatter, g.in, g.key, g.p);
       ok = ok && tracesMatch(zero, moved, start) && sameBytes(zero64, renderFrom(g.in, g.key, g.p, start, 64));
       ++runs;
     }
@@ -1692,20 +1692,20 @@ bool testClockWrap() {
 
 // Settled off is a plain copy, tested with ==, from reset and after a running stage switches off.
 bool offIsCopy(const Signal& in, bool& wasWet) {
-  cv::BloomParams off;
+  cv::ChatterParams off;
   off.on = false;
   off.keyFromGate = true;
   Signal out(in.size());
-  gBloom.reset();
-  gBloom.process(in.data(), out.data(), static_cast<int>(in.size()), off, true);
+  gChatter.reset();
+  gChatter.process(in.data(), out.data(), static_cast<int>(in.size()), off, true);
   const bool fromReset = out == in;
-  cv::BloomParams on;
+  cv::ChatterParams on;
   on.keyFromGate = true;
-  gBloom.reset();
+  gChatter.reset();
   const size_t half = 1000 * kMs;
-  gBloom.process(in.data(), out.data(), static_cast<int>(half), on, true);
-  wasWet = gBloom.looping();
-  gBloom.process(in.data() + half, out.data() + half, static_cast<int>(in.size() - half), off, true);
+  gChatter.process(in.data(), out.data(), static_cast<int>(half), on, true);
+  wasWet = gChatter.looping();
+  gChatter.process(in.data() + half, out.data() + half, static_cast<int>(in.size() - half), off, true);
   bool tailCopy = true;
   for (size_t i = 2000 * kMs; i < in.size(); ++i)
     if (out[i] != in[i]) tailCopy = false;
@@ -1715,20 +1715,20 @@ bool offIsCopy(const Signal& in, bool& wasWet) {
 // A tail fading under a new word and the new word itself, with a slice each, then switched off: both
 // stop and the output is the input.
 bool bothVoicesOff(const Signal& two, bool& bothRan) {
-  cv::BloomParams a;
+  cv::ChatterParams a;
   a.keyFromGate = true;
   a.lengthMs = 2000.0f;
   Signal out(two.size());
-  gBloom.reset();
-  for (size_t i = 0; i < 900 * kMs; ++i) gBloom.process(&two[i], &out[i], 1, a, i < 400 * kMs || i >= 700 * kMs);
-  bothRan = gBloom.voiceOn(kWord) && gBloom.voiceOn(kFade);
+  gChatter.reset();
+  for (size_t i = 0; i < 900 * kMs; ++i) gChatter.process(&two[i], &out[i], 1, a, i < 400 * kMs || i >= 700 * kMs);
+  bothRan = gChatter.voiceOn(kWord) && gChatter.voiceOn(kFade);
   a.on = false;
-  gBloom.process(two.data() + 900 * kMs, out.data() + 900 * kMs, 2100 * kMs, a, true);
+  gChatter.process(two.data() + 900 * kMs, out.data() + 900 * kMs, 2100 * kMs, a, true);
   bool copy = true;
   for (size_t i = 2800 * kMs; i < two.size(); ++i)
     if (out[i] != two[i]) copy = false;
-  bool stopped = !gBloom.looping() && !gBloom.inWord();
-  for (int k = 0; k < kVoices; ++k) stopped = stopped && !gBloom.voiceOn(k);
+  bool stopped = !gChatter.looping() && !gChatter.inWord();
+  for (int k = 0; k < kVoices; ++k) stopped = stopped && !gChatter.voiceOn(k);
   return copy && stopped;
 }
 
@@ -1738,14 +1738,14 @@ bool testSettledOff() {
   bool wasWet = false, bothRan = false;
   const bool copies = offIsCopy(in, wasWet);
   const bool twoOff = bothVoicesOff(vowel(ms, 0, 2800), bothRan);
-  cv::BloomParams zero;
+  cv::ChatterParams zero;
   zero.keyFromGate = true;
   zero.amount = 0.0f;
   Signal out(in.size());
-  gBloom.reset();
-  gBloom.process(in.data(), out.data(), static_cast<int>(in.size()), zero, true);
+  gChatter.reset();
+  gChatter.process(in.data(), out.data(), static_cast<int>(in.size()), zero, true);
   const bool knobZero = out == in;
-  return report("settled-off", copies && wasWet && bothRan && twoOff && knobZero && !gBloom.looping(),
+  return report("settled-off", copies && wasWet && bothRan && twoOff && knobZero && !gChatter.looping(),
                 "off from reset and after running == input, loop stopped: %.0f, word and fading tail off == input: %.0f, AMOUNT 0 == input: %.0f",
                 copies && wasWet ? 1.0 : 0.0, bothRan && twoOff ? 1.0 : 0.0, knobZero ? 1.0 : 0.0);
 }
@@ -1754,23 +1754,23 @@ bool testSettledOff() {
 bool testToggleAndRange() {
   const int ms = 1500;
   const Signal in = vowel(ms, 0, 1200);
-  cv::BloomParams p;
+  cv::ChatterParams p;
   p.keyFromGate = true;
-  gBloom.reset();
+  gChatter.reset();
   Signal out(in.size());
-  gBloom.process(in.data(), out.data(), 500 * kMs, p, true);
-  const int takenBefore = gBloom.taken();
+  gChatter.process(in.data(), out.data(), 500 * kMs, p, true);
+  const int takenBefore = gChatter.taken();
   p.on = false;
-  gBloom.process(in.data() + 500 * kMs, out.data() + 500 * kMs, 20 * kMs, p, true);
+  gChatter.process(in.data() + 500 * kMs, out.data() + 500 * kMs, 20 * kMs, p, true);
   p.on = true;
-  gBloom.process(in.data() + 520 * kMs, out.data() + 520 * kMs, 100 * kMs, p, true);
-  const bool keeps = gBloom.looping() && gBloom.inWord() && gBloom.taken() >= takenBefore;
+  gChatter.process(in.data() + 520 * kMs, out.data() + 520 * kMs, 100 * kMs, p, true);
+  const bool keeps = gChatter.looping() && gChatter.inWord() && gChatter.taken() >= takenBefore;
 
   Signal loud(static_cast<size_t>(ms) * kMs);
   for (size_t i = 0; i < loud.size(); ++i) loud[i] = (i / 37) % 2 ? 4.0f : -4.0f;
-  gBloom.reset();
+  gChatter.reset();
   Signal y(loud.size());
-  gBloom.process(loud.data(), y.data(), static_cast<int>(loud.size()), p, true);
+  gChatter.process(loud.data(), y.data(), static_cast<int>(loud.size()), p, true);
   double peak = 0.0;
   bool finite = true;
   for (size_t i = 0; i < y.size(); ++i) {
@@ -1783,21 +1783,21 @@ bool testToggleAndRange() {
 
 // Three slices of 3,840 samples and the small state around them.
 bool testStorage() {
-  const size_t slices = static_cast<size_t>(cv::Bloom::kSlices) * cv::Bloom::kSliceMax * sizeof(float);
-  return report("storage", cv::Bloom::kSlices == 3 && cv::Bloom::kSliceMax == 3840 && slices == 46080 && sizeof(cv::Bloom) < 48000,
-                "sizeof(Bloom) %.0f B, of which three slices of 3,840 samples %.0f B (<48,000 in all)", static_cast<double>(sizeof(cv::Bloom)),
+  const size_t slices = static_cast<size_t>(cv::Chatter::kSlices) * cv::Chatter::kSliceMax * sizeof(float);
+  return report("storage", cv::Chatter::kSlices == 3 && cv::Chatter::kSliceMax == 3840 && slices == 46080 && sizeof(cv::Chatter) < 48000,
+                "sizeof(Chatter) %.0f B, of which three slices of 3,840 samples %.0f B (<48,000 in all)", static_cast<double>(sizeof(cv::Chatter)),
                 static_cast<double>(slices));
 }
 
 bool testNoAlloc() {
   const Signal in = vowel(400, 0, 400);
-  gBloom.reset();
+  gChatter.reset();
   Signal out(in.size());
-  cv::BloomParams p;
+  cv::ChatterParams p;
   for (size_t i = 0; i < in.size(); i += cv::kBlock) {
     const int n = static_cast<int>(in.size() - i < static_cast<size_t>(cv::kBlock) ? in.size() - i : static_cast<size_t>(cv::kBlock));
     gInProcess = true;
-    gBloom.process(&in[i], &in[i], &out[i], n, p);
+    gChatter.process(&in[i], &in[i], &out[i], n, p);
     gInProcess = false;
   }
   return report("no-alloc", true, "%.0f allocations in process()", 0.0);
@@ -1806,7 +1806,7 @@ bool testNoAlloc() {
 // A scripted history: key phrases and gaps, AMOUNT and LENGTH steps, and brief toggle-offs.
 struct History {
   Rng r;
-  cv::BloomParams p;
+  cv::ChatterParams p;
   bool keyOn = false;
   int mode = 0;
   long keyUntil = 0, paramUntil = 0, toggleUntil;
@@ -1844,16 +1844,16 @@ const char* voiceFault() {
   uint32_t seen[kVoices];
   int playing = 0;
   for (int k = 0; k < kVoices; ++k) {
-    const float g = gBloom.voiceGain(k);
+    const float g = gChatter.voiceGain(k);
     if (!std::isfinite(g) || g < 0.0f || g > 0.8f) return "voice gain out of 0..0.8";
-    if (!gBloom.voiceOn(k) && g != 0.0f) return "off voice with a gain";
-    const uint32_t seq = gBloom.playingSeq(k);
+    if (!gChatter.voiceOn(k) && g != 0.0f) return "off voice with a gain";
+    const uint32_t seq = gChatter.playingSeq(k);
     if (seq == 0) continue;
     for (int j = 0; j < playing; ++j)
       if (seen[j] == seq) return "one slice played by two voices";
     seen[playing++] = seq;
   }
-  return gBloom.looping() == (playing > 0) ? nullptr : "looping() differs from the voices";
+  return gChatter.looping() == (playing > 0) ? nullptr : "looping() differs from the voices";
 }
 
 struct FuzzStats {
@@ -1866,7 +1866,7 @@ struct FuzzStats {
 // knobs hold still, and every tail must end within 5.5 s.
 void fuzzSeed(int seed, bool unit, int seconds, const Signal& clips, FuzzStats& st) {
   History h(seed);
-  gBloom.reset();
+  gChatter.reset();
   const Signal zero(256, 0.0f);
   Signal src(256), out(256);
   size_t srcPos = static_cast<size_t>(h.r.range(0, static_cast<int>(clips.size()) - 1));
@@ -1884,7 +1884,7 @@ void fuzzSeed(int seed, bool unit, int seconds, const Signal& clips, FuzzStats& 
     const int n = unit ? 1 : (h.r.uni() < 0.2 ? h.r.range(1, 200) : 64);
     for (int i = 0; i < n; ++i) src[static_cast<size_t>(i)] = clips[(srcPos + static_cast<size_t>(i)) % clips.size()];
     srcPos = (srcPos + static_cast<size_t>(n)) % clips.size();
-    gBloom.process(zero.data(), src.data(), out.data(), n, h.p, h.keyOn);
+    gChatter.process(zero.data(), src.data(), out.data(), n, h.p, h.keyOn);
     done += n;
     if (voiceFault()) ++st.faults;
     for (int i = 0; i < n; ++i) {
@@ -1893,13 +1893,13 @@ void fuzzSeed(int seed, bool unit, int seconds, const Signal& clips, FuzzStats& 
     }
     for (int k = 0; k < kVoices; ++k) {
       const size_t j = static_cast<size_t>(k);
-      const bool continuing = unit && seq[j] != 0 && gBloom.playingSeq(k) == seq[j];
-      if (continuing && std::fabs(gBloom.voiceGain(k) - gain[j]) > 0.0035f) ++st.jumps;
-      gain[j] = gBloom.voiceGain(k);
-      seq[j] = gBloom.voiceOn(k) ? gBloom.playingSeq(k) : 0u;
+      const bool continuing = unit && seq[j] != 0 && gChatter.playingSeq(k) == seq[j];
+      if (continuing && std::fabs(gChatter.voiceGain(k) - gain[j]) > 0.0035f) ++st.jumps;
+      gain[j] = gChatter.voiceGain(k);
+      seq[j] = gChatter.voiceOn(k) ? gChatter.playingSeq(k) : 0u;
     }
   }
-  st.tailsLeft += gBloom.looping() || gBloom.inWord() ? 1 : 0;
+  st.tailsLeft += gChatter.looping() || gChatter.inWord() ? 1 : 0;
 }
 
 // Random key, knob and toggle histories on the clips, in calls of 1 to 200 samples and one sample at a

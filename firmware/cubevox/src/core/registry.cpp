@@ -12,8 +12,8 @@
 namespace {
 
 constexpr int kKeyPositions = cv::kKeyCount;
-constexpr int kSemitoneMin = -cv::OctaveVoice::kMaxSemis;
-constexpr int kSemitoneMax = cv::OctaveVoice::kMaxSemis;
+constexpr int kSemitoneMin = -cv::PitchShiftVoice::kMaxSemis;
+constexpr int kSemitoneMax = cv::PitchShiftVoice::kMaxSemis;
 constexpr int kSemitonePositions = kSemitoneMax - kSemitoneMin + 1;
 static_assert(kSemitonePositions == 25, "SEMITONES has 25 positions, -12 to +12");
 constexpr int kFormantShiftMin = -cv::kFormantMaxShiftSt;
@@ -38,7 +38,7 @@ constexpr KnobDesc kFormantShift = {"SHIFT", KnobKind::Stepped, kFormantShiftPos
                                     kFormantShiftMax, "st"};
 constexpr KnobDesc kFollowerRange = {"RANGE", KnobKind::Continuous, 0, cv::kFollowerMinRangeSt,
                                      cv::kFollowerMaxRangeSt, "st", Curve::ZeroAtNoon};
-constexpr KnobDesc kBloomLength = {"LENGTH", KnobKind::Continuous, 0, cv::Bloom::kLengthMinMs, cv::Bloom::kLengthMaxMs, "ms",
+constexpr KnobDesc kChatterLength = {"LENGTH", KnobKind::Continuous, 0, cv::Chatter::kLengthMinMs, cv::Chatter::kLengthMaxMs, "ms",
                                  Curve::Log};
 
 // Knobs are listed in knob order, A then B. Knob A is the upper pot of the slot and knob B the lower.
@@ -52,9 +52,10 @@ constexpr std::array<CardDesc, kCardCount> kCards = {{
      {{"Key", KnobKind::Stepped, kKeyPositions, 0.0f, kKeyPositions - 1, "", Curve::Linear, cv::kKeyName.data()},
       kResponse},
      Group::Pitch, costs::kAutotune},
-    {Card::Octave, "octave", "Octave", Engine::Octave, 2,
+    // The ids "octave" and "formant" are the words the layout record stores; they stay as they are.
+    {Card::PitchShift, "octave", "Pitch Shift", Engine::PitchShift, 2,
      {{"Semitones", KnobKind::Stepped, kSemitonePositions, kSemitoneMin, kSemitoneMax, "st"}, kPercent("Mix")},
-     Group::Pitch, costs::kOctave},
+     Group::Pitch, costs::kPitchShift},
     {Card::Unison, "unison", "Unison", Engine::Unison, 2, {kPercent("Rate"), kPercent("Depth")}, Group::None,
      costs::kUnison},
     {Card::Slapback, "slapback", "Echo", Engine::Slapback, 2, {kSlapbackTime, kPercent("AMOUNT")}, Group::None,
@@ -66,15 +67,17 @@ constexpr std::array<CardDesc, kCardCount> kCards = {{
      Group::Reverb, costs::kReverbSpring},
     {Card::ReverbChasm, "reverb_chasm", "Chasm Reverb", Engine::Reverb, 2, {kPercent("Time"), kPercent("Mix")},
      Group::Reverb, costs::kReverbChasm},
-    {Card::Crowd, "crowd", "Mob", Engine::Crowd, 2,
+    // The id "crowd" is the word the layout record stores; it stays as it is.
+    {Card::Mob, "crowd", "Mob", Engine::Mob, 2,
      {kPercent("DIVERGE"),
       {"VOICES", KnobKind::Stepped, cv::kVoicesSteps, 0.0f, cv::kVoicesSteps - 1, "", Curve::Linear,
        cv::kVoicesName.data()}},
-     Group::Pitch, costs::kCrowd},
-    {Card::Formant, "formant", "Formant", Engine::Formant, 2, {kFormantShift, kPercent("MIX")}, Group::Pitch,
-     costs::kFormant},
+     Group::Pitch, costs::kMob},
+    {Card::FormantShift, "formant", "Formant Shift", Engine::Formant, 2, {kFormantShift, kPercent("MIX")}, Group::Pitch,
+     costs::kFormantShift},
     {Card::Lofi, "lofi", "Lo-fi", Engine::Lofi, 2, {kPercent("TONE"), kPercent("AMOUNT")}, Group::None, costs::kLofi},
-    {Card::Bloom, "bloom", "Chatter", Engine::Bloom, 2, {kBloomLength, kPercent("AMOUNT")}, Group::None, costs::kBloom},
+    // The id "bloom" is the word the layout record stores; it stays as it is.
+    {Card::Chatter, "bloom", "Chatter", Engine::Chatter, 2, {kChatterLength, kPercent("AMOUNT")}, Group::None, costs::kChatter},
     {Card::FormantFollower, "formant_follow", "Apraxia", Engine::Formant, 2, {kPercent("SENSITIVITY"), kFollowerRange},
      Group::Pitch, costs::kFormantFollower},
     {Card::Growl, "growl", "Deepthroat", Engine::Growl, 2, {kPercent("GROWL"), kPercent("MIX")}, Group::Pitch, costs::kGrowl},
@@ -119,7 +122,7 @@ void applyAutotuneKnob(int knob, float v, cv::AutotuneParams& a) {
   }
 }
 
-void applyOctaveKnob(int knob, float v, cv::OctaveParams& o) {
+void applyPitchShiftKnob(int knob, float v, cv::PitchShiftParams& o) {
   if (knob == 0) {
     o.semitones = kSemitoneMin + static_cast<int>(v);
   } else {
@@ -151,7 +154,7 @@ void applyDistortionKnob(int knob, float v, cv::DistortionParams& d) {
   }
 }
 
-void applyCrowdKnob(int knob, float v, cv::CrowdParams& d) {
+void applyMobKnob(int knob, float v, cv::MobParams& d) {
   if (knob == 0) {
     d.width = v;
   } else {
@@ -159,7 +162,7 @@ void applyCrowdKnob(int knob, float v, cv::CrowdParams& d) {
   }
 }
 
-void applyFormantKnob(int knob, float v, cv::FormantParams& f) {
+void applyFormantShiftKnob(int knob, float v, cv::FormantParams& f) {
   if (knob == 0) {
     f.shiftSt = kFormantShiftMin + static_cast<int>(v);
   } else {
@@ -186,9 +189,9 @@ void applyLofiKnob(int knob, float v, cv::LofiParams& l) {
   }
 }
 
-void applyBloomKnob(int knob, float v, cv::BloomParams& b) {
+void applyChatterKnob(int knob, float v, cv::ChatterParams& b) {
   if (knob == 0) {
-    b.lengthMs = knobValue(kBloomLength, v);
+    b.lengthMs = knobValue(kChatterLength, v);
   } else {
     b.amount = v;
   }
@@ -261,7 +264,7 @@ void applyKnob(Card c, int knob, float v, ChainParams& out) {
     case Card::InputGate: applyGateKnob(knob, v, out.inputGate, kInputThreshold, kInputDecay); break;
     case Card::Gate: applyGateKnob(knob, v, out.gate, kThreshold, kDecay); break;
     case Card::Autotune: applyAutotuneKnob(knob, v, out.pitchCards.autotune); break;
-    case Card::Octave: applyOctaveKnob(knob, v, out.pitchCards.octave); break;
+    case Card::PitchShift: applyPitchShiftKnob(knob, v, out.pitchCards.pitchShift); break;
     case Card::Unison: applyUnisonKnob(knob, v, out.unison); break;
     case Card::Slapback: applySlapbackKnob(knob, v, out.slapback); break;
     case Card::Distortion: applyDistortionKnob(knob, v, out.distortion); break;
@@ -269,10 +272,10 @@ void applyKnob(Card c, int knob, float v, ChainParams& out) {
     case Card::ReverbChasm:
       applyReverbKnob(knob, v, out.reverb);
       break;
-    case Card::Crowd: applyCrowdKnob(knob, v, out.crowd); break;
-    case Card::Formant: applyFormantKnob(knob, v, out.pitchCards.formant); break;
+    case Card::Mob: applyMobKnob(knob, v, out.mob); break;
+    case Card::FormantShift: applyFormantShiftKnob(knob, v, out.pitchCards.formant); break;
     case Card::Lofi: applyLofiKnob(knob, v, out.lofi); break;
-    case Card::Bloom: applyBloomKnob(knob, v, out.bloom); break;
+    case Card::Chatter: applyChatterKnob(knob, v, out.chatter); break;
     case Card::FormantFollower: applyFollowerKnob(knob, v, out); break;
     case Card::Growl: applyGrowlKnob(knob, v, out.growl); break;
     case Card::Empty:
@@ -284,17 +287,17 @@ void applyToggle(Card c, bool on, ChainParams& out) {
   switch (c) {
     case Card::InputGate: out.inputGate.on = on; break;
     case Card::Autotune: out.pitchCards.autotune.on = on; break;
-    case Card::Octave: out.pitchCards.octave.on = on; break;
+    case Card::PitchShift: out.pitchCards.pitchShift.on = on; break;
     case Card::Unison: out.unison.on = on; break;
     case Card::Slapback: out.slapback.on = on; break;
     case Card::Distortion: out.distortion.on = on; break;
     case Card::Gate: out.gate.on = on; break;
     case Card::ReverbSpring:
     case Card::ReverbChasm: out.reverb.on = on; break;
-    case Card::Crowd: out.crowd.on = on; break;
-    case Card::Formant: out.pitchCards.formant.on = on; break;
+    case Card::Mob: out.mob.on = on; break;
+    case Card::FormantShift: out.pitchCards.formant.on = on; break;
     case Card::Lofi: out.lofi.on = on; break;
-    case Card::Bloom: out.bloom.on = on; break;
+    case Card::Chatter: out.chatter.on = on; break;
     case Card::FormantFollower: out.pitchCards.formant.on = on; break;
     case Card::Growl: out.growl.on = on; break;
     case Card::Empty:
@@ -306,7 +309,7 @@ void applyPlacement(Card c, ChainParams& out) {
   if (c == Card::ReverbSpring) out.reverb.engine = cv::kReverbSpring;
   if (c == Card::ReverbChasm) out.reverb.engine = cv::kReverbChasm;
   // The Chatter card takes its word key from the Input gate's detector whenever that card is placed.
-  if (c == Card::InputGate) out.bloom.keyFromGate = true;
+  if (c == Card::InputGate) out.chatter.keyFromGate = true;
   // Apraxia's envelope sets the Formant voice's SHIFT, through the toggle's fade too.
   if (c == Card::FormantFollower) out.follower.placed = true;
 }

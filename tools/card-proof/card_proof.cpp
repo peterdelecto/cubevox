@@ -50,7 +50,7 @@ struct Example {
   const char* unit;
 };
 
-const Example kOctave = {3, "OCTAVE", {"SEMITONES", "MIX"}, 0, "-12", "ST"};
+const Example kPitchShift = {3, "PITCH SHIFT", {"SEMITONES", "MIX"}, 0, "-12", "ST"};
 const Example kSpring = {7, "SPRING REVERB", {"MIX", "TIME"}, 1, "1000", "MS"};
 const Example kGate = {2, "INPUT GATE", {"THRESHOLD", "DECAY"}, 0, "-24", "DB"};
 
@@ -492,25 +492,25 @@ int main(int argc, char** argv) {
     const float springP[2] = {0.65f, 1.0f};
     const char* tune[2] = {"KEY", "RESPONSE"};
     const float tuneP[2] = {0.6f, 0.3f};
-    scenes.push_back(drawn("D", "small slot number in the strip, OCTAVE, SEMITONES moving", 'D', 3, "OCTAVE", oct, octP, 0, "-12", "ST", false, true));
+    scenes.push_back(drawn("D", "small slot number in the strip, PITCH SHIFT, SEMITONES moving", 'D', 3, "PITCH SHIFT", oct, octP, 0, "-12", "ST", false, true));
     scenes.push_back(drawn("Db", "small slot number, INPUT GATE, DECAY moving", 'D', 1, "INPUT GATE", gate, gateP, 1, "160", "MS", false, true));
     scenes.push_back(drawn("Dc", "small slot number, SPRING REVERB, TIME moving", 'D', 8, "SPRING REVERB", spring, springP, 1, "1000", "MS", false, true));
     scenes.push_back(drawn("Dd", "small slot number, AUTOTUNE, KEY moving", 'D', 2, "AUTOTUNE", tune, tuneP, 0, "F# / D#M", "", true, true));
-    scenes.push_back(drawn("DT", "small slot number, OCTAVE, toggle flipped off", 'D', 3, "OCTAVE", oct, octP, -1, "", "", false, false));
-    scenes.push_back(drawn("E", "big slot number, OCTAVE, SEMITONES moving", 'E', 3, "OCTAVE", oct, octP, 0, "-12", "ST", false, true));
+    scenes.push_back(drawn("DT", "small slot number, PITCH SHIFT, toggle flipped off", 'D', 3, "PITCH SHIFT", oct, octP, -1, "", "", false, false));
+    scenes.push_back(drawn("E", "big slot number, PITCH SHIFT, SEMITONES moving", 'E', 3, "PITCH SHIFT", oct, octP, 0, "-12", "ST", false, true));
     scenes.push_back(drawn("Eb", "big slot number, SPRING REVERB, TIME moving", 'E', 8, "SPRING REVERB", spring, springP, 1, "1000", "MS", false, true));
-    scenes.push_back(drawn("ET", "big slot number, OCTAVE, toggle flipped off", 'E', 3, "OCTAVE", oct, octP, -1, "", "", false, false));
+    scenes.push_back(drawn("ET", "big slot number, PITCH SHIFT, toggle flipped off", 'E', 3, "PITCH SHIFT", oct, octP, -1, "", "", false, false));
   } else if (argc > 3 && std::string(argv[3]) == "c2") {
     const char* oct[2] = {"SEMITONES", "MIX"};
     const char* gate[2] = {"THRESHOLD", "DECAY"};
     const char* spring[2] = {"MIX", "TIME"};
     const char* tune[2] = {"KEY", "RESPONSE"};
-    scenes.push_back(vstack("C2", "slot 3 OCTAVE, SEMITONES (A) moving, -12 ST, left-aligned", 3, "OCTAVE", oct, 0, "-12", "ST", false, false, false));
+    scenes.push_back(vstack("C2", "slot 3 PITCH SHIFT, SEMITONES (A) moving, -12 ST, left-aligned", 3, "PITCH SHIFT", oct, 0, "-12", "ST", false, false, false));
     scenes.push_back(vstack("C2b", "slot 2 INPUT GATE, DECAY (B) moving, 160 MS, left-aligned", 2, "INPUT GATE", gate, 1, "160", "MS", false, false, false));
     scenes.push_back(vstack("C2c", "slot 7 SPRING REVERB, TIME (B) moving, 1000 MS, left-aligned", 7, "SPRING REVERB", spring, 1, "1000", "MS", false, false, false));
     scenes.push_back(vstack("C2d", "slot 3 AUTOTUNE, KEY (A) moving, widest key value, left-aligned", 3, "AUTOTUNE", tune, 0, "F# / D#M", "", true, false, false));
-    scenes.push_back(vstack("C2T", "slot 3 OCTAVE, toggle touched, card name in the bar", 3, "OCTAVE", oct, -1, nullptr, "", false, false, true));
-    scenes.push_back(vstack("C2e", "slot 3 OCTAVE, SEMITONES moving, -12 ST, centred stack", 3, "OCTAVE", oct, 0, "-12", "ST", false, true, false));
+    scenes.push_back(vstack("C2T", "slot 3 PITCH SHIFT, toggle touched, card name in the bar", 3, "PITCH SHIFT", oct, -1, nullptr, "", false, false, true));
+    scenes.push_back(vstack("C2e", "slot 3 PITCH SHIFT, SEMITONES moving, -12 ST, centred stack", 3, "PITCH SHIFT", oct, 0, "-12", "ST", false, true, false));
     scenes.push_back(vstack("C2f", "slot 2 INPUT GATE, DECAY moving, 160 MS, centred stack", 2, "INPUT GATE", gate, 1, "160", "MS", false, true, false));
   } else if (argc > 3) {
     const char* oct[2] = {"SEMITONE", "MIX"};
@@ -519,26 +519,26 @@ int main(int argc, char** argv) {
     const char* spring[2] = {"MIX", "TIME"};
     const char* tune[2] = {"KEY", "RESPONSE"};
     const char* gateFull[2] = {"THRESHOLD", "DECAY"};
-    scenes.push_back(loosened("C1", "slot 3 OCTAVE, SEMITONE moving, -12 ST", 3, "OCTAVE", oct, 0, "-12", "ST", false));
+    scenes.push_back(loosened("C1", "slot 3 PITCH SHIFT, SEMITONE moving, -12 ST", 3, "PITCH SHIFT", oct, 0, "-12", "ST", false));
     scenes.push_back(loosened("C1b", "slot 2 INPUT GATE, THRESH moving, -24 DB", 2, "INPUT GATE", gate, 0, "-24", "DB", false));
     scenes.push_back(loosened("C1c", "slot 7 SPRING REVERB, TIME moving, 1000 MS", 7, "SPRING REVERB", spring, 1, "1000", "MS", false));
     scenes.push_back(loosened("C1d", "slot 3 AUTOTUNE, KEY moving, widest key value", 3, "AUTOTUNE", tune, 0, "F# / D#M", "", true));
     scenes.push_back(loosened("C1e", "slot 2 INPUT GATE, DECAY moving, 160 MS", 2, "INPUT GATE", gateRev, 1, "160", "MS", false));
-    scenes.push_back(loosened("C1T", "slot 3 OCTAVE, toggle touched, no name marked", 3, "OCTAVE", oct, -1, nullptr, "", false));
+    scenes.push_back(loosened("C1T", "slot 3 PITCH SHIFT, toggle touched, no name marked", 3, "PITCH SHIFT", oct, -1, nullptr, "", false));
     scenes.push_back(loosened("C1x", "slot 2 INPUT GATE, THRESHOLD untruncated, overruns its box", 2, "INPUT GATE", gateFull, 0, "-24", "DB", false));
   } else {
-  scenes.push_back(stackedBar("A0", "stacked, moving name in a bar", kOctave, false));
+  scenes.push_back(stackedBar("A0", "stacked, moving name in a bar", kPitchShift, false));
   scenes.push_back(stackedBar("A0b", "stacked, moving name in a bar (THRESHOLD)", kGate, false));
-  scenes.push_back(stackedSize("A1", "stacked, moving name in 9X12, other in 5x7", kOctave));
+  scenes.push_back(stackedSize("A1", "stacked, moving name in 9X12, other in 5x7", kPitchShift));
   scenes.push_back(stackedSize("A1b", "stacked, moving name in 9X12 (THRESHOLD, may overflow)", kGate));
-  scenes.push_back(stackedDither("A2", "stacked, name not moving thinned to a checkerboard", kOctave));
-  scenes.push_back(columns("B0", "two columns, name not moving thinned (owner sketch)", kOctave, true));
+  scenes.push_back(stackedDither("A2", "stacked, name not moving thinned to a checkerboard", kPitchShift));
+  scenes.push_back(columns("B0", "two columns, name not moving thinned (owner sketch)", kPitchShift, true));
   scenes.push_back(columns("B0b", "two columns, thinned, SPRING REVERB with 1000 MS", kSpring, true));
-  scenes.push_back(columns("B1", "two columns, moving name in a bar", kOctave, false));
-  scenes.push_back(bigSlot("C0", "big slot number, moving name in a bar", kOctave, false));
+  scenes.push_back(columns("B1", "two columns, moving name in a bar", kPitchShift, false));
+  scenes.push_back(bigSlot("C0", "big slot number, moving name in a bar", kPitchShift, false));
   scenes.push_back(bigSlot("C0b", "big slot number, SPRING REVERB with 1000 MS", kSpring, false));
-  scenes.push_back(stackedBar("A0T", "toggle touched, stacked layout, no name marked", kOctave, true));
-  scenes.push_back(bigSlot("C0T", "toggle touched, big slot layout, no name marked", kOctave, true));
+  scenes.push_back(stackedBar("A0T", "toggle touched, stacked layout, no name marked", kPitchShift, true));
+  scenes.push_back(bigSlot("C0T", "toggle touched, big slot layout, no name marked", kPitchShift, true));
   }
 
   FILE* raw = std::fopen(argv[1], "wb");

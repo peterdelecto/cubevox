@@ -25,11 +25,11 @@ Layout defaultLayout();
 int reverbSlot(const Layout& layout);
 
 // The slot that holds Unison or Mob, the first one when both are placed; -1 when neither is.
-int unisonCrowdSlot(const Layout& layout);
+int unisonMobSlot(const Layout& layout);
 
-// The slot that holds Octave, Formant or the Formant follower, the first one when several are placed;
+// The slot that holds Pitch Shift, Formant Shift or the Formant follower, the first one when several are placed;
 // -1 when none is. The menu's slot 3 row cycles the card in it.
-int octaveFormantSlot(const Layout& layout);
+int pitchFormantSlot(const Layout& layout);
 
 // The slot that holds Distortion or Deepthroat, the first one when several are placed; -1 when none is.
 int distortionGrowlSlot(const Layout& layout);
@@ -39,7 +39,7 @@ int distortionGrowlSlot(const Layout& layout);
 int slot7CardSlot(const Layout& layout);
 
 // The five slots whose card the menu swaps (slots 3, 4, 6, 7 and 8, in slot order).
-enum class SwapSlot : uint8_t { OctaveFormant, UnisonMob, DistortionDeepthroat, Slot7, Reverb, Count };
+enum class SwapSlot : uint8_t { PitchFormant, UnisonMob, DistortionDeepthroat, Slot7, Reverb, Count };
 
 // The cards a swappable slot can hold, in the menu's cycle order, and the menu's word for each. The
 // first card is the default: a layout holding none of them reads and cycles as the first.
@@ -60,7 +60,7 @@ Card nextSwapCard(SwapSlot which, Card current);
 const char* swapWord(const Layout& layout, SwapSlot which);
 
 // Writes the word for card `c` in capitals into `out`, which holds `size` bytes, and returns its
-// length. A card of a swappable slot gives the menu's word for it (SPRING, OCTAVE). Any other card
+// length. A card of a swappable slot gives the menu's word for it (SPRING, PITCH). Any other card
 // gives its name in capitals.
 size_t cardWord(Card c, char* out, size_t size);
 
@@ -81,7 +81,7 @@ struct LayoutCheck {
 bool autotuneHasReader(const Layout& layout, int slot, uint8_t liveMask);
 
 // The cost sums layoutValid holds against the budget lines, in percent of a block: the fixed term, each
-// placed card's row, and one tracker row for Autotune plus one for each Formant or Apraxia card not
+// placed card's row, and one tracker row for Autotune plus one for each Formant Shift or Apraxia card not
 // directly behind Autotune and each Mob or Deepthroat card with no Autotune ahead. Every card id must
 // be in range.
 struct LayoutCost {
@@ -90,7 +90,7 @@ struct LayoutCost {
 };
 LayoutCost layoutCost(const Layout& layout);
 
-// Placement rules of the registry spec: ids in range, no card twice (Empty excepted, and Formant and the
+// Placement rules of the registry spec: ids in range, no card twice (Empty excepted, and Formant Shift and the
 // Formant follower counting as one card), exactly one reverb card, and the layoutCost sums under the average and worst-block lines.
 LayoutCheck layoutValid(const Layout& layout);
 

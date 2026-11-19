@@ -9,7 +9,7 @@
 
 // Monophonic pitch tracker. Two-stage YIN: a coarse search on a 12 kHz copy
 // finds the period cheaply, then a narrow search at 48 kHz refines it when the
-// caller asks for the fine pass (Autotune at every RESPONSE and the Formant card
+// caller asks for the fine pass (Autotune at every RESPONSE and the Formant Shift card
 // need it; the Mob card does not).
 //
 // A frame needs a full 21 ms of the new note before it reads voiced, so at a note that starts
@@ -145,7 +145,7 @@ class PitchTracker {
   }
 
   // Whether an analysis works out PitchResult::outOfRange. It costs ten compares a hop, so only the
-  // callers that read the flag (the Mob and Formant cards) ask for it. It starts on.
+  // callers that read the flag (the Mob and Formant Shift cards) ask for it. It starts on.
   void readOutOfRange(bool on) { rangeFlag_ = on; }
 
   // n samples with no reader. The hop count keeps time, the rings rest and the result reads

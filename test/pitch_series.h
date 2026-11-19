@@ -1,21 +1,21 @@
 #pragma once
 
-// The Autotune, Formant and Octave engines in series, in that order, each on the output of the one before,
+// The Autotune, Formant and Pitch Shift engines in series, in that order, each on the output of the one before,
 // as the chain runs them in three adjacent slots. The tests that drive the pitch cards together use it. As the
-// chain does when the Formant card sits directly behind the Autotune card, it feeds the Formant engine the
+// chain does when the Formant Shift card sits directly behind the Autotune card, it feeds the Formant engine the
 // audio that enters Autotune and hands it Autotune's tracker and engine, and it gathers the shift and the
 // delay the cards put on the pitch for the Growl card.
 // `autotunePlaced` false models a layout with no Autotune card: the Formant engine runs its own tracker and
-// the Growl and Crowd cards run theirs. While the Formant card is off with its fade down it idles and passes
+// the Growl and Mob cards run theirs. While the Formant Shift card is off with its fade down it idles and passes
 // its input, as a stopped slot does, and Autotune's tracker runs for it only while it can be heard.
 
 #include <algorithm>
 #include <array>
 
 #include "engine/autotune_fx.h"
-#include "engine/crowd.h"
+#include "engine/mob.h"
 #include "engine/formant_fx.h"
-#include "engine/octave_fx.h"
+#include "engine/pitch_shift_fx.h"
 #include "engine/pitch_params.h"
 
 class PitchSeries {
@@ -25,11 +25,11 @@ class PitchSeries {
   void reset() {
     autotune.reset();
     formant.reset();
-    octave.reset();
+    pitchShift.reset();
     up_ = cv::UpstreamPitch{};
   }
 
-  // n samples of any length, in chunks of at most kBlock. `readers` (or the member readersOn) says a Crowd
+  // n samples of any length, in chunks of at most kBlock. `readers` (or the member readersOn) says a Mob
   // or Growl card is on, so Autotune's tracker runs for it. in and out may be the same buffer.
   void process(const float* in, float* out, int n, const cv::PitchCardParams& p, bool readers = false) {
     for (int c = 0; c < n; c += cv::kBlock)
@@ -46,15 +46,15 @@ class PitchSeries {
   float shiftSemis() const { return formant.shiftSemis(); }
   float formantFade() const { return formant.fade(); }
 
-  // What the chain hands a Growl card behind the series, and a Crowd card.
+  // What the chain hands a Growl card behind the series, and a Mob card.
   cv::UpstreamPitch upstream() const { return placed_ ? up_ : cv::UpstreamPitch{}; }
-  cv::CrowdPitch crowdPitch() const {
-    return placed_ ? cv::CrowdPitch{&autotune.pitch(), autotune.correctionSemis()} : cv::CrowdPitch{};
+  cv::MobPitch mobPitch() const {
+    return placed_ ? cv::MobPitch{&autotune.pitch(), autotune.correctionSemis()} : cv::MobPitch{};
   }
 
   cv::AutotuneFx autotune;
   cv::FormantFx formant;
-  cv::OctaveFx octave;
+  cv::PitchShiftFx pitchShift;
 
  private:
   void chunk(const float* in, float* out, int n, const cv::PitchCardParams& p, bool readers) {
@@ -80,10 +80,10 @@ class PitchSeries {
       std::copy(src, src + n, b_.begin());
     }
     if (up.result != nullptr) up.latency += formant.outputLatency();
-    octave.process(b_.data(), out, n, p.octave);
+    pitchShift.process(b_.data(), out, n, p.pitchShift);
     if (up.result != nullptr) {
-      if (octave.leads()) up.shiftSemis += octave.intervalSemis();
-      up.latency += octave.outputLatency();
+      if (pitchShift.leads()) up.shiftSemis += pitchShift.intervalSemis();
+      up.latency += pitchShift.outputLatency();
     }
     up_ = up;
   }

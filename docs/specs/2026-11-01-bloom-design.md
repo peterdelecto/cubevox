@@ -42,7 +42,7 @@ vendored.
 | upper (knob A) | TAIL | continuous, 60..1000 ms, log | `TAIL 300 ms` |
 | lower (knob B) | BLOOM | continuous, 0..100 % | `BLOOM 50 %` |
 
-1. Card id `bloom`, display name `Bloom`, Group None, Engine Bloom (new), cost row `costs::kBloom`.
+1. Card id `bloom`, display name `Bloom`, Group None, Engine Bloom (new), cost row `costs::kChatter`.
 2. Defaults: TAIL 300 ms, BLOOM 50 %.
 
 ## 4. Laws
@@ -95,7 +95,7 @@ TAIL `D` (60..1000 ms):
 3. A layout without the Input gate keys Bloom from its own input: open while the block peak sits
    above −45 dBFS, with the same 3 dB hysteresis and 50 ms hold.
 
-## 7. Engine (`engine/bloom.h`)
+## 7. Engine (`engine/chatter.h`)
 
 1. Two float grain buffers of 80 ms at 48 kHz, 3,840 samples each, 30,720 B, in D1 SRAM with the
    other slot engines. One loops while the other takes the next capture.
@@ -112,15 +112,15 @@ TAIL `D` (60..1000 ms):
 
 1. `registry.cpp`: the card entry (TAIL `Curve::Log`, 60..1000 ms; BLOOM percent), `applyKnob`,
    `applyToggle`.
-2. `chain_params.h`, `chain_run.h` and `.cpp`: `cv::BloomParams bloom`, `cv::Bloom bloom` in
-   `ChainEngines`, the `Engine::Bloom` cases, and the word key from the Input gate.
-3. `costs.h`: `kBloom{5, 6, false}`, an estimate from the host bench (2026-11-01, word key open):
+2. `chain_params.h`, `chain_run.h` and `.cpp`: `cv::ChatterParams bloom`, `cv::Chatter bloom` in
+   `ChainEngines`, the `Engine::Chatter` cases, and the word key from the Input gate.
+3. `costs.h`: `kChatter{5, 6, false}`, an estimate from the host bench (2026-11-01, word key open):
    Bloom 9.4 ns a sample against Echo's 8.1 and Gate's 7.8, so 1.17 and 1.21 times rows of 5 / 5
    and 4 / 5. The first estimate here, 40 cycles a sample and {1, 2}, did not hold.
 
 ## 9. Checks
 
-1. `bloom_test`: on a scripted word (a 300 ms vowel-like tone, then silence), the first capture
+1. `chatter_test`: on a scripted word (a 300 ms vowel-like tone, then silence), the first capture
    lands 40 to 50 ms after the key opens and on a zero crossing; re-captures land at the interval
    ±5 % while the key is open and stop when it closes; a slice 12 dB quieter is skipped; after the
    word the wet gain follows wet × e^(−t/τ), switches to the 80 ms fade at life 0.2 and ends at
@@ -246,7 +246,7 @@ where they differ.
    word's end the word's loop moves whole into the tail, after at most one waiting cut, so the tail
    repeats the newest slice. Nothing splices, rotates or swaps after that; the age limit only fades
    and closes it. A cut that lands after the voice stops is near silence and fails the 12 dB test, so
-   the tail repeats the last cut that carries the voice. `bloom_test` `tail-on-clips` runs Adam's
+   the tail repeats the last cut that carries the voice. `chatter_test` `tail-on-clips` runs Adam's
    three clips through the Input gate at LINGER 60 ms / 300 ms / 2 s and gate Decay 20 ms / 2 s:
    42 tails, 0 slice changes after the word's end. A cut that straddles the stop can still loop a
    short gap, and a word held past about 2.3 s can still take a quieter cut to beat the age limit.
@@ -284,7 +284,7 @@ always ends. This section overrides section 13 item 6's tail rule and section 14
 5. Built (v2.01.03). Measured tail ends after the word's end at AMOUNT 50 %: 20 ms → 139 ms,
    40 ms → 278, 80 ms → 555, 300 ms → 845, 2 s → 3,576, 3 s → 5,170 (law 5,190). Renders at LINGER
    80, 300 and 1,000 ms are byte-identical to v2.01.02; at 2 s they part only past the old age-limit
-   close. The knob's mid travel is now 245 ms (was 346). `bloom_test` covers the law at six
+   close. The knob's mid travel is now 245 ms (was 346). `chatter_test` covers the law at six
    settings, a click-free 20 ms close, 2 s and 3 s tails running past 2.5 s, and `tail-on-clips` at
    LINGER 20 / 60 / 300 / 2,000 / 3,000 ms (72 tails, 0 slice changes after the word's end).
 
@@ -314,14 +314,14 @@ shelf.
    `exp2Fast` / `log2Fast` for the block-rate laws (rounding under 1e-5).
 5. Voice-major rewrite (efficiency finding 12) is a second pass after this one lands, held
    byte-identical to this pass's renders.
-6. `kBloom` is set by `costs.h`'s own host-to-board method after the CPU work, and its comment
+6. `kChatter` is set by `costs.h`'s own host-to-board method after the CPU work, and its comment
    names the bench. The board stress run of 2026-11-01 (fw v2.00.81) measured Echo at 13.1k to
    13.4k cycles, 2.1 %, half its row, so the table stays conservative until the board re-bench.
 7. Level. All six level rows (three clips, two key sources) sit inside 0 to +0.5 dB without the
    test's slack, or the reason they cannot is found and written here.
 8. Names. Code uses the owner's words: `lengthMs` and `amount` for the knobs, `kLengthMinMs` /
    `kLengthMaxMs`, plain names for the end fade and the quick fade, "the Chatter card" in comments
-   and test messages (the class, file, `Card::Bloom`, `Engine::Bloom` and the id stay `bloom`).
+   and test messages (the class, file, `Card::Chatter`, `Engine::Chatter` and the id stay `bloom`).
    The render tool takes `--amount` and `--length`; the old flags go.
 9. Tuning. The 27 values nothing sets become constants. The render tool keeps six of its seven
    keys; `tailOnly` goes, because the loop plays under the word.
@@ -335,7 +335,7 @@ overrides sections 14 item 7, 15 items 4 and 5, and 17 items 2, 4 and 6 where th
 item 4 the trim is now one constant gain on the slices, not a stepped gain.
 
 1. Level. `trimDb` −14.5 dB scales the slices alone; the dry passes at unity, bit for bit
-   (`bloom_test` `dry-unity`). The six rows, with no slack: gate key +0.31, +0.20, +0.33 dB; own
+   (`chatter_test` `dry-unity`). The six rows, with no slack: gate key +0.31, +0.20, +0.33 dB; own
    key +0.29, +0.20, +0.27 dB. Gate key at −55 dBFS, LENGTH 300 ms, three clips summed:
 
    | AMOUNT | Dry | Slices, v2.01.04 | Slices now | Net now |
@@ -353,7 +353,7 @@ item 4 the trim is now one constant gain on the slices, not a stepped gain.
 2. CPU. Host bench, Adam's clip through the Input gate at −55 dBFS: 12.09 → 7.80 ns a sample on
    clang, 9.83 → 8.21 on g++ (Echo 8.06 / 8.27 on the same bench). Clang, before → after: idle 6.15
    → 0.42, a word 11.70 → 7.44, a tail 10.61 → 7.22, 60 ms words at AMOUNT 100 % 15.21 → 11.13.
-3. `kBloom` stays {5, 6, false}. At `costs.h`'s 50.4k cycles per host µs, g++ gives a 4.1 % mean
+3. `kChatter` stays {5, 6, false}. At `costs.h`'s 50.4k cycles per host µs, g++ gives a 4.1 % mean
    and the busiest block 5.3 %. Clang's 3.9 % would allow {4, 6}, but that ties Gate's mean line
    and removes the layout the tests use to show Chatter turned away; the board re-bench settles it.
    Mob + Chasm + Chatter sums 75 % mean, 87 % worst.
@@ -368,9 +368,9 @@ item 4 the trim is now one constant gain on the slices, not a stepped gain.
    jumps, longest capture wait 21 ms, slowest tail end 5,253 ms.
 7. A click found and fixed. A fade voice started mid-chunk dropped out of the loop for the rest of
    the chunk, a 0.17 step. `key-hold` and `fuzz` catch it.
-8. Tuning and names. `BloomTuning` holds the six keys the render tool sets; `tailOnly` and 27
+8. Tuning and names. `ChatterTuning` holds the six keys the render tool sets; `tailOnly` and 27
    other values are constants. `Biquad::setHighShelf(hz, db, slope)` builds the shelf, and every
-   other caller stays bit-exact. `bloom_test` has 34 checks.
+   other caller stays bit-exact. `chatter_test` has 34 checks.
 9. Memory. D1 SRAM 242,112 B, 46.2 % (v2.01.04 242,632 B).
 10. Renders `build/audition/chatter-fix-{a,b,c}.wav` (gate key −55 dBFS; AMOUNT / LENGTH 50 % /
     300 ms, 90 % / 1,200 ms, 25 % / 600 ms).
@@ -379,7 +379,7 @@ item 4 the trim is now one constant gain on the slices, not a stepped gain.
 ## 19. Voice-major rewrite as built (v2.01.09)
 
 Chatter efficiency finding 12. This section overrides the cost figures in sections 8, 14, 15, 17
-and 18 (`kBloom` {5, 6}, 7.80 ns, the ratios to Echo) and section 17 item 4's per-sample helpers.
+and 18 (`kChatter` {5, 6}, 7.80 ns, the ratios to Echo) and section 17 item 4's per-sample helpers.
 
 1. Structure. Each voice runs its own loop between schedule instants (a word starting, a slice
    ending, a fade ending), with the voice's state in registers. The loop folds in the capture
@@ -394,7 +394,7 @@ and 18 (`kBloom` {5, 6}, 7.80 ns, the ratios to Echo) and section 17 item 4's pe
    7.54 / 8.07 → 5.36 / 5.07; a word 7.34 / 8.00 → 4.93 / 4.88; a tail 7.13 / 7.94 → 4.89 / 4.77;
    60 ms words at AMOUNT 100 % 10.79 / 9.21 → 9.54 / 7.88; idle 0.41 / 0.69 → 0.29 / 0.59. The
    busiest block on Adam's clip 10.41 / 10.42 → 9.11 / 8.47.
-4. `kBloom {3, 5, false}` from that bench at `costs.h`'s 50.4k cycles per host µs: mean 17.3k
+4. `kChatter {3, 5, false}` from that bench at `costs.h`'s 50.4k cycles per host µs: mean 17.3k
    (2.7 %), busiest block 29.4k (4.6 %). A board run replaces it.
 5. Memory. D1 SRAM unchanged. Flash grows 12.8 kB, the loops for each kind of voice. The deepest
    stack frame is 616 B, inside the warn gate's 1,152 B.

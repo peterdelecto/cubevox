@@ -77,12 +77,12 @@ bool slotLive(const ChainSnapshot& snap, const SlotFades& fades, int s) {
 }
 
 // What the Autotune slot `s` owes the cards behind it. The tracker runs while a reader behind is live: the
-// Formant engine directly behind the slot (every slot between holds Empty) while it can be heard, a Crowd
+// Formant engine directly behind the slot (every slot between holds Empty) while it can be heard, a Mob
 // card or a Growl card anywhere behind. The Formant engine reads the 48 kHz fine pass and the out-of-range
-// flag, the Crowd card reads the flag, and Autotune's input goes into the Crowd card's ring while one is
+// flag, the Mob card reads the flag, and Autotune's input goes into the Mob card's ring while one is
 // placed behind. The Formant engine directly behind takes Autotune's input every block the slot runs, on or
 // off, which it cuts its grains from, and a live one hands Autotune its grain grid, which a corrected voice
-// that starts takes up. At MIX 0 with its fade down the Formant card passes its input and reads no tracker;
+// that starts takes up. At MIX 0 with its fade down the Formant Shift card passes its input and reads no tracker;
 // Apraxia pins its MIX at 1.
 StageContext autotuneContext(const ChainEngines& engines, const ChainSnapshot& snap, const SlotFades& fades, int s) {
   StageContext ctx;
@@ -102,8 +102,8 @@ StageContext autotuneContext(const ChainEngines& engines, const ChainSnapshot& s
         ctx.groupGrid = engines.formant.gridMarks();
       }
     }
-    if (e == Engine::Crowd) {
-      ctx.feedsCrowd = true;
+    if (e == Engine::Mob) {
+      ctx.feedsMob = true;
       if (live) {
         ctx.tracker.run = true;
         ctx.tracker.outOfRange = true;
@@ -115,13 +115,13 @@ StageContext autotuneContext(const ChainEngines& engines, const ChainSnapshot& s
   return ctx;
 }
 
-// Runs the Crowd card at its slot. With an Autotune slot ahead, the card reads Autotune's tracker and its
+// Runs the Mob card at its slot. With an Autotune slot ahead, the card reads Autotune's tracker and its
 // correction, and the Autotune slot has already written the ring. Otherwise the card writes its own input
 // and runs a tracker of its own.
-void runCrowd(ChainEngines& engines, const float* in, float* out, int n, const ChainParams& p, const PitchPath& path) {
-  cv::CrowdPitch pitch;
+void runMob(ChainEngines& engines, const float* in, float* out, int n, const ChainParams& p, const PitchPath& path) {
+  cv::MobPitch pitch;
   if (path.autotuneAhead) pitch = {path.upstream.result, engines.autotune.correctionSemis()};
-  engines.crowd.process(in, out, n, p.crowd, pitch);
+  engines.mob.process(in, out, n, p.mob, pitch);
 }
 
 // Runs the Formant engine at its slot. Directly behind the Autotune slot it joins Autotune's grain pass,
@@ -134,20 +134,20 @@ void runFormant(ChainEngines& engines, const float* in, float* out, int n, const
   engines.formant.process(in, out, n, params, reuse ? path.upstream : cv::UpstreamPitch{});
 }
 
-// Hands the Octave card's share of the pitch on. Its voice moves the pitch only while it carries half the
+// Hands the Pitch Shift card's share of the pitch on. Its voice moves the pitch only while it carries half the
 // power, and delays the audio by its wet share. With no Autotune ahead nothing reads either.
-void handOnOctave(const ChainEngines& engines, PitchPath& path) {
+void handOnPitchShift(const ChainEngines& engines, PitchPath& path) {
   if (!path.autotuneAhead) return;
-  if (engines.octave.leads()) path.upstream.shiftSemis += engines.octave.intervalSemis();
-  path.upstream.latency += engines.octave.outputLatency();
+  if (engines.pitchShift.leads()) path.upstream.shiftSemis += engines.pitchShift.intervalSemis();
+  path.upstream.latency += engines.pitchShift.outputLatency();
 }
 
-// Runs the Chatter card. With an Input gate placed (`p.bloom.keyFromGate`), the gate's detector state is
+// Runs the Chatter card. With an Input gate placed (`p.chatter.keyFromGate`), the gate's detector state is
 // the word key for the block; the gate's engine keeps its detector live while its own slot is off.
 // Otherwise the card listens to its own input and ignores the state. Its slices and its dry both come
 // from `in`, the block leaving the slot ahead of it.
-void runBloom(ChainEngines& engines, const float* in, float* out, int n, const ChainParams& p) {
-  engines.bloom.process(in, out, n, p.bloom, engines.inputGate.open());
+void runChatter(ChainEngines& engines, const float* in, float* out, int n, const ChainParams& p) {
+  engines.chatter.process(in, out, n, p.chatter, engines.inputGate.open());
 }
 
 }  // namespace
@@ -156,7 +156,7 @@ void resetEngine(ChainEngines& engines, Engine e) {
   switch (e) {
     case Engine::InputGate: engines.inputGate.reset(); break;
     case Engine::Autotune: engines.autotune.reset(); break;
-    case Engine::Octave: engines.octave.reset(); break;
+    case Engine::PitchShift: engines.pitchShift.reset(); break;
     case Engine::Formant:
       engines.formant.reset();
       engines.follower.reset();
@@ -166,9 +166,9 @@ void resetEngine(ChainEngines& engines, Engine e) {
     case Engine::Distortion: engines.distortion.reset(); break;
     case Engine::Gate: engines.gate.reset(); break;
     case Engine::Reverb: engines.reverb.reset(); break;
-    case Engine::Crowd: engines.crowd.reset(); break;
+    case Engine::Mob: engines.mob.reset(); break;
     case Engine::Lofi: engines.lofi.reset(); break;
-    case Engine::Bloom: engines.bloom.reset(); break;
+    case Engine::Chatter: engines.chatter.reset(); break;
     case Engine::Growl: engines.growl.reset(); break;
     case Engine::Count: break;
   }
@@ -180,20 +180,20 @@ bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n,
   switch (e) {
     case Engine::InputGate: engines.inputGate.process(in, out, n, p.inputGate); break;
     case Engine::Autotune:
-      if (ctx.feedsCrowd) engines.crowd.write(in, n);
+      if (ctx.feedsMob) engines.mob.write(in, n);
       if (ctx.feedsFormant) engines.formant.feed(in, n);
       engines.autotune.process(in, out, n, p.pitchCards.autotune, ctx.tracker, ctx.groupGrid);
       break;
-    case Engine::Octave: engines.octave.process(in, out, n, p.pitchCards.octave); break;
+    case Engine::PitchShift: engines.pitchShift.process(in, out, n, p.pitchCards.pitchShift); break;
     case Engine::Formant: runFormant(engines, in, out, n, p, path); break;
     case Engine::Unison: engines.unison.process(in, out, n, p.unison); break;
     case Engine::Slapback: engines.slapback.process(in, out, n, p.slapback); break;
     case Engine::Distortion: engines.distortion.process(in, out, n, p.distortion); break;
     case Engine::Gate: engines.gate.process(in, out, n, p.gate); break;
     case Engine::Reverb: engines.reverb.process(in, out, n, p.reverb); break;
-    case Engine::Crowd: runCrowd(engines, in, out, n, p, path); break;
+    case Engine::Mob: runMob(engines, in, out, n, p, path); break;
     case Engine::Lofi: engines.lofi.process(in, out, n, p.lofi); break;
-    case Engine::Bloom: runBloom(engines, in, out, n, p); break;
+    case Engine::Chatter: runChatter(engines, in, out, n, p); break;
     case Engine::Growl:
       engines.growl.process(in, out, n, p.growl, path.autotuneAhead ? path.upstream : cv::UpstreamPitch{});
       break;
@@ -208,9 +208,9 @@ bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n,
       path.upstream = {&engines.autotune.pitch(), engines.autotune.correctionSemis(), engines.autotune.outputLatency(),
                        &engines.autotune, ctx.slotGain0, ctx.slotGain1};
       break;
-    case Engine::Octave:
+    case Engine::PitchShift:
       path.adjacent = false;
-      handOnOctave(engines, path);
+      handOnPitchShift(engines, path);
       break;
     case Engine::Formant:
       path.adjacent = false;
@@ -249,23 +249,23 @@ void restSlot(ChainEngines& engines, Engine e, const float* in, int n, PitchPath
       path.adjacent = true;
       path.upstream = {&engines.autotune.pitch(), 0.0f, 0.0f, nullptr, 0.0f, 0.0f};
       return;
-    case Engine::Octave: engines.octave.idle(in, n); break;
+    case Engine::PitchShift: engines.pitchShift.idle(in, n); break;
     case Engine::Formant: engines.formant.idle(in, n); break;
-    case Engine::Crowd: engines.crowd.rest(); break;
+    case Engine::Mob: engines.mob.rest(); break;
     case Engine::Growl: engines.growl.rest(); break;  // the card keeps a ring of its own input
     default: break;
   }
   path.adjacent = false;
 }
 
-// The first block of a slot that sat settled off. Autotune, Octave and the Formant engine keep the ring
+// The first block of a slot that sat settled off. Autotune, Pitch Shift and the Formant engine keep the ring
 // they wrote while off and settled their crossfade when they stopped.
 void startSlot(ChainEngines& engines, Engine e) {
   switch (e) {
     case Engine::Autotune:
-    case Engine::Octave: break;
+    case Engine::PitchShift: break;
     case Engine::Formant: engines.follower.reset(); break;
-    case Engine::Crowd: engines.crowd.switchOn(); break;  // keeps a ring the Autotune slot fed this block
+    case Engine::Mob: engines.mob.switchOn(); break;  // keeps a ring the Autotune slot fed this block
     default: resetEngine(engines, e); break;
   }
 }

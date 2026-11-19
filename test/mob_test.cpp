@@ -1,4 +1,4 @@
-// Crowd card checks: bit-exact off, no allocation, pitch moved by pitchSt, formant moved, two copies
+// Mob card checks: bit-exact off, no allocation, pitch moved by pitchSt, formant moved, two copies
 // of different colour, the DIVERGE law, the level law across VOICES, the lead leaving, the voice
 // count and entry order, a VOICES step gliding, the solo, the lag following its scale across a gap
 // and holding inside a burst, timing scatter, pitch drift, the tracker running without Autotune, the two enhancements
@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-#include "engine/crowd.h"
+#include "engine/mob.h"
 
 #include "alloc_guard.h"
 #include "pitch_series.h"
@@ -179,16 +179,16 @@ Signal program(int seconds) {
   return x;
 }
 
-// Running the pitch cards and then the Crowd card on the same blocks, in the chain's order.
+// Running the pitch cards and then the Mob card on the same blocks, in the chain's order.
 
 PitchSeries gFx;
-cv::Crowd gCrowd;
+cv::Mob gMob;
 
-// The Crowd card after the pitch cards. Its ring takes the Autotune card's input, as the chain's Autotune
+// The Mob card after the pitch cards. Its ring takes the Autotune card's input, as the chain's Autotune
 // slot writes it, and it reads Autotune's tracker and correction.
-void crowdStep(const float* in, float* out, int n, const cv::CrowdParams& p) {
-  gCrowd.write(in, n);
-  gCrowd.process(in, out, n, p, cv::CrowdPitch{&gFx.pitch(), gFx.correctionSemis()});
+void mobStep(const float* in, float* out, int n, const cv::MobParams& p) {
+  gMob.write(in, n);
+  gMob.process(in, out, n, p, cv::MobPitch{&gFx.pitch(), gFx.correctionSemis()});
 }
 
 struct Probe {
@@ -199,20 +199,20 @@ struct Probe {
 };
 
 // The pitch params every run uses unless it says otherwise: pass-through. Autotune's tracker runs for the
-// Crowd card (the `readers` flag of PitchSeries::process, true unless a run says otherwise).
+// Mob card (the `readers` flag of PitchSeries::process, true unless a run says otherwise).
 cv::PitchCardParams passThrough() {
   cv::PitchCardParams pp;
-  pp.octave.on = false;
+  pp.pitchShift.on = false;
   return pp;
 }
 
-// Crowd card and pitch params both switch from their first to their second value at sample `switchAt` (a
-// block boundary). `readersFirst` and `readersSecond` say whether the Crowd card keeps the tracker running.
-Signal runBoth(const Signal& in, const cv::CrowdParams& first, const cv::CrowdParams& second,
+// Mob card and pitch params both switch from their first to their second value at sample `switchAt` (a
+// block boundary). `readersFirst` and `readersSecond` say whether the Mob card keeps the tracker running.
+Signal runBoth(const Signal& in, const cv::MobParams& first, const cv::MobParams& second,
                const cv::PitchCardParams& pitchFirst, const cv::PitchCardParams& pitchSecond, int switchAt,
                Probe* probe = nullptr, bool readersFirst = true, bool readersSecond = true) {
   gFx.reset();
-  gCrowd.reset();
+  gMob.reset();
   Signal out(in.size());
   float scratch[cv::kBlock];
   const int total = static_cast<int>(in.size());
@@ -222,38 +222,38 @@ Signal runBoth(const Signal& in, const cv::CrowdParams& first, const cv::CrowdPa
     gInProcess = true;
     gFx.process(&in[static_cast<size_t>(i)], scratch, n, after ? pitchSecond : pitchFirst,
                 after ? readersSecond : readersFirst);
-    crowdStep(&in[static_cast<size_t>(i)], &out[static_cast<size_t>(i)], n, after ? second : first);
+    mobStep(&in[static_cast<size_t>(i)], &out[static_cast<size_t>(i)], n, after ? second : first);
     gInProcess = false;
     if (probe) {
-      probe->lead = gCrowd.leadGain();
-      probe->active = gCrowd.activeVoices();
-      probe->mask = gCrowd.activeMask();
-      for (size_t v = 0; v < 8; ++v) probe->drift = std::max(probe->drift, std::fabs(gCrowd.driftCents(v)));
+      probe->lead = gMob.leadGain();
+      probe->active = gMob.activeVoices();
+      probe->mask = gMob.activeMask();
+      for (size_t v = 0; v < 8; ++v) probe->drift = std::max(probe->drift, std::fabs(gMob.driftCents(v)));
     }
   }
   return out;
 }
 
-Signal runSwitch(const Signal& in, const cv::CrowdParams& first, const cv::CrowdParams& second,
+Signal runSwitch(const Signal& in, const cv::MobParams& first, const cv::MobParams& second,
                  int switchAt, Probe* probe = nullptr) {
   return runBoth(in, first, second, passThrough(), passThrough(), switchAt, probe);
 }
 
-Signal run(const Signal& in, const cv::CrowdParams& p, Probe* probe = nullptr) {
+Signal run(const Signal& in, const cv::MobParams& p, Probe* probe = nullptr) {
   return runSwitch(in, p, p, static_cast<int>(in.size()), probe);
 }
 
 // The shipped defaults are the owner's working set (contour, level scatter, timing scatter and drift
 // on). A test starts from this neutral tuning and turns on only what it measures.
-void neutralize(cv::CrowdTuning& t) {
+void neutralize(cv::MobTuning& t) {
   t.scatterMs = 0.0f;
   t.driftCents = 0.0f;
   t.levelScatterDb = 0.0f;
   t.contour = {1.0f, 1.0f, 1.0f, 1.0f};
 }
 
-cv::CrowdParams knobs(uint8_t voices, float width) {
-  cv::CrowdParams p;
+cv::MobParams knobs(uint8_t voices, float width) {
+  cv::MobParams p;
   p.on = true;
   p.voicesStep = voices;
   p.width = width;
@@ -265,10 +265,10 @@ cv::CrowdParams knobs(uint8_t voices, float width) {
 // and its raised copy is silent, and the low cut sits at the bottom of the filter band. The voice
 // sits on the lead's pitch with a flat tone, so only its formant move is left. DIVERGE sits at 1,
 // so a pitchSt is the offset heard.
-cv::CrowdParams isolated(float formantSt) {
-  cv::CrowdParams p = knobs(cv::kVoicesMob, 1.0f);
+cv::MobParams isolated(float formantSt) {
+  cv::MobParams p = knobs(cv::kVoicesMob, 1.0f);
   p.solo = 0b0001;
-  cv::CrowdTuning& t = p.tuning;
+  cv::MobTuning& t = p.tuning;
   t.voiceDb = 0.0f;
   t.formantSt[0] = formantSt;
   t.pitchSt[0] = 0.0f;
@@ -278,8 +278,8 @@ cv::CrowdParams isolated(float formantSt) {
 }
 
 // Copy v alone at the lead's pitch and throat, flat, so its output is the lead moved only by its lag.
-cv::CrowdParams lagProbe(size_t v, float lagScale, float width = 1.0f) {
-  cv::CrowdParams p = isolated(0.0f);
+cv::MobParams lagProbe(size_t v, float lagScale, float width = 1.0f) {
+  cv::MobParams p = isolated(0.0f);
   p.width = width;
   p.solo = static_cast<uint8_t>(1u << v);
   p.tuning.lagScale = lagScale;
@@ -290,9 +290,9 @@ cv::CrowdParams lagProbe(size_t v, float lagScale, float width = 1.0f) {
 }
 
 // Voice v of the default tuning, moved into slot 0 and played alone.
-cv::CrowdParams alone(size_t v) {
-  cv::CrowdParams p = isolated(0.0f);
-  const cv::CrowdTuning d;
+cv::MobParams alone(size_t v) {
+  cv::MobParams p = isolated(0.0f);
+  const cv::MobTuning d;
   p.tuning.pitchSt[0] = d.pitchSt[v];
   p.tuning.formantSt[0] = d.formantSt[v];
   p.tuning.shelfDb[0] = d.shelfDb[v];
@@ -406,7 +406,7 @@ int peakLag(const Signal& in, const Signal& out, int from, int to, int minLag, i
 
 bool testOffExact() {
   const Signal in = tone(220.0, kRate);
-  cv::CrowdParams off;
+  cv::MobParams off;
   off.on = false;
   const Signal a = run(in, off);
   float worst = 0.0f;
@@ -425,7 +425,7 @@ bool testOffExact() {
 
 bool testReset() {
   const Signal in = program(1);
-  const cv::CrowdParams p = knobs(6, 0.5f);
+  const cv::MobParams p = knobs(6, 0.5f);
   const Signal a = run(in, p);
   const Signal b = run(in, p);
   size_t differ = 0;
@@ -436,7 +436,7 @@ bool testReset() {
 bool testNoAlloc() {
   const Signal in = program(1);
   run(in, knobs(8, 0.5f));  // aborts on any new/delete inside process()
-  cv::CrowdParams moving = knobs(2, 0.9f);
+  cv::MobParams moving = knobs(2, 0.9f);
   moving.tuning.scatterMs = 12.0f;
   moving.tuning.driftCents = 30.0f;
   run(in, moving);
@@ -452,7 +452,7 @@ bool testPitchMoves() {
   const Signal in = tone(220.0, 2 * kRate);
   bool ok = true;
   for (size_t v = 0; v < 4; ++v) {
-    const cv::CrowdParams p = alone(v);
+    const cv::MobParams p = alone(v);
     const double want = 220.0 * std::pow(2.0, static_cast<double>(p.tuning.pitchSt[0]) * kPitchTop / 12.0);
     const double hz = medianHz(run(in, p));
     const double err = hz > 0.0 ? cents(hz, want) : 9999.0;
@@ -475,7 +475,7 @@ double pitchFactor(double w) { return widthFactor(w) * kPitchTop; }
 // 0.5 at DIVERGE 0 and 1 + 20 ms / (the longest base lag) at DIVERGE 1, linear between, and maxLagMs
 // caps the product.
 double lagMsAt(size_t v, double w, double lagScale) {
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   double longest = 0.0;
   for (float ms : d.delayMs) longest = std::max(longest, static_cast<double>(ms) * lagScale);
   const double mul = 0.5 * (1.0 - w) + (1.0 + 20.0 / longest) * w;
@@ -516,14 +516,14 @@ using WidthRuns = std::array<WidthRun, 4>;
 
 WidthRuns runWidthRows() {
   const Signal tn = tone(220.0, 2 * kRate);
-  const double full = static_cast<double>(cv::CrowdTuning{}.pitchSt[kWidthCopy]);
+  const double full = static_cast<double>(cv::MobTuning{}.pitchSt[kWidthCopy]);
   WidthRuns runs;
   for (size_t i = 0; i < kWidthRows.size(); ++i) {
-    cv::CrowdParams p = alone(kWidthCopy);
+    cv::MobParams p = alone(kWidthCopy);
     p.width = kWidthRows[i].width;
     const Signal out = run(tn, p);
-    runs[i].lag = gCrowd.lagSamples(0);
-    runs[i].rate = static_cast<double>(gCrowd.grainRate(0));
+    runs[i].lag = gMob.lagSamples(0);
+    runs[i].rate = static_cast<double>(gMob.grainRate(0));
     runs[i].want = 220.0 * std::pow(2.0, full * pitchFactor(static_cast<double>(p.width)) / 12.0);
     runs[i].hz = copyHz(out, runs[i].want);
   }
@@ -561,9 +561,9 @@ bool reportWidthFormant(const WidthRuns& runs) {
 // At DIVERGE 0 the vowel through the copy is the vowel through a copy with no pitch or formant offset.
 bool reportWidthNoOffsets() {
   const Signal vow = vowel(220.0, 2 * kRate);
-  cv::CrowdParams withOffsets = alone(kWidthCopy);
+  cv::MobParams withOffsets = alone(kWidthCopy);
   withOffsets.width = 0.0f;
-  cv::CrowdParams noOffsets = withOffsets;
+  cv::MobParams noOffsets = withOffsets;
   noOffsets.tuning.pitchSt[0] = 0.0f;
   noOffsets.tuning.formantSt[0] = 0.0f;
   const size_t differ = differing(run(vow, withOffsets), run(vow, noOffsets));
@@ -574,7 +574,7 @@ bool reportWidthNoOffsets() {
 
 // The slot-0 copy's lag follows the lag multiplier: 0.5 at DIVERGE 0, 1.1667 at DIVERGE 1.
 bool reportWidthLagStretch(const WidthRuns& runs) {
-  const double lagScale = static_cast<double>(cv::CrowdTuning{}.lagScale);
+  const double lagScale = static_cast<double>(cv::MobTuning{}.lagScale);
   double worstLag = 0.0;
   for (size_t k = 0; k < runs.size(); ++k) {
     const double wantLag = lagMsAt(0, static_cast<double>(kWidthRows[k].width), lagScale) * cv::kSmpPerMs;
@@ -604,7 +604,7 @@ bool testWidthLaw() {
 // raised copy's, both at 220 Hz, leak into the +1 st copy's line 8.6 Hz away under a plain one.
 bool testFadeOrder() {
   const Signal in = tone(220.0, 2 * kRate);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   bool ok = true;
   for (float width : {1.0f, 0.8f}) {
     for (int n = 1; n <= 4; ++n) {
@@ -635,8 +635,8 @@ bool testFadeOrder() {
 // isolated() with the voice's lag set to 90 ms. The centroid of a steady vowel at a shifted
 // formant depends on how the grain reads line up with the period grid, so this probe holds the
 // lag fixed whatever the default delays are.
-cv::CrowdParams formantProbe(float formantSt) {
-  cv::CrowdParams p = isolated(formantSt);
+cv::MobParams formantProbe(float formantSt) {
+  cv::MobParams p = isolated(formantSt);
   p.tuning.delayMs[0] = 90.0f;
   return p;
 }
@@ -645,7 +645,7 @@ cv::CrowdParams formantProbe(float formantSt) {
 // voice 0 (the longest, -1.75 st) against a flat voice, pitch on the lead.
 bool testFormantMoves() {
   const Signal in = vowel(220.0, 2 * kRate);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   const double flat = centroidHz(run(in, formantProbe(0.0f)), 220.0, 1, 10);
   const double up = centroidHz(run(in, formantProbe(1.0f)), 220.0, 1, 10);
   const double down = centroidHz(run(in, formantProbe(d.formantSt[0])), 220.0, 1, 10);
@@ -661,7 +661,7 @@ bool testRaisedDiffers() {
   double gap[4];
   double worst = 0.0;
   for (size_t v = 0; v < 4; ++v) {
-    cv::CrowdParams p = alone(v);
+    cv::MobParams p = alone(v);
     const double tunedHz = medianHz(run(in, p));
     p.solo = 0b10000;  // the raised copy of the tuned copy in slot 0
     const double raisedHz = medianHz(run(in, p));
@@ -683,7 +683,7 @@ bool testVoicesDiffer() {
   const size_t pick[2] = {0, 2};
   double c[2];
   for (size_t i = 0; i < 2; ++i) {
-    cv::CrowdParams p = alone(pick[i]);
+    cv::MobParams p = alone(pick[i]);
     p.tuning.pitchSt[0] = 0.0f;
     p.tuning.widthLagBottom = 1.0f;
     p.tuning.widthLagMs = 0.0f;
@@ -701,16 +701,16 @@ double levelDb(const Signal& in, const Signal& out) {
 }
 
 // Total power is unity at every VOICES position. The law holds it exactly (the lead's power plus the
-// copies' power with the crowd multiplier, to float precision), whatever the tuning, for the default
+// copies' power with the mob multiplier, to float precision), whatever the tuning, for the default
 // tuning and for a quieter and a louder copy gain (eight copies stay under unity power above -6 dB).
 bool testPowerLaw() {
   bool ok = true;
   double worst = 0.0;
   for (float voiceDb : {-9.0f, -15.0f, -7.0f}) {
-    cv::CrowdTuning t;
+    cv::MobTuning t;
     t.voiceDb = voiceDb;
     for (uint8_t k = 0; k < cv::kVoicesSteps; ++k) {
-      const cv::crowd_detail::VoicesLaw law = cv::crowd_detail::voicesLaw(k, t);
+      const cv::mob_detail::VoicesLaw law = cv::mob_detail::voicesLaw(k, t);
       double copies = 0.0;
       for (float w : law.weight) copies += static_cast<double>(w) * w;
       const double mul = static_cast<double>(law.mul);
@@ -752,7 +752,7 @@ bool testLevelLaw() {
 // is gone at MOB.
 bool testLeadLeaves() {
   const Signal in = program(1);
-  const cv::CrowdTuning t;
+  const cv::MobTuning t;
   const double perCopy = 0.5 * std::pow(10.0, t.voiceDb / 10.0);
   bool ok = true;
   float prev = 2.0f;
@@ -794,8 +794,8 @@ bool testVoiceCount() {
 
   // At position 2 the live copies are voice 0 and its raised copy, which read the tuning's first
   // entries: the entries of voices 1..3 can change without moving a sample.
-  cv::CrowdParams a = knobs(2, 0.5f);
-  cv::CrowdParams b = a;
+  cv::MobParams a = knobs(2, 0.5f);
+  cv::MobParams b = a;
   for (size_t v = 1; v < 4; ++v) {
     b.tuning.pitchSt[v] = 4.0f;
     b.tuning.formantSt[v] = 5.0f;
@@ -817,10 +817,10 @@ bool testVoiceCount() {
 }
 
 // A solo sounds the soloed copies and nothing else, whatever VOICES says. Solo 0 leaves the plain
-// law untouched, and all eight copies soloed at MOB are that law's crowd.
+// law untouched, and all eight copies soloed at MOB are that law's mob.
 // Voice 1 soloed at VOICES 2, without its raised copy.
-cv::CrowdParams soloOne() {
-  cv::CrowdParams a = knobs(2, 0.5f);
+cv::MobParams soloOne() {
+  cv::MobParams a = knobs(2, 0.5f);
   a.solo = 0b0010;
   return a;
 }
@@ -829,14 +829,14 @@ cv::CrowdParams soloOne() {
 // sample and retuning voice 1 moves some.
 bool soloCountAndVoice(const Signal& in) {
   Probe p;
-  const cv::CrowdParams a = soloOne();
+  const cv::MobParams a = soloOne();
   const Signal outA = run(in, a, &p);
   bool ok = report("solo count", p.active == 1, "%.0f voices ticking at solo 0b0010, VOICES 2 (1)", p.active);
-  cv::CrowdParams b = a;
+  cv::MobParams b = a;
   b.tuning.pitchSt[0] = 4.0f;
   b.tuning.formantSt[0] = 5.0f;
   b.tuning.shelfDb[0] = 6.0f;
-  cv::CrowdParams c = a;
+  cv::MobParams c = a;
   c.tuning.pitchSt[1] = 4.0f;
   const size_t silent = differing(outA, run(in, b));
   const size_t sounds = differing(outA, run(in, c));
@@ -849,19 +849,19 @@ bool soloCountAndVoice(const Signal& in) {
 // At MOB the lead is gone and the one soloed copy stands alone.
 bool soloTop(const Signal& in) {
   Probe p;
-  cv::CrowdParams top = knobs(cv::kVoicesMob, 0.5f);
+  cv::MobParams top = knobs(cv::kVoicesMob, 0.5f);
   top.solo = 0b0100;
   run(in, top, &p);
   return report("solo top", p.active == 1 && p.lead == 0.0f, "%.0f voices ticking (1), lead gain %.3g (0)", p.active, p.lead);
 }
 
-// Solo 0 is the plain law bit for bit, and all eight copies soloed at MOB give the same crowd.
+// Solo 0 is the plain law bit for bit, and all eight copies soloed at MOB give the same mob.
 bool soloOff(const Signal& in) {
-  const cv::CrowdParams plain = knobs(2, 0.5f);
-  cv::CrowdParams zero = plain;
+  const cv::MobParams plain = knobs(2, 0.5f);
+  cv::MobParams zero = plain;
   zero.solo = 0;
   const size_t differ = differing(run(in, plain), run(in, zero));
-  cv::CrowdParams all = knobs(cv::kVoicesMob, 0.5f);
+  cv::MobParams all = knobs(cv::kVoicesMob, 0.5f);
   const Signal outTop = run(in, all);
   all.solo = 0xFF;
   const size_t differTop = differing(outTop, run(in, all));
@@ -893,7 +893,7 @@ bool testLagAcrossGap() {
   constexpr float kFarScale = 2.0f;
   const Train tr{300, 300, 120, 6};
   const Signal in = bursts(220.0, tr);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   bool ok = true;
   for (size_t v : {size_t{3}, size_t{1}}) {
     const double nearMs = lagMsAt(v, 1.0, static_cast<double>(d.lagScale));
@@ -926,13 +926,13 @@ struct ScatterCase {
   Signal in;
   size_t v = 3;
   double target = 0.0;  // the copy's lag in ms with no scatter
-  cv::CrowdParams flat;
+  cv::MobParams flat;
 };
 
 ScatterCase scatterCase() {
   ScatterCase c;
   c.in = bursts(220.0, c.tr);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   c.target = lagMsAt(c.v, 1.0, static_cast<double>(d.lagScale));
   c.flat = lagProbe(c.v, d.lagScale);
   c.flat.tuning.scatterMs = 12.0f;
@@ -962,8 +962,8 @@ bool scatterLag(const ScatterCase& c) {
 }
 
 bool scatterPitch(const ScatterCase& c) {
-  const cv::CrowdTuning d;
-  cv::CrowdParams pitched = c.flat;
+  const cv::MobTuning d;
+  cv::MobParams pitched = c.flat;
   pitched.tuning.pitchSt[c.v] = d.pitchSt[c.v];
   const Signal outP = run(c.in, pitched);
   const double want = 220.0 * std::pow(2.0, static_cast<double>(d.pitchSt[c.v]) * kPitchTop / 12.0);
@@ -990,8 +990,8 @@ bool testScatter() {
 // the drift at 0 the walk never moves off 0, whatever its hold.
 bool testDrift() {
   const Signal in = tone(220.0, 6 * kRate);
-  const cv::CrowdTuning d;
-  cv::CrowdParams p = lagProbe(0, d.lagScale);
+  const cv::MobTuning d;
+  cv::MobParams p = lagProbe(0, d.lagScale);
   p.tuning.pitchSt[0] = d.pitchSt[0];
   p.tuning.driftCents = 20.0f;
   const Signal out = run(in, p);
@@ -1012,8 +1012,8 @@ bool testDrift() {
                    "worst %.2f cents from the offset (<= 20 x 2/3 + 3), spread %.2f cents (>= 2)", worst, hi - lo);
 
   const Signal prog = program(3);
-  cv::CrowdParams a = knobs(6, 0.5f);
-  cv::CrowdParams b = a;
+  cv::MobParams a = knobs(6, 0.5f);
+  cv::MobParams b = a;
   b.tuning.driftHoldS = 0.3f;
   Probe probe;
   const Signal outA = run(prog, a, &probe);
@@ -1025,14 +1025,14 @@ bool testDrift() {
   return ok;
 }
 
-// The tracker finds a period with Autotune off because the Crowd card keeps it running, and stays at 0
+// The tracker finds a period with Autotune off because the Mob card keeps it running, and stays at 0
 // without the card.
 bool testTrackerRuns() {
   const Signal in = tone(220.0, kRate);
   int firstBlock[2] = {-1, -1};
   for (int flag = 0; flag < 2; ++flag) {
     cv::PitchCardParams pp;
-    pp.octave.on = false;
+    pp.pitchShift.on = false;
     pp.autotune.on = false;
     gFx.reset();
     float scratch[cv::kBlock];
@@ -1047,7 +1047,7 @@ bool testTrackerRuns() {
                 firstBlock[0]);
 }
 
-// Autotune on, then off, with the Crowd card on throughout. The voice reads Autotune's correction
+// Autotune on, then off, with the Mob card on throughout. The voice reads Autotune's correction
 // while it is on and drops it once Autotune is off, so its f0 goes back to the sung pitch within
 // 200 ms of the switch. The tone sits 46 cents sharp of A3 in key C, so the correction is not 0.
 bool testCorrectionReleases() {
@@ -1097,7 +1097,7 @@ uint64_t fnv(const Signal& x) {
 }
 
 // Every enhancement on at once.
-void allEnhancements(cv::CrowdTuning& t) {
+void allEnhancements(cv::MobTuning& t) {
   t.levelScatterDb = 4.0f;
   t.contour = {0.8f, 0.8f, 0.8f, 0.8f};
 }
@@ -1106,7 +1106,7 @@ void allEnhancements(cv::CrowdTuning& t) {
 // card (owner 2026-11-01): four raised copies 1.75 st over and 75 ms behind the tuned ones, every copy
 // at the four-copy gain over sqrt 2, the ring at 225 ms and the trims set for the level rule, on the
 // tracker of the pitch CPU pass (four hop sums, v2.00.78). Runs 1 to 3 start from knobs(), which
-// neutralizes the human-voice set. Run 4 plays the shipped CrowdTuning{} unchanged. The engine must
+// neutralizes the human-voice set. Run 4 plays the shipped MobTuning{} unchanged. The engine must
 // reproduce them to the bit. Update them only when the sound of a copy changes on purpose. Run 3 was
 // re-pinned 2026-11-01 because its scatter moved from 15 to 12 ms when the tuning range became the
 // ring's allowance, not for an engine change. Runs 1 and 4 were re-pinned when VOICES became ten
@@ -1161,16 +1161,16 @@ bool checkPinned(const std::array<uint64_t, 4>& hashes) {
 bool testEnhancementsDefaultExact() {
   const Signal prog = program(3);
   const Signal burst = bursts(220.0, Train{300, 300, 120, 10});
-  const cv::CrowdParams base = knobs(6, 0.5f);
-  cv::CrowdParams idle = base;
+  const cv::MobParams base = knobs(6, 0.5f);
+  cv::MobParams idle = base;
   idle.tuning.levelScatterDb = -1.0f; // clamps to 0
   idle.tuning.contour = {1.0f, 1.0f, 1.0f, 1.0f};
   const Signal a = run(prog, base);
   const Signal b = run(prog, idle);
-  cv::CrowdParams burstBase = knobs(6, 0.8f);
+  cv::MobParams burstBase = knobs(6, 0.8f);
   burstBase.tuning.scatterMs = 12.0f;
   burstBase.tuning.driftCents = 20.0f;
-  cv::CrowdParams burstIdle = burstBase;
+  cv::MobParams burstIdle = burstBase;
   burstIdle.tuning = idle.tuning;
   burstIdle.tuning.scatterMs = 12.0f;
   burstIdle.tuning.driftCents = 20.0f;
@@ -1178,8 +1178,8 @@ bool testEnhancementsDefaultExact() {
   const Signal d = run(burst, burstIdle);
   const size_t diffProg = differing(a, b);
   const size_t diffBurst = differing(c, d);
-  cv::CrowdParams shipped = base;
-  shipped.tuning = cv::CrowdTuning{};
+  cv::MobParams shipped = base;
+  shipped.tuning = cv::MobTuning{};
   bool ok = report("enhancements neutral", diffProg == 0 && diffBurst == 0,
                    "inactive settings move %.0f samples of the 180 Hz program and %.0f of the burst program (0)",
                    static_cast<double>(diffProg), static_cast<double>(diffBurst));
@@ -1196,7 +1196,7 @@ bool testEnhancementsDefaultExact() {
 // The shipped defaults are the owner's working set (2026-10-31), and a run on them stays finite and
 // within 2.5 dB of the neutral card's level.
 bool testWorkingSetDefaults() {
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   const bool values = d.contour[0] == 0.8f && d.contour[1] == 1.2f && d.contour[2] == 0.7f && d.contour[3] == 1.1f &&
                       d.levelScatterDb == 2.0f && d.scatterMs == 12.0f && d.driftCents == 15.0f &&
                       d.widthKnee == 0.1f && d.widthKneeFrac == 0.012f && d.widthLagBottom == 0.5f &&
@@ -1205,7 +1205,7 @@ bool testWorkingSetDefaults() {
                    "contour %.1f %.1f %.1f %.1f (0.8 1.2 0.7 1.1)", static_cast<double>(d.contour[0]),
                    static_cast<double>(d.contour[1]), static_cast<double>(d.contour[2]), static_cast<double>(d.contour[3]));
   const Signal in = program(3);
-  cv::CrowdParams worked = knobs(6, 0.5f);
+  cv::MobParams worked = knobs(6, 0.5f);
   worked.tuning = d;
   const Signal a = run(in, knobs(6, 0.5f));
   const Signal b = run(in, worked);
@@ -1227,7 +1227,7 @@ double rmsIn(const Signal& x, int from, int to) { return rms(x, static_cast<size
 struct LevelCase {
   Train tr{300, 300, 120, 10};
   Signal in;
-  cv::CrowdParams flat;
+  cv::MobParams flat;
   double lagMs = 0.0;  // copy 4's lag in ms
   Signal ref;          // the run with no scatter
 };
@@ -1235,7 +1235,7 @@ struct LevelCase {
 LevelCase levelCase() {
   LevelCase c;
   c.in = bursts(220.0, c.tr);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   c.lagMs = lagMsAt(3, 1.0, static_cast<double>(d.lagScale));
   c.flat = lagProbe(3, d.lagScale);
   c.ref = run(c.in, c.flat);
@@ -1243,7 +1243,7 @@ LevelCase levelCase() {
 }
 
 bool levelScatterSpread(const LevelCase& c) {
-  cv::CrowdParams scattered = c.flat;
+  cv::MobParams scattered = c.flat;
   scattered.tuning.levelScatterDb = 3.0f;
   const Signal out = run(c.in, scattered);
   double lo = 1e9;
@@ -1264,9 +1264,9 @@ bool levelScatterSpread(const LevelCase& c) {
 
 // Scatter off, and a scatter that clamps to off, give the same samples.
 bool levelScatterOff(const LevelCase& c) {
-  cv::CrowdParams off = c.flat;
+  cv::MobParams off = c.flat;
   off.tuning.levelScatterDb = 0.0f;
-  cv::CrowdParams neg = c.flat;
+  cv::MobParams neg = c.flat;
   neg.tuning.levelScatterDb = -2.0f;
   const size_t differOff = differing(c.ref, run(c.in, off));
   const size_t differNeg = differing(c.ref, run(c.in, neg));
@@ -1276,9 +1276,9 @@ bool levelScatterOff(const LevelCase& c) {
 
 // The range stops at 4 dB, so 12 dB asked for is no wider than 4.
 bool levelScatterRange(const LevelCase& c) {
-  cv::CrowdParams wide = c.flat;
+  cv::MobParams wide = c.flat;
   wide.tuning.levelScatterDb = 12.0f;
-  cv::CrowdParams four = c.flat;
+  cv::MobParams four = c.flat;
   four.tuning.levelScatterDb = 4.0f;
   const size_t differ = differing(run(c.in, wide), run(c.in, four));
   return report("level scatter range", differ == 0, "12 dB asked for differs from 4 dB in %.0f samples (0)",
@@ -1343,7 +1343,7 @@ bool testContour() {
     const Signal in = sweepTone(220.0, 1.0, sweepHz, 7 * kRate);
     const double inSt = sweepDepthSt(in, sweepHz, 2.0, static_cast<int>(3.0 * sweepHz));
     for (float c : {0.6f, 1.0f, 1.4f}) {
-      cv::CrowdParams p = lagProbe(0, cv::CrowdTuning{}.lagScale);
+      cv::MobParams p = lagProbe(0, cv::MobTuning{}.lagScale);
       p.tuning.contour[0] = c;
       const Signal out = run(in, p);
       const double outSt = sweepDepthSt(out, sweepHz, 2.0, static_cast<int>(3.0 * sweepHz));
@@ -1362,8 +1362,8 @@ bool testContour() {
   const Signal in = sweepTone(220.0, 1.0, 1.0, 3 * kRate);
   size_t beyond = 0;
   for (const auto& pair : {std::make_pair(3.0f, 1.4f), std::make_pair(0.0f, 0.6f)}) {
-    cv::CrowdParams asked = lagProbe(0, cv::CrowdTuning{}.lagScale);
-    cv::CrowdParams limit = asked;
+    cv::MobParams asked = lagProbe(0, cv::MobTuning{}.lagScale);
+    cv::MobParams limit = asked;
     asked.tuning.contour[0] = pair.first;
     limit.tuning.contour[0] = pair.second;
     beyond += differing(run(in, asked), run(in, limit));
@@ -1375,9 +1375,9 @@ bool testContour() {
 
 // Copy v alone with the shipped human-voice set (timing scatter, drift, level scatter and contour),
 // at DIVERGE `width`.
-cv::CrowdParams humanCopy(size_t v, float width) {
-  const cv::CrowdTuning d;
-  cv::CrowdParams p = alone(v);
+cv::MobParams humanCopy(size_t v, float width) {
+  const cv::MobTuning d;
+  cv::MobParams p = alone(v);
   p.width = width;
   p.tuning.scatterMs = d.scatterMs;
   p.tuning.driftCents = d.driftCents;
@@ -1403,7 +1403,7 @@ std::vector<double> windowCents(const Signal& out, double base) {
 bool melodicF0() {
   bool ok = true;
   const Signal tn = tone(220.0, 2 * kRate);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   const double full = static_cast<double>(d.pitchSt[2]);
   const struct {
     float width;
@@ -1438,8 +1438,8 @@ struct DriftRun {
 };
 
 DriftRun driftRun(const Signal& long6, float width) {
-  const cv::CrowdTuning d;
-  cv::CrowdParams p = lagProbe(0, d.lagScale);
+  const cv::MobTuning d;
+  cv::MobParams p = lagProbe(0, d.lagScale);
   p.width = width;
   p.tuning.pitchSt[0] = d.pitchSt[0];
   p.tuning.driftCents = 15.0f;
@@ -1472,7 +1472,7 @@ bool melodicDrift() {
 }
 
 bool melodicContour() {
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   bool ok = true;
   for (double sweepHz : {1.0, 3.0}) {
     const Signal in = sweepTone(220.0, 1.0, sweepHz, 7 * kRate);
@@ -1483,7 +1483,7 @@ bool melodicContour() {
       double tol;
     } cases[] = {{0.05f, 0.6f, 0.02}, {0.05f, 1.4f, 0.02}, {1.0f, 0.6f, 0.15}, {1.0f, 1.4f, 0.15}};
     for (const auto& k : cases) {
-      cv::CrowdParams p = lagProbe(0, d.lagScale);
+      cv::MobParams p = lagProbe(0, d.lagScale);
       p.width = k.width;
       p.tuning.contour[0] = k.contour;
       const double ratio = sweepDepthSt(run(in, p), sweepHz, 2.0, static_cast<int>(3.0 * sweepHz)) / inSt;
@@ -1511,19 +1511,19 @@ bool testMelodicBottom() {
 bool testWidthGlides() {
   const Signal tn = tone(220.0, 2 * kRate);
   const int switchAt = kRate / cv::kBlock * cv::kBlock;
-  cv::CrowdParams lo = alone(2);
+  cv::MobParams lo = alone(2);
   lo.width = 0.1f;
-  cv::CrowdParams hi = alone(2);
+  cv::MobParams hi = alone(2);
   hi.width = 1.0f;
   run(tn, lo);
-  const double rateLo = static_cast<double>(gCrowd.grainRate(0));
+  const double rateLo = static_cast<double>(gMob.grainRate(0));
   run(tn, hi);
-  const double rateHi = static_cast<double>(gCrowd.grainRate(0));
+  const double rateHi = static_cast<double>(gMob.grainRate(0));
   const Signal soon(tn.begin(), tn.begin() + switchAt + 512);
   runSwitch(soon, lo, hi, switchAt);
-  const double rateSoon = static_cast<double>(gCrowd.grainRate(0));
+  const double rateSoon = static_cast<double>(gMob.grainRate(0));
   runSwitch(tn, lo, hi, switchAt);
-  const double rateLate = static_cast<double>(gCrowd.grainRate(0));
+  const double rateLate = static_cast<double>(gMob.grainRate(0));
   return report("width glides", rateSoon < rateLo && rateSoon > rateHi && rateLate == rateHi,
                 "grain rate %.5f at DIVERGE 0.1, %.5f at 1; 512 samples after the step %.5f, a second later %.5f (equals the settled)",
                 rateLo, rateHi, rateSoon, rateLate);
@@ -1537,7 +1537,7 @@ constexpr double kWantLagMs[2][4] = {{24.0, 60.0, 42.0, 45.0}, {56.0, 140.0, 98.
 bool widthLagRows() {
   const Train tr{300, 300, 120, 3};
   const Signal in = bursts(220.0, tr);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   bool ok = true;
   for (int end = 0; end < 2; ++end) {
     const double* wantMs = kWantLagMs[end];
@@ -1565,7 +1565,7 @@ bool widthLagRows() {
 // A DIVERGE move from 0 to 1 in the middle of a burst changes the lag in the next gap and not before.
 // Copy 2 goes from 60 to 140 ms, a move of 80 ms inside a 120 ms gap.
 bool widthLagLandsInGap() {
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   const size_t v = 1;
   const Train five{300, 300, 120, 5};
   const Signal run5 = bursts(220.0, five);
@@ -1662,9 +1662,9 @@ Shift fitShift(const Signal& in, const Signal& out, int from, int to, double nea
   return s;
 }
 
-cv::CrowdParams delayedCopy(size_t v, float width) {
-  cv::CrowdParams p = knobs(cv::kVoicesMob, width);
-  p.tuning = cv::CrowdTuning{};
+cv::MobParams delayedCopy(size_t v, float width) {
+  cv::MobParams p = knobs(cv::kVoicesMob, width);
+  p.tuning = cv::MobTuning{};
   p.tuning.shelfDb = {0.0f, 0.0f, 0.0f, 0.0f};
   p.tuning.trimDb = 0.0f;
   p.tuning.trimBottomDb = 0.0f;
@@ -1674,7 +1674,7 @@ cv::CrowdParams delayedCopy(size_t v, float width) {
 
 // The input through the filter the copy's output passes, the low cut, so the engine's output compares
 // with this signal delayed. A flat tone shelf takes weights of exactly 0 and adds nothing.
-Signal throughOutputFilters(const Signal& in, const cv::CrowdTuning& t) {
+Signal throughOutputFilters(const Signal& in, const cv::MobTuning& t) {
   cv::Biquad cut;
   cut.setHighPass(t.hpHz, cv::kButterworthQ);
   Signal out(in.size());
@@ -1694,9 +1694,9 @@ bool testWidthZeroIsDelay() {
   bool ok = true;
   double worst = 0.0;
   for (size_t v = 0; v < 4; ++v) {
-    const cv::CrowdParams p = delayedCopy(v, 0.0f);
+    const cv::MobParams p = delayedCopy(v, 0.0f);
     const Signal out = run(in, p);
-    const double engineLag = static_cast<double>(gCrowd.lagSamples(v));
+    const double engineLag = static_cast<double>(gMob.lagSamples(v));
     const Shift s = fitShift(throughOutputFilters(in, p.tuning), out, from, to, engineLag, kHalfRange);
     worst = std::max(worst, s.worst);
     char name[56];
@@ -1708,10 +1708,10 @@ bool testWidthZeroIsDelay() {
 
   // The control: the -2.5 st copy at DIVERGE 0.1 is 2.0 cents off the lead and drifts away from any delayed
   // copy of it.
-  const cv::CrowdParams pc = delayedCopy(2, 0.1f);
+  const cv::MobParams pc = delayedCopy(2, 0.1f);
   const Signal out = run(in, pc);
   const Shift control =
-      fitShift(throughOutputFilters(in, pc.tuning), out, from, to, static_cast<double>(gCrowd.lagSamples(2)), kHalfRange);
+      fitShift(throughOutputFilters(in, pc.tuning), out, from, to, static_cast<double>(gMob.lagSamples(2)), kHalfRange);
   ok &= report("width 0.1 is not a delay", control.worst > 100.0 * kLimit,
                "DIVERGE 0.1, copy 3: worst |out - gain x delayed input| %.3g against %.3g at DIVERGE 0", control.worst, worst);
   return ok;
@@ -1727,8 +1727,8 @@ std::complex<double> biquadAt(double b0, double b1, double b2, double a1, double
 // within 0.15 dB and 1 degree of the RBJ high shelf it stands in for, from 20 Hz to 20 kHz, and a
 // 0 dB shelf takes weights of exactly 0.
 bool testSharedShelf() {
-  namespace cd = cv::crowd_detail;
-  const cv::CrowdTuning d;
+  namespace cd = cv::mob_detail;
+  const cv::MobTuning d;
   const cd::ShelfBasis b = cd::shelfBasis(d.shelfHz);
   double worstDb = 0.0;
   double worstDeg = 0.0;
@@ -1759,8 +1759,8 @@ bool testEnhancementsStable() {
   bool ok = true;
   for (int which = 0; which < 2; ++which) {
     const Signal in = which == 0 ? program(3) : bursts(220.0, Train{300, 300, 120, 10});
-    cv::CrowdParams plain = knobs(6, 0.5f);
-    cv::CrowdParams all = plain;
+    cv::MobParams plain = knobs(6, 0.5f);
+    cv::MobParams all = plain;
     allEnhancements(all.tuning);
     all.tuning.contour = {0.6f, 1.4f, 0.6f, 1.4f};
     const Signal a = run(in, plain);
@@ -1813,10 +1813,10 @@ bool testSwitchWithTracker() {
   bool ok = true;
   for (uint8_t voices : {cv::kVoicesMob, uint8_t{4}}) {
     for (bool turnOn : {false, true}) {
-      cv::CrowdParams on;
+      cv::MobParams on;
       on.on = true;
       on.voicesStep = voices;
-      cv::CrowdParams off = on;
+      cv::MobParams off = on;
       off.on = false;
       const Signal out = turnOn ? runBoth(in, off, on, passThrough(), passThrough(), sw, nullptr, false, true)
                                 : runBoth(in, on, off, passThrough(), passThrough(), sw, nullptr, true, false);
@@ -1852,11 +1852,11 @@ bool testVoicesStepGlides() {
   bool ok = true;
   double worst = 0.0;
   for (const auto& m : moves) {
-    cv::CrowdParams first = cv::CrowdParams{};
+    cv::MobParams first = cv::MobParams{};
     first.on = true;
     first.voicesStep = m.first;
     first.width = 0.5f;
-    cv::CrowdParams second = first;
+    cv::MobParams second = first;
     second.voicesStep = m.second;
     const int to = sw + msToSamples(500.0);
     const double at = maxStep(runSwitch(in, first, second, sw), sw - 1, to);
@@ -1884,22 +1884,22 @@ struct Landings {
 
 Landings countLandings(const Signal& in, float from, float to, int switchAt) {
   gFx.reset();
-  gCrowd.reset();
+  gMob.reset();
   Landings l;
   Signal out(cv::kBlock);
   float scratch[cv::kBlock];
-  cv::CrowdParams p;
+  cv::MobParams p;
   p.on = true;
   p.voicesStep = cv::kVoicesMob;
   for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
     p.width = i < switchAt ? from : to;
     gInProcess = true;
     gFx.process(&in[static_cast<size_t>(i)], scratch, cv::kBlock, passThrough(), true);
-    crowdStep(&in[static_cast<size_t>(i)], out.data(), cv::kBlock, p);
+    mobStep(&in[static_cast<size_t>(i)], out.data(), cv::kBlock, p);
     gInProcess = false;
     for (size_t v = 0; v < 4; ++v) {
-      if (gCrowd.lagSamples(v) == l.lag[v]) continue;
-      l.lag[v] = gCrowd.lagSamples(v);
+      if (gMob.lagSamples(v) == l.lag[v]) continue;
+      l.lag[v] = gMob.lagSamples(v);
       ++l.total[v];
       if (i < switchAt) continue;
       ++l.after[v];
@@ -1942,7 +1942,7 @@ bool testGapOverFloor() {
 // averages out over the 60 gaps of the run.
 bool testWidthHoldsLevel() {
   const Signal in = program(30);
-  cv::CrowdParams p;
+  cv::MobParams p;
   p.on = true;
   p.voicesStep = 4;
   p.width = 1.0f;
@@ -1974,19 +1974,19 @@ double acorrAt(const Signal& x, size_t from, size_t to, int lag) {
 
 // Copy 2 alone at DIVERGE 1 with the lead at 0 on `in`. share takes the move share after every block.
 Signal runCopy2(const Signal& in, std::vector<float>& share) {
-  cv::CrowdParams p = knobs(cv::kVoicesMob, 1.0f);
+  cv::MobParams p = knobs(cv::kVoicesMob, 1.0f);
   p.tuning.voiceDb = 0.0f;
   p.solo = 1u << 1;
   gFx.reset();
-  gCrowd.reset();
+  gMob.reset();
   Signal out(in.size());
   float scratch[cv::kBlock];
   for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
     gInProcess = true;
     gFx.process(&in[i], scratch, cv::kBlock, passThrough(), true);
-    crowdStep(&in[i], &out[i], cv::kBlock, p);
+    mobStep(&in[i], &out[i], cv::kBlock, p);
     gInProcess = false;
-    share.push_back(gCrowd.moveShare(1));
+    share.push_back(gMob.moveShare(1));
   }
   return out;
 }
@@ -2039,7 +2039,7 @@ bool testOutOfRange() {
   return ok;
 }
 
-// One voice on its own ring through calls of the given sizes, as the Crowd card drives it: each call
+// One voice on its own ring through calls of the given sizes, as the Mob card drives it: each call
 // writes its samples, then the voice renders them in kBlock chunks. While it renders, the call's own
 // samples hold NaN. They overwrote the oldest, so a read past the valid span lands on them. Returns the
 // NaN output samples, and the peak in `peak`.
@@ -2097,23 +2097,23 @@ bool testReadCeiling() {
 
 // Each tuning value the engine clamps, set past its range, plays exactly as the end of its range.
 bool testTuningRanges() {
-  namespace cd = cv::crowd_detail;
+  namespace cd = cv::mob_detail;
   const Signal in = bursts(220.0, Train{100, 200, 120, 3});
-  using Edit = void (*)(cv::CrowdTuning&, bool);
+  using Edit = void (*)(cv::MobTuning&, bool);
   const Edit edits[] = {
-      [](cv::CrowdTuning& t, bool past) { t.scatterMs = past ? 100.0f : cd::kMaxScatterMs; },
-      [](cv::CrowdTuning& t, bool past) { t.driftCents = past ? 200.0f : cd::kMaxDriftCents; },
-      [](cv::CrowdTuning& t, bool past) { t.shelfDb[0] = past ? 40.0f : cd::kMaxShelfDb; },
-      [](cv::CrowdTuning& t, bool past) { t.voiceDb = past ? -60.0f : cd::kMinVoiceDb; },
-      [](cv::CrowdTuning& t, bool past) { t.trimDb = past ? 30.0f : cd::kMaxTrimDb; },
-      [](cv::CrowdTuning& t, bool past) { t.trimBottomDb = past ? -30.0f : -cd::kMaxTrimDb; },
-      [](cv::CrowdTuning& t, bool past) { t.lagScale = past ? 5.0f : cd::kMaxLagScale; },
-      [](cv::CrowdTuning& t, bool past) { t.delayMs[1] = past ? 1.0f : cd::kMinDelayMs; },
+      [](cv::MobTuning& t, bool past) { t.scatterMs = past ? 100.0f : cd::kMaxScatterMs; },
+      [](cv::MobTuning& t, bool past) { t.driftCents = past ? 200.0f : cd::kMaxDriftCents; },
+      [](cv::MobTuning& t, bool past) { t.shelfDb[0] = past ? 40.0f : cd::kMaxShelfDb; },
+      [](cv::MobTuning& t, bool past) { t.voiceDb = past ? -60.0f : cd::kMinVoiceDb; },
+      [](cv::MobTuning& t, bool past) { t.trimDb = past ? 30.0f : cd::kMaxTrimDb; },
+      [](cv::MobTuning& t, bool past) { t.trimBottomDb = past ? -30.0f : -cd::kMaxTrimDb; },
+      [](cv::MobTuning& t, bool past) { t.lagScale = past ? 5.0f : cd::kMaxLagScale; },
+      [](cv::MobTuning& t, bool past) { t.delayMs[1] = past ? 1.0f : cd::kMinDelayMs; },
   };
   size_t moved = 0;
   for (const Edit edit : edits) {
-    cv::CrowdParams past = knobs(8, 0.6f);
-    cv::CrowdParams end = past;
+    cv::MobParams past = knobs(8, 0.6f);
+    cv::MobParams end = past;
     edit(past.tuning, true);
     edit(end.tuning, false);
     moved += differing(run(in, past), run(in, end));
@@ -2126,8 +2126,8 @@ bool testTuningRanges() {
 
 // Raised copy v + 4 alone, as lagProbe(v) plays tuned copy v. Its tuned copy's pitch entry sits at
 // -1.75 st, so the raised copy plays on the lead's pitch and the cross-correlation has one peak.
-cv::CrowdParams raisedProbe(size_t v, float lagScale) {
-  cv::CrowdParams p = lagProbe(v, lagScale);
+cv::MobParams raisedProbe(size_t v, float lagScale) {
+  cv::MobParams p = lagProbe(v, lagScale);
   p.solo = static_cast<uint8_t>(1u << (v + 4));
   p.tuning.pitchSt[v] = -1.75f;
   return p;
@@ -2139,13 +2139,13 @@ cv::CrowdParams raisedProbe(size_t v, float lagScale) {
 bool testRaisedLag() {
   const Train tr{300, 300, 120, 3};
   const Signal in = bursts(220.0, tr);
-  const cv::CrowdTuning d;
+  const cv::MobTuning d;
   double tuned[4];
   double raised[4];
   double worst = 0.0;
   for (size_t v = 0; v < 4; ++v) {
     const double want = lagMsAt(v, 1.0, static_cast<double>(d.lagScale));
-    const double wantRaised = std::min(want + 75.0, static_cast<double>(cv::kCrowdMaxLagMs));
+    const double wantRaised = std::min(want + 75.0, static_cast<double>(cv::kMobMaxLagMs));
     tuned[v] = measuredLagMs(in, run(in, lagProbe(v, d.lagScale)), tr.start(1) + msToSamples(want + 30.0), want);
     const Signal out = run(in, raisedProbe(v, d.lagScale));
     raised[v] = measuredLagMs(in, out, tr.start(1) + msToSamples(wantRaised + 30.0), wantRaised);
@@ -2180,10 +2180,10 @@ struct PlainRun {
 };
 
 PlainRun runPlain(const Signal& in, size_t c) {
-  cv::CrowdParams p = knobs(cv::kVoicesMob, 1.0f);
+  cv::MobParams p = knobs(cv::kVoicesMob, 1.0f);
   p.solo = static_cast<uint8_t>(1u << c);
   gFx.reset();
-  gCrowd.reset();
+  gMob.reset();
   PlainRun r;
   r.out.assign(in.size(), 0.0f);
   float scratch[cv::kBlock];
@@ -2191,12 +2191,12 @@ PlainRun runPlain(const Signal& in, size_t c) {
     const size_t at = static_cast<size_t>(i);
     gInProcess = true;
     gFx.process(&in[at], scratch, cv::kBlock, passThrough(), true);
-    crowdStep(&in[at], &r.out[at], cv::kBlock, p);
+    mobStep(&in[at], &r.out[at], cv::kBlock, p);
     gInProcess = false;
     const bool voiced = gFx.pitch().voiced;
     if (r.unvoicedAt >= 0 && voiced) ++r.voicedAfter;
     if (r.unvoicedAt < 0 && i >= kRate && !voiced) r.unvoicedAt = i;
-    if (r.plainAt < 0 && gCrowd.moveShare(c) < 1.0f) r.plainAt = i;
+    if (r.plainAt < 0 && gMob.moveShare(c) < 1.0f) r.plainAt = i;
   }
   return r;
 }
@@ -2224,7 +2224,7 @@ bool testPlainAfter() {
 
 // kGapUnderPhraseSq is the literal of the gap rule's distance in dB as a ratio of mean squares.
 bool testGapUnderPhraseSq() {
-  namespace cd = cv::crowd_detail;
+  namespace cd = cv::mob_detail;
   const float want = cv::dbToGainFast(-2.0f * cd::kGapUnderPhraseDb);
   const double rel = std::fabs(static_cast<double>(cd::kGapUnderPhraseSq) / static_cast<double>(want) - 1.0);
   return report("gap under phrase", rel < 1e-6, "kGapUnderPhraseSq is off dbToGainFast of the gap distance by %.2g (< 1e-6)", rel);
@@ -2247,6 +2247,6 @@ constexpr bool (*kChecks[])() = {
 int main() {
   bool ok = true;
   for (bool (*check)() : kChecks) ok &= check();
-  std::printf("%s crowd\n", ok ? "PASS" : "FAIL");
+  std::printf("%s mob\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

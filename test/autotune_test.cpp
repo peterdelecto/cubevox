@@ -1,5 +1,5 @@
 // Autotune checks: passthrough, scale degrees, correction, out-of-scale notes,
-// response time, Octave builds on the corrected note, hard tune, the toggle and
+// response time, Pitch Shift builds on the corrected note, hard tune, the toggle and
 // its level, the halfway point, the tracker's range ends, the first note's glide,
 // bleed, the plain copy after it goes off, call sizes, no-alloc. No window, no
 // audio device.
@@ -28,7 +28,7 @@ constexpr double kBb3 = 233.1;
 constexpr double kB3 = 246.94;
 constexpr double kC4 = 261.63;
 constexpr int kSettle = cv::kSampleRate * 3 / 10;  // 300 ms
-constexpr double kOctaveVibratoCents = 5.5;  // the voice reads 2.7 following the correction, 10.4 behind a 15 ms glide
+constexpr double kPitchShiftVibratoCents = 5.5;  // the voice reads 2.7 following the correction, 10.4 behind a 15 ms glide
 
 // Ten harmonics at 1/k amplitude, peak 0.5. hzAt gives the pitch per sample,
 // so a step keeps the phase continuous.
@@ -113,7 +113,7 @@ bool report(const char* name, bool ok, const char* fmt, double a, double b = 0.0
 
 static PitchSeries gFx;
 
-// Autotune alone in key C; Octave off.
+// Autotune alone in key C; Pitch Shift off.
 cv::PitchCardParams autotuneOnly(float responseMs) {
   cv::PitchCardParams p;
   p.autotune.on = true;
@@ -242,32 +242,32 @@ bool testResponse() {
                 (final - start) * 100.0, hitMs);
 }
 
-// 6. Octave +3 on the corrected note: A3 + 50 cents gives C4, not C4 + 50. The
+// 6. Pitch Shift +3 on the corrected note: A3 + 50 cents gives C4, not C4 + 50. The
 // granular shifter holds +-15 cents.
-bool testOctaveFollows() {
+bool testPitchShiftFollows() {
   cv::PitchCardParams p = autotuneOnly(20.0f);
-  p.octave.on = true;
-  p.octave.mix = 1.0f;
-  p.octave.semitones = 3;
+  p.pitchShift.on = true;
+  p.pitchShift.mix = 1.0f;
+  p.pitchShift.semitones = 3;
   const double got = outputHz(kSharp, p);
   const double err = got > 0.0 ? cents(got, kC4) : 9999.0;
-  return report("feeds octave", std::fabs(err) <= 15.0,
+  return report("feeds pitch shift", std::fabs(err) <= 15.0,
                 "out=%.2f Hz, err vs C4=%.2f cents (+-15)", got, err);
 }
 
-// 6b. Octave +12 on a note that hard tune holds on A3 against a 5.5 Hz, +-30 cent vibrato comes out on
+// 6b. Pitch Shift +12 on a note that hard tune holds on A3 against a 5.5 Hz, +-30 cent vibrato comes out on
 // A4. The correction is what cancels the vibrato, so the voice has to follow it as it moves: the
 // output pitch's RMS distance from A4, read by a fresh tracker.
-bool testOctaveFollowsVibrato() {
+bool testPitchShiftFollowsVibrato() {
   constexpr double kVibratoHz = 5.5;
   constexpr double kA4 = 2.0 * kA3;
   const std::vector<float> in = tone(3 * cv::kSampleRate, [](int i) {
     return kA3 * std::exp2(0.3 / 12.0 * std::sin(2.0 * kPi * kVibratoHz * i / cv::kSampleRate));
   });
   cv::PitchCardParams p = autotuneOnly(cv::AutotuneParams{}.responseMs);
-  p.octave.on = true;
-  p.octave.mix = 1.0f;
-  p.octave.semitones = 12;
+  p.pitchShift.on = true;
+  p.pitchShift.mix = 1.0f;
+  p.pitchShift.semitones = 12;
   gFx.reset();
   const std::vector<float> out = run(gFx, in, p);
   RingedTracker t;
@@ -283,9 +283,9 @@ bool testOctaveFollowsVibrato() {
     }
   }
   const double rmsCents = n > 0 ? std::sqrt(sum / n) : 9999.0;
-  return report("octave follows vibrato", rmsCents <= kOctaveVibratoCents,
-                "octave +12 on hard-tuned A3 under 5.5 Hz vibrato: %.2f cents RMS from A4 (<= %.1f)", rmsCents,
-                kOctaveVibratoCents);
+  return report("pitch shift follows vibrato", rmsCents <= kPitchShiftVibratoCents,
+                "pitch shift +12 on hard-tuned A3 under 5.5 Hz vibrato: %.2f cents RMS from A4 (<= %.1f)", rmsCents,
+                kPitchShiftVibratoCents);
 }
 
 // The process() call sizes every call-size case runs: odd, short, the box's block, and longer.
@@ -421,7 +421,7 @@ bool testToggle() {
   return ok;
 }
 
-// The crossfade's level over steady tones: Autotune on at 0.5 s and off at 1.25 s while the Crowd card
+// The crossfade's level over steady tones: Autotune on at 0.5 s and off at 1.25 s while the Mob card
 // keeps the tracker running, in two-period windows over the 200 ms after each switch. The dip reads
 // against the quieter of the dry input and the corrected voice, the rise against the louder.
 struct ToggleLevel {
@@ -429,7 +429,7 @@ struct ToggleLevel {
   double rise = -99.0;
 };
 
-// With formant true the Formant card sits at SHIFT -3 st and MIX 50 %, and the two steady levels are the
+// With formant true the Formant Shift card sits at SHIFT -3 st and MIX 50 %, and the two steady levels are the
 // outputs with Autotune off and on, since the mix moves both.
 void toggleLevelAt(double hz, bool formant, ToggleLevel& worst) {
   const int n = 2 * cv::kSampleRate;
@@ -472,10 +472,10 @@ void toggleLevelAt(double hz, bool formant, ToggleLevel& worst) {
 // 9. Switching Autotune on or off mid-note: the corrected voice lags the dry input by 2 to 5 periods
 // and sits up to a semitone away, so the equal-power crossfade dips where the two cancel and rises
 // where they add. The dip reads 3.86 dB against a gate of 4.4, the rise 2.34 dB against 3.0. The same
-// scan runs with the Formant card at part MIX behind Autotune. The Formant engine cuts from Autotune's
+// scan runs with the Formant Shift card at part MIX behind Autotune. The Formant engine cuts from Autotune's
 // ring and plays a voice for Autotune's input and one for its corrected voice, both at Autotune's delay,
 // so Autotune's crossfade moves it from one voice to the other with no change of delay and no cancellation
-// between the two. The dip reads 1.03 dB and the rise 0.31 dB, and the Formant row's gates sit 0.1 dB above
+// between the two. The dip reads 1.03 dB and the rise 0.31 dB, and the Formant Shift row's gates sit 0.1 dB above
 // each (1.13 and 0.41), so a return of the cancellation fails it.
 bool testToggleLevel() {
   bool ok = true;
@@ -485,7 +485,7 @@ bool testToggleLevel() {
     ToggleLevel worst;
     for (double hz : {97.0, 98.0, 99.0, 100.0, 101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 110.0, 130.81, 146.83, 220.0})
       toggleLevelAt(hz, formant, worst);
-    ok &= report(formant ? "toggle level, Formant -3 st at MIX 50 %" : "toggle level",
+    ok &= report(formant ? "toggle level, Formant Shift -3 st at MIX 50 %" : "toggle level",
                  -worst.dip <= kMaxDipDb && worst.rise <= kMaxRiseDb,
                  "tones 97 to 220 Hz, two-period windows: largest dip %.2f dB (<= %.2f), largest rise %.2f dB (<= %.2f)",
                  -worst.dip, kMaxDipDb, worst.rise, kMaxRiseDb);
@@ -777,7 +777,7 @@ bool testKeyReset() {
                 ms);
 }
 
-// Pink noise from a seeded LCG through Kellet's three-pole filter, as crowd_test's program makes it,
+// Pink noise from a seeded LCG through Kellet's three-pole filter, as mob_test's program makes it,
 // scaled to rmsDb dBFS.
 std::vector<float> pinkNoise(int n, double rmsDb) {
   std::vector<double> x(static_cast<size_t>(n));
@@ -868,8 +868,8 @@ int main() {
   ok &= testCorrection();
   ok &= testScale();
   ok &= testResponse();
-  ok &= testOctaveFollows();
-  ok &= testOctaveFollowsVibrato();
+  ok &= testPitchShiftFollows();
+  ok &= testPitchShiftFollowsVibrato();
   ok &= testHardTune();
   ok &= testToggle();
   ok &= testToggleLevel();

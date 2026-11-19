@@ -152,7 +152,7 @@ block, % at 50.4k board cycles per host us): default layout 1.378 us (10.9 %) be
 (13.3 %) after; Autotune off with Formant 3 at MIX 100 % 1.102 before, 1.125 after. The card's own share is 0.43 us
 before and 0.48 us after at MIX 100 % (3.4 % and 3.8 %) and 0.62 before, 0.51 after at MIX 50 %. With Autotune
 toggled every 300 ms the card's worst 1 % of blocks add 1.9 us (15 %) before and 1.9 us after, the blocks of the
-fade and the restart. `kFormant` is 4 / 7 and `kFormantFollower` 5 / 8.
+fade and the restart. `kFormantShift` is 4 / 7 and `kFormantFollower` 5 / 8.
 
 ## Switch-on, MIX 0, range return and the rule (fix pass 2026-11-10)
 

@@ -1,10 +1,10 @@
 // cubevox-emulator: the box's firmware code on the Mac.
 //   cubevox-emulator                          opens the window
 //   cubevox-emulator --check                  headless check, no window and no audio device
-//   cubevox-emulator --proof f.ppm [--no-mic] [--slot3 octave|formant|apraxia] [--slot6 distortion|growl]
+//   cubevox-emulator --proof f.ppm [--no-mic] [--slot3 pitch|formant|apraxia] [--slot6 distortion|growl]
 //                                  [--slot7 gate|lofi|chatter] [--slot8 spring|chasm]
 //                                             one frame of the window as a P6 PPM, no audio device,
-//                                             with those cards in slots 3, 6, 7 and 8 (Octave, Distortion,
+//                                             with those cards in slots 3, 6, 7 and 8 (Pitch Shift, Distortion,
 //                                             Gate and Spring when omitted; a card id also picks its card, `bloom`
 //                                             Chatter and `formant_follow` Apraxia)
 
@@ -140,14 +140,14 @@ CheckClips pickCheckClips(const Source& source, const char* argv0) {
 
 // What the default layout costs, from the cost table's own rows, and what it costs with MOB in
 // slot 4 and Chasm in slot 8. The tracker is paid once, because Autotune is placed. Each "rest" is
-// every row but slot 3's and slot 7's, which are Octave and Gate in the default layout and one of two
+// every row but slot 3's and slot 7's, which are Pitch Shift and Gate in the default layout and one of two
 // cards each after a swap or a pick.
 constexpr costs::Cost kDefaultRest = costs::kInputGate + costs::kAutotune + costs::kUnison + costs::kSlapback +
                                      costs::kDistortion + costs::kReverbSpring + costs::kFixed + costs::kTracker;
-constexpr costs::Cost kSwappedRest = costs::kInputGate + costs::kAutotune + costs::kCrowd + costs::kSlapback +
+constexpr costs::Cost kSwappedRest = costs::kInputGate + costs::kAutotune + costs::kMob + costs::kSlapback +
                                      costs::kDistortion + costs::kReverbChasm + costs::kFixed + costs::kTracker;
-constexpr costs::Cost kDefaultSum = kDefaultRest + costs::kOctave + costs::kGate;
-constexpr costs::Cost kSwappedSum = kSwappedRest + costs::kOctave + costs::kGate;
+constexpr costs::Cost kDefaultSum = kDefaultRest + costs::kPitchShift + costs::kGate;
+constexpr costs::Cost kSwappedSum = kSwappedRest + costs::kPitchShift + costs::kGate;
 
 // The slot 3 cards in the menu's swap order, and the slot 7 cards in its cycle order, with the row
 // each costs. `id` is the card's registry id; `--proof` takes `arg`, or the id as an alias.
@@ -159,9 +159,9 @@ struct CardRow {
   costs::Cost cost;
 };
 constexpr std::array<CardRow, 3> kSlot3Rows = {
-    {{Card::Formant, "formant", "formant", "FORMANT", costs::kFormant},
+    {{Card::FormantShift, "formant", "formant", "FORMANT", costs::kFormantShift},
      {Card::FormantFollower, "formant_follow", "apraxia", "APRAXIA", costs::kFormantFollower},
-     {Card::Octave, "octave", "octave", "OCTAVE", costs::kOctave}}};
+     {Card::PitchShift, "octave", "pitch", "PITCH", costs::kPitchShift}}};
 constexpr std::array<CardRow, 2> kSlot6Rows = {{{Card::Growl, "growl", "growl", "DEEPTHROAT", costs::kGrowl},
                                                 {Card::Distortion, "distortion", "distortion", "DISTORTION",
                                                  costs::kDistortion}}};
@@ -171,14 +171,14 @@ constexpr std::array<CardRow, 2> kSlot8Rows = {{{Card::ReverbChasm, "reverb_chas
                                                 {Card::ReverbSpring, "reverb_spring", "spring", "SPRING",
                                                  costs::kReverbSpring}}};
 constexpr std::array<CardRow, 3> kSlot7Rows = {{{Card::Lofi, "lofi", "lofi", "LO-FI", costs::kLofi},
-                                                {Card::Bloom, "bloom", "chatter", "CHATTER", costs::kBloom},
+                                                {Card::Chatter, "bloom", "chatter", "CHATTER", costs::kChatter},
                                                 {Card::Gate, "gate", "gate", "GATE", costs::kGate}}};
 
 // The slot 4 cards picked out of the menu's cycle order, so each pick takes two steps or one, and
 // what the default layout costs without slot 4's card.
-constexpr std::array<CardRow, 2> kSlot4Rows = {{{Card::Crowd, "crowd", "mob", "MOB", costs::kCrowd},
+constexpr std::array<CardRow, 2> kSlot4Rows = {{{Card::Mob, "crowd", "mob", "MOB", costs::kMob},
                                                 {Card::Unison, "unison", "unison", "UNISON", costs::kUnison}}};
-constexpr costs::Cost kSlot4Rest = costs::kInputGate + costs::kAutotune + costs::kOctave + costs::kSlapback +
+constexpr costs::Cost kSlot4Rest = costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kSlapback +
                                    costs::kDistortion + costs::kGate + costs::kReverbSpring + costs::kFixed +
                                    costs::kTracker;
 
@@ -206,7 +206,7 @@ float lastSecondDbfs(const std::vector<float>& output) {
   return level::toDbfs(level::rms(energy));
 }
 
-// The slot 3 cycle through the menu's action, to Formant, to Apraxia and back to Octave.
+// The slot 3 cycle through the menu's action, to Formant Shift, to Apraxia and back to Pitch Shift.
 // After each step slot 3 holds the card, the layout's cost is the rest of its rows plus the card's own and Gate's, and the
 // audio through the box is finite and above the floor. `swapped` puts MOB in slot 4 and Chasm in
 // slot 8 first.
@@ -224,12 +224,12 @@ void checkSlot3(const CheckClips& clips, bool swapped, std::vector<std::string>&
     rig.box.swapReverb();
   }
   rig.run(kCheckSwapMs, true);
-  expect(cardIs(rig.box.layout(), kSlot3, "octave") && costIs(rig.box.cost(), rest + costs::kOctave + costs::kGate),
-         "slot 3 starts on Octave at the sum of its rows");
+  expect(cardIs(rig.box.layout(), kSlot3, "octave") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kGate),
+         "slot 3 starts on Pitch Shift at the sum of its rows");
 
   for (const CardRow& row : kSlot3Rows) {
     const size_t from = rig.output.size();
-    rig.box.swapOctaveFormant();
+    rig.box.swapPitchFormant();
     rig.run(kCheckSwapMs, true);
     const LayoutCost cost = rig.box.cost();
     bool finite = true;
@@ -248,7 +248,7 @@ void checkSlot3(const CheckClips& clips, bool swapped, std::vector<std::string>&
 
 // The Distortion and Growl swap through the box's switch, to Growl and back. After each swap slot 6
 // holds the card, the layout's cost is the rest of its rows less Distortion's plus the card's own,
-// Octave's and Gate's, and the audio through the box is finite and above the floor. `swapped` puts MOB
+// Pitch Shift's and Gate's, and the audio through the box is finite and above the floor. `swapped` puts MOB
 // in slot 4 and Chasm in slot 8 first.
 void checkSlot6(const CheckClips& clips, bool swapped, std::vector<std::string>& failed) {
   const char* const where = swapped ? "MOB and Chasm" : "default layout";
@@ -257,7 +257,7 @@ void checkSlot6(const CheckClips& clips, bool swapped, std::vector<std::string>&
     if (!ok) failed.push_back(std::string(where) + ": " + what);
   };
   const auto sumWith = [&rest](const costs::Cost& card) {
-    const costs::Cost others = rest + costs::kOctave + costs::kGate + card;
+    const costs::Cost others = rest + costs::kPitchShift + costs::kGate + card;
     return costs::Cost{static_cast<uint8_t>(others.avg - costs::kDistortion.avg),
                        static_cast<uint8_t>(others.worst - costs::kDistortion.worst), others.measured};
   };
@@ -293,7 +293,7 @@ void checkSlot6(const CheckClips& clips, bool swapped, std::vector<std::string>&
 
 // The two slot 8 cards through the box's card switch on the default layout, Chasm and back to Spring.
 // After each pick slot 8 holds the card, the layout's cost is the rest of its rows less Spring's plus
-// the card's own, Octave's and Gate's, and the audio through the box is finite and above the floor.
+// the card's own, Pitch Shift's and Gate's, and the audio through the box is finite and above the floor.
 void checkSlot8(const CheckClips& clips, std::vector<std::string>& failed) {
   const auto expect = [&](bool ok, const std::string& what) {
     if (!ok) failed.push_back("default layout: " + what);
@@ -324,7 +324,7 @@ void checkSlot8(const CheckClips& clips, std::vector<std::string>& failed) {
 
 // The three slot 7 cards through the box's card switch, round the menu's cycle and back to Gate.
 // After each pick the layout holds the card in slot 7, its cost is the rest of the layout's rows
-// plus Octave's and the card's own, and the audio through the box is finite and above the floor.
+// plus Pitch Shift's and the card's own, and the audio through the box is finite and above the floor.
 // `swapped` puts MOB in slot 4 and Chasm in slot 8 first, the heaviest layout the cards share. A
 // card outside the cycle leaves the layout as it was.
 void checkSlot7(const CheckClips& clips, bool swapped, std::vector<std::string>& failed) {
@@ -341,7 +341,7 @@ void checkSlot7(const CheckClips& clips, bool swapped, std::vector<std::string>&
     rig.box.swapReverb();
   }
   rig.run(kCheckSwapMs, true);
-  expect(cardIs(rig.box.layout(), kSlot7, "gate") && costIs(rig.box.cost(), rest + costs::kOctave + costs::kGate),
+  expect(cardIs(rig.box.layout(), kSlot7, "gate") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kGate),
          "slot 7 starts on Gate at the sum of its rows");
 
   for (const CardRow& row : kSlot7Rows) {
@@ -354,7 +354,7 @@ void checkSlot7(const CheckClips& clips, bool swapped, std::vector<std::string>&
     const float dbfs = lastSecondDbfs(rig.output);
     const std::string name = std::string("slot 7 ") + row.name;
     expect(cardIs(rig.box.layout(), kSlot7, row.id), name + " is in slot 7 after the pick");
-    expect(costIs(cost, rest + costs::kOctave + row.cost), name + " costs the sum of its rows, kFixed and kTracker");
+    expect(costIs(cost, rest + costs::kPitchShift + row.cost), name + " costs the sum of its rows, kFixed and kTracker");
     expect(layoutValid(rig.box.layout()).ok(), name + " layout passes the placement rules");
     expect(finite, name + " output is finite");
     expect(dbfs > static_cast<float>(kCheckMinDbfs), name + " output RMS of the last second is above -40 dBFS");
@@ -363,7 +363,7 @@ void checkSlot7(const CheckClips& clips, bool swapped, std::vector<std::string>&
   }
 
   const Layout kept = rig.box.layout();
-  rig.box.pickSlot7Card(Card::Formant);
+  rig.box.pickSlot7Card(Card::FormantShift);
   expect(rig.box.layout() == kept, "a card outside the cycle leaves the layout as it was");
 }
 
@@ -528,8 +528,8 @@ int runCheck(const char* argv0) {
   expect(finite, "every output sample is finite");
   expect(dbfs > static_cast<float>(kCheckMinDbfs), "the output RMS of the last second is above -40 dBFS");
   expect(costIs(before, kDefaultSum), "the default layout costs the sum of its rows, kFixed and kTracker");
-  expect(costIs(after, kSwappedSum), "the swapped layout costs the sum with kCrowd and kReverbChasm");
-  expect(cardIs(layout, kMobSlot, "crowd"), "slot 4 reads crowd after the swap");
+  expect(costIs(after, kSwappedSum), "the swapped layout costs the sum with kMob and kReverbChasm");
+  expect(cardIs(layout, kMobSlot, "crowd"), "slot 4 reads Mob after the swap");
   expect(cardIs(layout, kReverbSlot, "reverb_chasm"), "slot 8 reads reverb_chasm after the swap");
   expect(rig.box.splashEnded(), "the splash ended");
   expect(anyLit(rig.box.pixels()), "the face rendered (the canvas is not blank)");
@@ -559,7 +559,7 @@ int runCheck(const char* argv0) {
 // What --proof runs: the cards in the swappable slots, which slot toggles are on and how long the box
 // runs before the frame is taken.
 struct ProofSetup {
-  Card slot3 = Card::Octave;
+  Card slot3 = Card::PitchShift;
   Card slot6 = Card::Distortion;
   Card slot7 = Card::Gate;
   Card slot8 = Card::ReverbSpring;
@@ -640,7 +640,7 @@ int runLive(const char* argv0) {
 
 int usage() {
   std::fprintf(stderr,
-               "usage: cubevox-emulator [--check | --proof file.ppm [--no-mic] [--slot3 octave|formant|apraxia] "
+               "usage: cubevox-emulator [--check | --proof file.ppm [--no-mic] [--slot3 pitch|formant|apraxia] "
                "[--slot6 distortion|growl] [--slot7 gate|lofi|chatter] [--slot8 spring|chasm] "
                "[--on <slot 1..8>]... [--at <ms>]]\n");
   return 2;

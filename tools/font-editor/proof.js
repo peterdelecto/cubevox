@@ -574,7 +574,7 @@ function menuScreen([small], warn) {
 
 function slotScreen([, mid], warn) {
   const grid = Array.from({ length: OLED_H }, () => new Array(OLED_W).fill(0));
-  ['1 GATE', '2 AUTOTUNE', '3 OCTAVE', '4 UNISON'].forEach((str, row) => putText(grid, mid, str, 0, row * 16, warn));
+  ['1 GATE', '2 AUTOTUNE', '3 PITCH SHIFT', '4 UNISON'].forEach((str, row) => putText(grid, mid, str, 0, row * 16, warn));
   return grid;
 }
 

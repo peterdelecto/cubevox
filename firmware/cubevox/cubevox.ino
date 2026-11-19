@@ -184,8 +184,8 @@ void replyStatus(uint32_t id) {
 // The action a MENU click on the row gives.
 UiAction menuRowAction(MenuRow row) {
   switch (row) {
-    case MenuRow::Slot3: return UiAction::SwapOctaveFormant;
-    case MenuRow::Slot4: return UiAction::SwapUnisonCrowd;
+    case MenuRow::Slot3: return UiAction::SwapPitchFormant;
+    case MenuRow::Slot4: return UiAction::SwapUnisonMob;
     case MenuRow::Slot6: return UiAction::SwapDistortionGrowl;
     case MenuRow::Slot7: return UiAction::CycleSlot7Card;
     case MenuRow::Slot8: return UiAction::SwapReverb;

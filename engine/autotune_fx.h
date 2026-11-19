@@ -13,7 +13,7 @@
 
 // The Autotune card's engine. It keeps a ring of its own input and a pitch tracker on that input, and
 // crossfades from the dry voice to the corrected one (equal-power) once the tracker has a period. The
-// tracker also serves the readers behind the card (Formant or Apraxia directly behind it, Mob and
+// tracker also serves the readers behind the card (Formant Shift or Apraxia directly behind it, Mob and
 // Deepthroat), so the chain asks for it through TrackerNeeds, and the engine keeps it warm while a reader
 // is on, whatever Autotune's own toggle does. Settled off with no reader, the output is the input bit for
 // bit.

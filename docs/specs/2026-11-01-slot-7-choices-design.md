@@ -26,7 +26,7 @@ v2.00.95; Formant left the row at v2.00.96 (section 5); Bloom shows as Chatter f
 
 ## 3. CPU, every combination
 
-Rows from `costs.h` plus the three new estimates (`kFormant{3, 4}`, `kLofi{2, 2}`, `kBloom{5, 6}`;
+Rows from `costs.h` plus the three new estimates (`kFormantShift{3, 4}`, `kLofi{2, 2}`, `kChatter{5, 6}`;
 Bloom's from the host bench against Echo and Gate, 2026-11-01, where the spec's first estimate of
 {1, 2} did not hold). Each sum holds `kFixed` and `kTracker`.
 
@@ -63,7 +63,7 @@ and the emulator's switch read `CHATTER` where sections 1 and 2 say `BLOOM`; the
 
 ## 7. Costs after the 2026-11-02 passes (v2.01.09)
 
-`kBloom` is {3, 5, false} (bloom spec section 19), and the Input gate, Gate and Echo rows took
+`kChatter` is {3, 5, false} (bloom spec section 19), and the Input gate, Gate and Echo rows took
 the 2026-11-01 stress run (`kInputGate {3, 4}`, `kGate {3, 5}`, `kSlapback {1, 2}`). This
 overrides section 3's Bloom column and section 6's sums. The default layout sums 56 % mean and
 68 % worst; with Mob, Chasm and Chatter in it, 68 % and 82 %. No layout the registry allows reaches either line, so the cycle passes over

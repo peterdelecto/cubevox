@@ -646,7 +646,7 @@ void checkStoreWhileBusy() {
 void checkStoreOldName() {
   FakeFlash f;
   RecordData rec = makeRec(5, OutputLevel::Mic);
-  rec.layout.card[2] = Card::Formant;
+  rec.layout.card[2] = Card::FormantShift;
   RecordBytes named = encodeRecord(rec);
   const char name[] = "stage rig";
   std::memcpy(named.data() + kOffName, name, sizeof name);

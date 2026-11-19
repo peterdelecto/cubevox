@@ -10,7 +10,7 @@ Today's chain, left to right, slot 1 to 8:
 |---|---|---|---|
 | 1 | Input gate | Threshold | Decay |
 | 2 | Autotune | Key | Response |
-| 3 | Octave | Semitones | Mix |
+| 3 | Pitch Shift (was Octave, owner 2026-11-17; id `octave`) | Semitones | Mix |
 | 4 | Unison | Depth | Rate |
 | 5 | Echo (id `slapback`) | Time | Amount |
 | 6 | Distortion | Drive | Tone |

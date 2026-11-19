@@ -7,12 +7,12 @@ It clicks the menu's rows to get there (bench op menu_click, through bench_ops.r
 holds only a layout Adam can set. Then it forces every slot on (bench all_on), plays
 Adam's clip through the chain and measures the per-slot and per-block cycle counters in two passes.
 Pass 1 pins every knob at its top and reads the counters after --seconds. Pass 2 hands the knobs back
-to the panel and sweeps SEMITONES (Octave's upper knob), SHIFT (Formant's upper knob), Formant MIX
+to the panel and sweeps SEMITONES (Pitch Shift's upper knob), SHIFT (Formant Shift's upper knob), Formant Shift MIX
 (its lower knob), the reverb MIX (the reverb slot's lower knob), both Echo knobs, both Input gate
 knobs and both Gate knobs (Threshold across the whole knob, then Decay), both Unison knobs (Rate, then
 Depth), both Distortion knobs (TONE again with DRIVE pinned at 100 %, and TONE stepped inside a DRIVE
 glide, the costliest moving block), both Chatter knobs, both Lo-fi knobs, both Apraxia knobs (SENSITIVITY,
-RANGE), both Deepthroat knobs (GROWL, MIX) and, when Crowd is placed, both Crowd
+RANGE), both Deepthroat knobs (GROWL, MIX) and, when Mob is placed, both Mob
 knobs from 0 % to 100 % of travel in steps of 10 %, 1 s each, reading the counters after each sweep.
 It then flips the toggle of every Echo, Input gate, Gate, Unison, Chatter, Apraxia and Deepthroat
 slot ten times, 0.3 s apart, so the engine starts from reset five times, and reads the counters again. The last step flips BYPASS
@@ -33,18 +33,19 @@ Gates (each named in the output when it fails, exit 1 if any fails):
   4. each layout's CLEANUP EQ bucket (at STRONG) stays at or under kCleanupEq, and its fixed path mean %
      and worst % at or under kFixed, the sum of kCleanupEq, kSoftCeiling and kBypassMix
 Each card's slot is held to its own row. A slot that runs a tracker adds the tracker row: Autotune's slot,
-a Formant or Apraxia slot that does not sit directly behind Autotune, and a Mob or Deepthroat slot with no
+a Formant Shift or Apraxia slot that does not sit directly behind Autotune, and a Mob or Deepthroat slot with no
 Autotune ahead of it.
 A layout the menu's rows cannot reach stops that layout with an error naming the slot and the card.
 
 --dry-run prints the layouts, the CLEANUP EQ setting step, the sweeps, the toggle flips and the fixed-stage
 flips planned for each, with the time they take, and opens no port.
 
-Layouts, by name: default, crowd (Crowd in Unison's slot), chasm (the reverb slot runs Chasm),
-crowd-chasm, pitch-shift-autotune-off (the default with Autotune's slot switched off by slot_off, the case
-Adam makes with the bypass toggle), formant (Formant in Octave's slot), formant-shift-autotune-off (Formant
-with Autotune's slot switched off), chatter (Chatter in Gate's slot), lofi (Lo-fi in Gate's
-slot), apraxia (Apraxia in Octave's slot), throat (Deepthroat in Distortion's slot) and costliest (the
+Layouts, by name: default, mob (Mob in Unison's slot), chasm (the reverb slot runs Chasm),
+mob-chasm, pitch-shift-autotune-off (the default with Autotune's slot switched off by slot_off, the case
+Adam makes with the bypass toggle), formant-shift (Formant Shift in Pitch Shift's slot),
+formant-shift-autotune-off (Formant Shift with Autotune's slot switched off), chatter (Chatter in Gate's slot),
+lofi (Lo-fi in Gate's slot), apraxia (Apraxia in Pitch Shift's slot), throat (Deepthroat in Distortion's slot)
+and costliest (the
 default with Apraxia, Mob, Deepthroat and Lo-fi swapped in, the dearest card of each SLOT row). The saved layout and CLEANUP EQ setting are read first and put back at the end,
 together with slots_live,
 knobs_live, clip off and the reverb engine, even when the run fails.
@@ -53,7 +54,7 @@ Output: a summary on stdout and a table per layout appended to build/bench/<YYYY
 Progress goes to stderr. One percent of a block is 6,400 cycles.
 
   ./stress.py --flash --runs 2          # build the clip bench image, install it, then run
-  ./stress.py --layouts default,crowd --seconds 10
+  ./stress.py --layouts default,mob --seconds 10
 """
 
 import argparse
@@ -102,20 +103,20 @@ SETTLE_S = 1.5       # the 50 ms fade out and in of a layout change, and the eng
 REPLY_WAIT_S = 5.0
 PORT_WAIT_S = 30.0
 TAIL_LINES = 20
-LAYOUT_NAMES = ("default", "crowd", "chasm", "crowd-chasm", "pitch-shift-autotune-off", "formant",
+LAYOUT_NAMES = ("default", "mob", "chasm", "mob-chasm", "pitch-shift-autotune-off", "formant-shift",
                 "formant-shift-autotune-off", "chatter", "lofi", "apraxia", "throat", "costliest")
 PORT_ERRORS = (cubevox_port.PortError, cubevox_port.PortGone)
 
 # Card id to the costs.h row that bounds it.
 ROW_OF = {
-    "input_gate": "kInputGate", "autotune": "kAutotune", "octave": "kOctave", "unison": "kUnison",
+    "input_gate": "kInputGate", "autotune": "kAutotune", "octave": "kPitchShift", "unison": "kUnison",
     "slapback": "kSlapback", "distortion": "kDistortion", "gate": "kGate",
-    "reverb_spring": "kReverbSpring", "reverb_chasm": "kReverbChasm", "crowd": "kCrowd",
-    "formant": "kFormant", "bloom": "kBloom", "lofi": "kLofi",
+    "reverb_spring": "kReverbSpring", "reverb_chasm": "kReverbChasm", "crowd": "kMob",
+    "formant": "kFormantShift", "bloom": "kChatter", "lofi": "kLofi",
     "formant_follow": "kFormantFollower", "growl": "kGrowl",
 }
 TRACKER_ROW = "kTracker"
-FORMANT_CARDS = ("formant", "formant_follow")  # Formant and Apraxia play one voice
+FORMANT_CARDS = ("formant", "formant_follow")  # Formant Shift and Apraxia play one voice
 READERS = ("crowd", "growl")  # cards that read Autotune's tracker when one sits ahead and run their own otherwise
 NEEDED_OPS = ("slots_live", "all_on", "slot_off", "knobs_live", "pin_knobs", "set_knob", "reset_peaks", "stats",
               "clip", "chasm", "menu_click", *(lever[0] for lever in FIXED_LEVERS))
@@ -194,15 +195,15 @@ def layout_table():
     """{name: (card ids, reverb slot runs Chasm, slots switched off)} for the layouts. The slots are 0-based."""
     base = default_layout()
     if "unison" not in base:
-        raise StressError("the default layout has no unison slot for the crowd layout to replace")
+        raise StressError("the default layout has no unison slot for the mob layout to replace")
     if "autotune" not in base or "octave" not in base:
-        raise StressError("the default layout has no Autotune or Octave slot for the pitch layouts to change")
+        raise StressError("the default layout has no Autotune or Pitch Shift slot for the pitch layouts to change")
     if "gate" not in base:
         raise StressError("the default layout has no gate slot for the chatter and lofi layouts to replace")
     if "distortion" not in base:
         raise StressError("the default layout has no distortion slot for the throat layout to replace")
-    crowd = ["crowd" if c == "unison" else c for c in base]
-    formant = ["formant" if c == "octave" else c for c in base]
+    mob = ["crowd" if c == "unison" else c for c in base]
+    formant_shift = ["formant" if c == "octave" else c for c in base]
     chatter = ["bloom" if c == "gate" else c for c in base]
     lofi = ["lofi" if c == "gate" else c for c in base]
     apraxia = ["formant_follow" if c == "octave" else c for c in base]
@@ -212,10 +213,10 @@ def layout_table():
     # The costliest worst block the menu's SLOT rows can build: every swappable slot on its dearest card.
     swaps = {"octave": "formant_follow", "unison": "crowd", "distortion": "growl", "gate": "lofi"}
     costliest = [swaps.get(c, c) for c in base]
-    return {"costliest": (costliest, False, ()), "default": (base, False, ()), "crowd": (crowd, False, ()),
-            "chasm": (base, True, ()), "crowd-chasm": (crowd, True, ()),
-            "pitch-shift-autotune-off": (base, False, autotune_off), "formant": (formant, False, ()),
-            "formant-shift-autotune-off": (formant, False, autotune_off),
+    return {"costliest": (costliest, False, ()), "default": (base, False, ()), "mob": (mob, False, ()),
+            "chasm": (base, True, ()), "mob-chasm": (mob, True, ()),
+            "pitch-shift-autotune-off": (base, False, autotune_off), "formant-shift": (formant_shift, False, ()),
+            "formant-shift-autotune-off": (formant_shift, False, autotune_off),
             "chatter": (chatter, False, ()), "lofi": (lofi, False, ()), "apraxia": (apraxia, False, ()),
             "throat": (throat, False, ())}
 
@@ -224,7 +225,7 @@ def slot_bounds(slots, chasm, rows):
     """Per slot, (mean percent, worst percent) it may use, or None for an empty slot, and the set of slots
     that run a tracker.
 
-    A slot pays the tracker row when it runs one, as layoutCost counts them: Autotune's slot, a Formant or
+    A slot pays the tracker row when it runs one, as layoutCost counts them: Autotune's slot, a Formant Shift or
     Apraxia slot that does not sit directly behind Autotune (only Empty slots between), and a Mob or
     Deepthroat slot with no Autotune ahead. The reverb slot reads Chasm's row while the chasm op is on.
     """
@@ -417,7 +418,7 @@ def sweeps(slots):
             found.append(Sweep(i, 1, "SEMITONES"))
         if card == "formant":
             found.append(Sweep(i, 1, "SHIFT"))
-            found.append(Sweep(i, 2, "Formant MIX"))
+            found.append(Sweep(i, 2, "Formant Shift MIX"))
         if card.startswith("reverb_"):
             found.append(Sweep(i, 2, "reverb MIX"))
         if card == "slapback":
@@ -442,8 +443,8 @@ def sweeps(slots):
             found.append(Sweep(i, 1, "Lo-fi TONE"))
             found.append(Sweep(i, 2, "Lo-fi AMOUNT"))
         if card == "crowd":
-            found.append(Sweep(i, 1, "Crowd DIVERGE"))
-            found.append(Sweep(i, 2, "Crowd VOICES"))
+            found.append(Sweep(i, 1, "Mob DIVERGE"))
+            found.append(Sweep(i, 2, "Mob VOICES"))
         if card == "formant_follow":
             found.append(Sweep(i, 1, "Apraxia SENSITIVITY"))
             found.append(Sweep(i, 2, "Apraxia RANGE"))
@@ -677,7 +678,7 @@ def report_lines(results, header):
         out.append("")
         if r["trackers"]:
             out.append("`*` The slot runs a pitch tracker, so its row includes the tracker row. Autotune's slot runs "
-                       "one, Formant and Apraxia run one unless they sit directly behind Autotune, and Mob and "
+                       "one, Formant Shift and Apraxia run one unless they sit directly behind Autotune, and Mob and "
                        "Deepthroat run one when no Autotune sits ahead of them.")
             out.append("")
         out.append(block_line(r["agg"]))

@@ -10,9 +10,9 @@
 #include "engine/pitch.h"
 #include "engine/psola.h"
 
-// The grain voice that the Mob card's copies, the Formant card and the Growl card share. It reads a ring
+// The grain voice that the Mob card's copies, the Formant Shift card and the Growl card share. It reads a ring
 // of its owner's and cuts grains on a period grid, with a pitch ratio and a grain playback rate of its
-// own. The owner of the ring, the period and the mix (FormantFx, Crowd, Growl) drives it. The ring's length
+// own. The owner of the ring, the period and the mix (FormantFx, Mob, Growl) drives it. The ring's length
 // is a template argument, the Mob card's ring by default.
 
 namespace cv {
@@ -31,7 +31,7 @@ constexpr float kMaxRate = 2.0f;
 // leaves room in the ring for the grain's reach and drift.
 constexpr float kFloorPeriods = 1.5f;
 constexpr float kFloorPad = 4.0f;
-constexpr float kDelayCeil = static_cast<float>(kVoiceRingLen - kCrowdGrainReach);
+constexpr float kDelayCeil = static_cast<float>(kVoiceRingLen - kMobGrainReach);
 
 constexpr int kMaxMarkSteps = 128;
 
@@ -50,10 +50,10 @@ static_assert(kDelayCeil > kFloorPeriods * kMaxPeriod + kFloorPad, "no room for 
 // Clamps a lag to what a voice on a ring of RingLen samples can play at this pitch period.
 template <int RingLen = kVoiceRingLen>
 inline float clampLag(float lag, float period) {
-  static_assert(static_cast<float>(RingLen - kCrowdGrainReach) > kFloorPeriods * kMaxPeriod + kFloorPad,
+  static_assert(static_cast<float>(RingLen - kMobGrainReach) > kFloorPeriods * kMaxPeriod + kFloorPad,
                 "no room for a read delay");
   const float p = PitchTracker::clampPeriod(period);
-  return clampf(lag, kFloorPeriods * p + kFloorPad, static_cast<float>(RingLen - kCrowdGrainReach));
+  return clampf(lag, kFloorPeriods * p + kFloorPad, static_cast<float>(RingLen - kMobGrainReach));
 }
 
 // The grain window, 1 - cos(2 pi k / 1024) for k in 0..1024, made at compile time as
@@ -156,7 +156,7 @@ class FormantPsolaVoiceT {
 
   // On, a grain keeps the gain it launched with, so a step in rate or ratio reaches only the grains
   // that launch after it. Off, every grain in flight takes the newest gain, as the Mob copies'
-  // slow glides have it. The Mob card runs it off, and crowd_test's pinned hashes and the Mob
+  // slow glides have it. The Mob card runs it off, and mob_test's pinned hashes and the Mob
   // renders hold that sound.
   void latchGain(bool on) { latch_ = on; }
 
