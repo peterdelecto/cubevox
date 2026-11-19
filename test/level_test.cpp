@@ -231,7 +231,7 @@ bool crowdRows() {
 // The Formant Shift card at SHIFT `shiftSt` with Autotune off, as the registry sets it. The card's trim is
 // set for the wet path alone (MIX 100 %), as the Mob, Pitch Shift and reverb cards' are. A `shiftSt` past the
 // panel's +-7 st is the voice at Apraxia's reach, which pins MIX at 1 and takes SHIFT up to +-12 st.
-cv::PitchCardParams boxFormantAt(int shiftSt, float mix) {
+cv::PitchCardParams boxFormantShiftAt(int shiftSt, float mix) {
   ChainParams chain;
   applyPlacement(Card::FormantShift, chain);
   applyToggle(Card::FormantShift, true, chain);
@@ -243,7 +243,7 @@ cv::PitchCardParams boxFormantAt(int shiftSt, float mix) {
 }
 
 // The card at its default SHIFT.
-cv::PitchCardParams boxFormant(float mix) { return boxFormantAt(cv::kFormantDefaultShiftSt, mix); }
+cv::PitchCardParams boxFormantShift(float mix) { return boxFormantShiftAt(cv::kFormantDefaultShiftSt, mix); }
 
 using testutil::peakCurvature;
 using testutil::readWav;
@@ -307,20 +307,20 @@ bool clipRows(const char* label, const ClipFn& through, double lo, double hi, do
 // and the three clips differ by up to 1.2 dB under one trim, so each clip is held to the mid band and
 // the mean of the three to the rule, which the per-SHIFT trim table is fit to. The synthetic program
 // at the default SHIFT is reported next to them, as Pitch Shift's is not held to the rule either.
-bool formantRows(const Signal& in) {
+bool formantShiftRows(const Signal& in) {
   bool ok = true;
   {
     auto s = std::make_unique<Stage<PitchSeries>>();
-    const cv::PitchCardParams full = boxFormant(1.0f);
+    const cv::PitchCardParams full = boxFormantShift(1.0f);
     const double programDb = gainDb(in, run(in, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, full); }));
-    std::printf("NOTE %-30s %+6.2f dB  (the synthetic program, not held to the rule)\n", "formant -3 st mix 1 program", programDb);
+    std::printf("NOTE %-30s %+6.2f dB  (the synthetic program, not held to the rule)\n", "formant shift -3 st mix 1 program", programDb);
   }
-  ok &= midRow<PitchSeries>("formant -3 st mix .5", in, boxFormant(0.5f));
-  const cv::PitchCardParams half = boxFormant(0.5f);
+  ok &= midRow<PitchSeries>("formant shift -3 st mix .5", in, boxFormantShift(0.5f));
+  const cv::PitchCardParams half = boxFormantShift(0.5f);
   double mean = 0.0;
   int count = 0;
   ok &= clipRows(
-      "formant -3 st mix .5",
+      "formant shift -3 st mix .5",
       [&](const Signal& padded) {
         auto s = std::make_unique<Stage<PitchSeries>>();
         return Through{padded, run(padded, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, half); })};
@@ -328,8 +328,8 @@ bool formantRows(const Signal& in) {
       kMidLoDb, kMidHiDb, mean, count);
   for (int st = -cv::kFormantVoiceMaxShiftSt; st <= cv::kFormantVoiceMaxShiftSt; ++st) {
     char label[40];
-    std::snprintf(label, sizeof label, "formant %+d st mix 1", st);
-    const cv::PitchCardParams full = boxFormantAt(st, 1.0f);
+    std::snprintf(label, sizeof label, "formant shift %+d st mix 1", st);
+    const cv::PitchCardParams full = boxFormantShiftAt(st, 1.0f);
     ok &= clipRows(
         label,
         [&](const Signal& padded) {
@@ -440,12 +440,12 @@ bool autotuneRows() {
 // the mid band and the mean of the three to the rule. The group trim (kFormantGroupTrimDb) keeps the single
 // cut from reading over what the card read cutting Autotune's output a second time, and kFormantGroupTopTrimDb
 // lifts it at +12 st. The rows run to Apraxia's reach, +-12 st.
-bool formantBehindAutotuneRows() {
+bool formantShiftBehindAutotuneRows() {
   bool ok = true;
   for (int st = -cv::kFormantVoiceMaxShiftSt; st <= cv::kFormantVoiceMaxShiftSt; ++st) {
     char label[48];
-    std::snprintf(label, sizeof label, "formant behind autotune %+d st mix 1", st);
-    cv::PitchCardParams both = boxFormantAt(st, 1.0f);
+    std::snprintf(label, sizeof label, "formant shift behind autotune %+d st mix 1", st);
+    cv::PitchCardParams both = boxFormantShiftAt(st, 1.0f);
     both.autotune = boxAutotune(0, 1.0f).autotune;
     const cv::PitchCardParams tuned = boxAutotune(0, 1.0f);
     double mean = 0.0;
@@ -852,8 +852,8 @@ bool slotRows(const Signal& in) {
   ok &= unisonRows();
   ok &= unisonSwitchOnRows();
   ok &= crowdRows();
-  ok &= formantRows(in);
-  ok &= formantBehindAutotuneRows();
+  ok &= formantShiftRows(in);
+  ok &= formantShiftBehindAutotuneRows();
   ok &= lofiRows();
   ok &= bloomRows();
 

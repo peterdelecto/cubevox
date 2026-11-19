@@ -170,9 +170,9 @@ void checkAutotunePassedOver() {
   LoadRule b;
   check(trip(b, mob, mobOff, 1000, heavy(1)).slot == 1, "rule: Autotune goes once the card that read its tracker is off");
 
-  const Layout formant = layoutOf({Card::Autotune, Card::Empty, Card::FormantShift, Card::Unison});
+  const Layout formantShift = layoutOf({Card::Autotune, Card::Empty, Card::FormantShift, Card::Unison});
   LoadRule c;
-  check(trip(c, formant, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Formant Shift directly behind it");
+  check(trip(c, formantShift, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Formant Shift directly behind it");
   const Layout apart = layoutOf({Card::Autotune, Card::PitchShift, Card::FormantShift});
   LoadRule d;
   check(trip(d, apart, on, 1000, heavy(0)).slot == 0, "rule: a Formant Shift card with a card between runs its own tracker, so Autotune goes");

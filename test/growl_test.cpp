@@ -950,7 +950,7 @@ double centroidHz(const Signal& x, size_t from, size_t to) {
 // Formant Shift ahead of the card at SHIFT -5 and +5 st, MIX 100 %. Formant Shift's own output moves its centroid by a
 // ratio; the card's output follows with at least half that move in log terms. A card that cut its grains
 // from the raw voice would hold the ratio at 1 (the throat is the same at both).
-bool checkFormantAhead() {
+bool checkFormantShiftAhead() {
   const Signal in = vowel(165.0, 2.5, -20.0);
   struct Centroids {
     double stage;
@@ -972,7 +972,7 @@ bool checkFormantAhead() {
   char detail[176];
   std::snprintf(detail, sizeof detail, "centroid %.0f -> %.0f Hz in Formant Shift's output (%+.2f oct), %.0f -> %.0f Hz in the card's (%+.2f oct, >= half)",
                 lo.stage, hi.stage, stageMove, lo.out, hi.out, outMove);
-  return report("formant ahead", stageMove > 0.1 && outMove >= 0.5 * stageMove, detail);
+  return report("formant shift ahead", stageMove > 0.1 && outMove >= 0.5 * stageMove, detail);
 }
 
 // Unison between the pitch cards and the card, DEPTH 100 %. The copies are in the card's input, so the
@@ -1343,7 +1343,7 @@ int main() {
   ok &= checkJitter();
   ok &= checkOnsetHolds();
   ok &= checkPitchShiftAhead();
-  ok &= checkFormantAhead();
+  ok &= checkFormantShiftAhead();
   ok &= checkUnisonAhead();
   ok &= checkStageLatency();
   ok &= checkPitchShiftPulses();
