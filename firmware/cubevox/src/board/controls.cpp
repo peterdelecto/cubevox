@@ -28,9 +28,9 @@ constexpr uint32_t kMuxSettleUs = 500;
 // ~20 mA through U101's input clamp into the dead rail. Selects stay low until this passes.
 constexpr uint32_t kMuxSelectHoldMs = 1100;
 
-// The pot ADC runs kAdcDefault (core/adc_mode.h): the longest sample window (hardware spec item 10),
-// 810.5 cycles and 12.5 to convert, about 82 us at the 10 MHz ADC clock. A conversion still running
-// after gConversionTimeoutUs is dropped.
+// The pot ADC runs kAdcDefault (core/adc_mode.h): 256 conversions averaged per read at 64.5 cycles
+// each, about 1971 us a read at the 10 MHz ADC clock, which averages out the noise on VREF+. A
+// 16-pot round takes about 40 ms. A conversion still running after gConversionTimeoutUs is dropped.
 AdcSettings gAdcSettings = kAdcDefault;
 uint32_t gConversionTimeoutUs = adcTimeoutUs(kAdcDefault);
 constexpr uint32_t kDropReportMs = 1000;  // at most one dropped-sample line this often

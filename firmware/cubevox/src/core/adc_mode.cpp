@@ -18,8 +18,8 @@ constexpr std::array<AdcSettings, kAdcModeCount> kModes = {{
     {128, AdcSample::Cycles32_5},
 }};
 
-static_assert(kModes[0].ratio == kAdcDefault.ratio && kModes[0].sample == kAdcDefault.sample,
-              "mode 0 is the release default");
+static_assert(kModes[3].ratio == kAdcDefault.ratio && kModes[3].sample == kAdcDefault.sample,
+              "mode 3 is the release default");
 
 }  // namespace
 

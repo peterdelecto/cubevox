@@ -4,7 +4,9 @@
 
 namespace {
 
-constexpr float kSmoothing = 0.3f;  // one-pole step per update
+// One-pole step per update. The pot scan gives one read per pot about every 40 ms, so 0.7 is a
+// time constant of about 33 ms.
+constexpr float kSmoothing = 0.7f;
 
 // A resting value this close to an end is the end.
 float snapToEnds(float v) {

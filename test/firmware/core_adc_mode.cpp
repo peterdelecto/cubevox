@@ -39,11 +39,15 @@ void checkTable() {
 }
 
 void checkDefault() {
+  AdcSettings three{};
+  check(adcModeSettings(3, three) && three.ratio == kAdcDefault.ratio && three.sample == kAdcDefault.sample,
+        "adc: mode 3 is the release default");
   AdcSettings zero{};
-  check(adcModeSettings(0, zero) && zero.ratio == kAdcDefault.ratio && zero.sample == kAdcDefault.sample,
-        "adc: mode 0 is the release default");
-  check(kAdcDefault.ratio == 1 && adcSampleCyclesX2(kAdcDefault.sample) == 1621, "adc: the default is no oversampling at 810.5 cycles");
-  check(adcTimeoutUs(kAdcDefault) == 1000, "adc: the default timeout is today's 1000 us");
+  check(adcModeSettings(0, zero) && zero.ratio == 1 && zero.sample == AdcSample::Cycles810_5,
+        "adc: mode 0 stays the unaveraged read");
+  check(kAdcDefault.ratio == 256 && adcSampleCyclesX2(kAdcDefault.sample) == 129, "adc: the default averages 256 conversions at 64.5 cycles");
+  check(adcReadTimeUs(kAdcDefault) == 1971, "adc: the default read takes 1971 us");
+  check(adcTimeoutUs(kAdcDefault) == 2u * 1971u, "adc: the default timeout is twice its read time");
 }
 
 void checkTimeout() {

@@ -62,8 +62,8 @@ constexpr int kTraceVrefint = -1;  // the muxChannel that selects ADC3's VREFINT
 // Stops the pot scan, parks the mux on `muxChannel` (or selects VREFINT for kTraceVrefint), waits the
 // mux settle time, then stores kTraceReads raw counts into `out` and the burst's length in `us`.
 // Restores the pot channel and restarts the scan step. Returns an error text, or null. Blocks the
-// main loop for kTraceReads reads (about 0.35 s in the default mode, longer with oversampling) and
-// kicks the watchdog while it runs. Call from the main loop.
+// main loop for kTraceReads reads (about 8 s in the default mode, which averages 256 conversions a
+// read) and kicks the watchdog while it runs. Call from the main loop.
 const char* controlsTrace(int muxChannel, uint16_t* out, uint32_t& us);
 
 // Applies `settings` (oversampling ratio and sample time) to ADC3 between pot reads. A conversion in
