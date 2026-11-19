@@ -44,6 +44,7 @@ enum class BenchOp : uint8_t {
   DiagClear,
   MenuClick,
   Noise,
+  PotTrace,
   Count,
 };
 
@@ -102,6 +103,13 @@ struct BenchArgs {
 // Which arguments an op needs. The parser requires and range-checks exactly these.
 bool opTakesSlot(BenchOp op);
 bool opTakesKnob(BenchOp op);    // knob and value
+bool opTakesPotKnob(BenchOp op); // knob alone, required unless the slot is 0
+
+// pot_trace reads the ADC's VREFINT channel when its slot is 0, so its slot range starts there.
+constexpr int kVrefintSlot = 0;
+
+// The lowest slot the op accepts: kVrefintSlot for pot_trace, kMinBenchSlot for the others.
+int opMinSlot(BenchOp op);
 bool opTakesCycles(BenchOp op);  // cycles, and blocks when given
 bool opTakesRow(BenchOp op);
 

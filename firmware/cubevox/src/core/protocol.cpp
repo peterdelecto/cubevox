@@ -364,7 +364,14 @@ bool checkBenchArgs(Fields& f, char* err, size_t errSize) {
       snprintf(err, errSize, "missing slot");
       return false;
     }
-    if (!inBenchRange(f.req.benchSlot, kMinBenchSlot, kMaxBenchSlot, "slot", err, errSize)) return false;
+    if (!inBenchRange(f.req.benchSlot, opMinSlot(f.req.op), kMaxBenchSlot, "slot", err, errSize)) return false;
+  }
+  if (opTakesPotKnob(f.req.op) && f.req.benchSlot != kVrefintSlot) {
+    if (!f.hasKnob) {
+      snprintf(err, errSize, "missing knob");
+      return false;
+    }
+    if (!inBenchRange(f.req.benchKnob, kMinBenchKnob, kMaxBenchKnob, "knob", err, errSize)) return false;
   }
   if (opTakesKnob(f.req.op)) {
     if (!f.hasKnob) {

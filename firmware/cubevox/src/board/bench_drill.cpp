@@ -162,6 +162,7 @@ BenchResult benchDrillRun(BenchOp op, const BenchArgs& args) {
     case BenchOp::FailAudioStart: r.error = failNextAudioStart(); break;
     case BenchOp::Burn: burn(args); break;
     case BenchOp::Noise: benchNoiseRun(); break;
+    case BenchOp::PotTrace: r.error = benchPotTraceRun(args); break;
     case BenchOp::Fault: faultForceBusFault(); break;
     case BenchOp::Spin: faultSpinForWatchdog(); break;
     case BenchOp::RecordSave: recordSaveNow(); break;

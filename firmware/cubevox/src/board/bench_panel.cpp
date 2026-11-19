@@ -111,6 +111,42 @@ void printNoiseInput() {
   serialOut().println(s.clipped ? "yes" : "no");
 }
 
+constexpr int kTraceLineValues = 32;
+constexpr uint32_t kTraceFlushMs = 200;  // one line's wait for the port; a host that is slower gets the dump cut
+
+uint16_t gTrace[kTraceReads];
+
+// True when the line went out. Each line is flushed before the next is queued, so the 16 kB queue
+// never fills and no line is dropped.
+bool printTraceRow(int first) {
+  serialOut().print("[trace]");
+  for (int i = first; i < first + kTraceLineValues; ++i) {
+    serialOut().print(' ');
+    serialOut().print(gTrace[i]);
+  }
+  serialOut().println();
+  return serialFlush(kTraceFlushMs);
+}
+
+void printTrace(int muxChannel, uint32_t us) {
+  serialOut().print("[trace] ");
+  if (muxChannel == kTraceVrefint) {
+    serialOut().print("vrefint ");
+  } else {
+    printPotId(muxChannel);
+  }
+  serialOut().print("n ");
+  serialOut().print(kTraceReads);
+  serialOut().print(" us ");
+  serialOut().println(us);
+  for (int first = 0; first < kTraceReads; first += kTraceLineValues) {
+    if (printTraceRow(first)) continue;
+    serialOut().println("[trace] cut: the host did not read the dump");
+    return;
+  }
+  serialOut().println("[trace] end");
+}
+
 void panelEnd() {
   gOledPattern = false;
   gMuteHeld = false;
@@ -159,6 +195,19 @@ void showOledPattern() {
 void benchNoiseRun() {
   for (int ch = 0; ch < kPotCount; ++ch) printNoisePot(ch);
   printNoiseInput();
+}
+
+const char* benchPotTraceRun(const BenchArgs& args) {
+  int channel = kTraceVrefint;
+  if (args.slot != kVrefintSlot) {
+    const Slot& def = kSlots[args.slot - kMinBenchSlot];
+    channel = args.knob == kMinBenchKnob ? def.muxChannelA : def.muxChannelB;
+  }
+  uint32_t us = 0;
+  const char* error = controlsTrace(channel, gTrace, us);
+  if (error != nullptr) return error;
+  printTrace(channel, us);
+  return nullptr;
 }
 
 const char* benchPanelRun(BenchOp op) {

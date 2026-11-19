@@ -18,6 +18,10 @@ const char* benchPanelRun(BenchOp op);
 // Clears the tallies.
 void benchNoiseRun();
 
+// The pot_trace op: kTraceReads raw reads of one pot (args.slot 1..8, args.knob 1..2) or, for slot 0,
+// of ADC3's VREFINT, printed as "[trace]" lines. Returns an error text, or null on success.
+const char* benchPotTraceRun(const BenchArgs& args);
+
 // Call every loop pass after controlsPoll(); prints moved pots and toggle edges.
 void benchPanelPoll(uint32_t nowMs);
 
