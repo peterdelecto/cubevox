@@ -82,7 +82,8 @@ Owner 2026-11-19: "perhaps 30ms would be a better minimum time", then "ok 500ms 
    500 ms in 10 ms steps. The sections above give the 60 to 250 ms figures, superseded here.
 5. The readout shows `30 ms` to `500 ms`; the value field takes three digits and the unit, as before.
 6. The glide runs on the log of the delay with a 75 ms time constant (was 50 ms on the delay in
-   samples). On the log law one touch (0.015 of travel) moves the delay by about 4 % of its value,
+   samples). The knob filter's touch is 0.005 of travel (owner 2026-11-19); `knob_step_test` steps
+   0.015 of travel, which on the log law moves the delay by about 4 % of its value,
    so the move in ms grows with the time. At 50 ms the repeats' level swelled to x1.15 to x1.22 of
    steady state in `knob_step_test` at noon, 75 % and the top. At 75 ms the worst reading at
    a full touch is x0.97. The repeats keep bending 1.5 times as long after a turn.

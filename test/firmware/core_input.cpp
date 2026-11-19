@@ -222,6 +222,27 @@ void checkKnobNoisyRest() {
   check(movesAfterRest == 0, "rest: noise after the rest is no touch");
 }
 
+// A 1 % nudge from rest is a touch, and 0.3 % of noise around a rest is not.
+void checkKnobFineNudge() {
+  KnobFilter f;
+  uint32_t t = 0;
+  f.update(0.5f, 0, t);
+  settle(f, 0.5f, 0, t);
+  const float before = f.value();
+  check(feed(f, 0.51f, 0, t, 3) > 0 && f.value() > before, "nudge: a +1 % move from rest changes the value");
+
+  KnobFilter g;
+  t = 0;
+  g.update(0.5f, 0, t);
+  settle(g, 0.5f, 0, t);
+  int moves = 0;
+  for (int i = 0; i < 60; ++i) {
+    const float noise = (i % 2 == 0) ? 0.003f : -0.003f;
+    moves += g.update(0.5f + noise, 0, t += kReadMs) == KnobEvent::Moved ? 1 : 0;
+  }
+  check(moves == 0 && g.value() == before, "nudge: 0.3 % noise at rest raises no move");
+}
+
 void checkKnobPosition() {
   check(knobPosition(0.0f) == 0.0f && knobPosition(kKnobEndMargin) == 0.0f, "knob position: low dead band reads 0");
   check(knobPosition(1.0f) == 1.0f && knobPosition(1.0f - kKnobEndMargin) > 0.999f, "knob position: high dead band reads 1");
@@ -283,7 +304,7 @@ void checkKnobBankReportedValue() {
   LastMoved touch;
   uint32_t t = 0;
   seedBank(bank, 0.4f);
-  feedBank(bank, 6, 0.41f, LastMoved{3, true}, t, 30);
+  feedBank(bank, 6, 0.403f, LastMoved{3, true}, t, 30);
   check(bank.value(6) == 0.4f && !bank.takeTouch(touch), "bank: drift under the threshold leaves the value");
 }
 
@@ -337,6 +358,7 @@ void checkKnobFilter() {
   checkKnobRestsAtTheStop();
   checkKnobTracksEveryChange();
   checkKnobNoisyRest();
+  checkKnobFineNudge();
   checkKnobPosition();
   checkKnobRestep();
   checkKnobBankSeeding();

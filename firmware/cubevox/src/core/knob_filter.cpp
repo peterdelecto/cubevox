@@ -8,8 +8,8 @@ constexpr float kSmoothing = 0.3f;  // one-pole step per update
 
 // A resting value this close to an end is the end.
 float snapToEnds(float v) {
-  if (v < kKnobRestBand) return 0.0f;
-  if (v > 1.0f - kKnobRestBand) return 1.0f;
+  if (v < kKnobEndSnap) return 0.0f;
+  if (v > 1.0f - kKnobEndSnap) return 1.0f;
   return v;
 }
 

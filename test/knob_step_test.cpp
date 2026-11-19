@@ -1,4 +1,4 @@
-// Knob-step clicks: every card's knobs move by one knob-filter touch (1.5 %) or one detent while a
+// Knob-step clicks: every card's knobs move by one knob-filter touch (0.5 %, tested at 1.5 %) or one detent while a
 // tone plays. Right after the step the output may bend no harder than it does in steady state at
 // either setting, so a jump in a gain, a delay tap or a filter state shows as a spike in the second
 // difference. Settings come from the registry, as the box applies them. No window, no audio device.
@@ -29,8 +29,8 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kToneHz = 220.0;
 constexpr double kToneAmp = 0.25;
 
-// The travel the knob filter counts as a touch (kMoveThreshold in core/knob_filter.cpp), the
-// first step a slow turn publishes.
+// A step of 1.5 % of travel, three times the knob filter's touch (kKnobMoveThreshold in
+// core/knob_filter.h), so the click bound is stricter than the first step a slow turn publishes.
 constexpr float kContinuousStep = 0.015f;
 
 constexpr int kStepAt = 2 * cv::kSampleRate;
