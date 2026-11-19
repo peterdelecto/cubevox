@@ -267,3 +267,62 @@ vowel, shifts by whole periods not counted: 0.84 samples at 98 Hz, 0.69 at 147 H
 1.63 for a falling glide at 147 Hz with breath and offset. The tests allow 1.0, 1.0, 3.0, 1.5 and 3.0.
 The test vowels peak at 1, so these figures hold for a hysteresis of 5 % of the peak.
 The two-thread stress passes with no torn block.
+
+## 11. Scope levels and the clip mark (owner 2026-11-19)
+
+Built at v2.02.09. The -54 and -40 dBFS figures in sections 1, 3, 7 and 10 are superseded here.
+
+### 11.1 Adam's walk
+
+1. Nothing is plugged in, or the mic is live and nobody sings. Adam sees the flat line. He saw
+   static before, because the trace zoomed in on the noise of the open input (owner 2026-11-19:
+   "when there is no input connected, static is seen rather than a resting line").
+2. He sings quietly. The trace draws smaller than a loud note does. From -26 dBFS peak up it fills
+   the height, as before.
+3. He sings too loud for the Input Gain setting. A small solid block lights above the meter box and
+   stays lit, steady, until 2 s after the last clip. He turns Input Gain down and the block goes
+   out.
+4. Goes wrong, clipping on every phrase. The block stays lit all the time. Nothing blinks or
+   inverts (owner 2026-11-19: "we dont want it flashing at him all the time").
+5. Goes wrong, loud singing short of clipping. The block stays dark. The meter's top segments show
+   how close he is.
+
+### 11.2 Scope levels
+
+| Level | Value | Constant |
+|---|---|---|
+| Flat line under | -46 dBFS peak (was -54) | `kScopeSilencePeak` 5.0118723e-3 |
+| Scale never fits below | -26 dBFS peak (was -40) | `kScopeMinScale` 5.0118723e-2 |
+
+A frame between the two reaches 2 to 22 rows above and below the horizon. A frame peaking at
+-30 dBFS reaches 14 rows, and one at -36 dBFS reaches 7 rows. An echo tail from -20 dBFS still draws
+on every frame until it is under -46 dBFS, about 1.3 s.
+
+### 11.3 Clip mark
+
+| Item | Value |
+|---|---|
+| Where | columns 6 to 19 (the meter's interior width), rows 4 to 6; row 7 stays blank above the box top |
+| A clip | 3 input samples in a row at the converter's full scale, `kClipRun` |
+| Full scale | magnitude of 1 - 2^-22 or more, 1 code under the converter's largest positive code, `kClipLevel` |
+| Hold | lit from the clipped tick until 2,000 ms after the last one, `kClipHoldMs` |
+| Motion | none; the block walks with the meter box and nothing else changes |
+
+The input is the converter's samples ahead of every effect. `level::ClipDetector` scans each block
+in the audio interrupt and carries a run across blocks. The flag rides on `level::InputEnergy` to the
+UI tick, where `level::ClipHold` in the face keeps the block lit. The emulator shows the block the
+same way. The bench image's clip source reads 0.99997 and does not light it.
+
+### 11.4 Tests
+
+1. `core_level`: 2 samples in a row are no clip, 3 are, a run split across two blocks counts, NaN is
+   no clip; the hold is lit at once, lit at 1,999 ms, out at 2,000 ms, and a new clip restarts it.
+2. `core_scope`: a frame peaking at -48 dBFS draws the line, and one at -30 dBFS reaches 14 rows.
+3. `ui_screens` and `ui_face`: golden `voice-clip`; `voice-scope` and `voice-scope-loud` are
+   unchanged with the block dark.
+
+### 11.5 Owed on the box
+
+1. The noise of the open input at the top of Input Gain, against the -46 dBFS line.
+2. Whether the analog input reaches the converter's full scale before it clips. If the preamp clips
+   first, `kClipLevel` comes down to where it does.
