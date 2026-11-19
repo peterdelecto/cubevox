@@ -1878,32 +1878,42 @@ void checkOverloadRow() {
 
   // With the banner up the row sits on text row 2, y 16, under the banner's dark row, and every
   // banner pixel stays as it was.
-  check(kOverloadY == 1 && kOverloadBannerY == 16, "overload: the row is at y 1 and, with the banner, at y 16");
+  // With the OVERLOAD row up the banner is lowered to rows 9 to 22 with its dark row 23. The row, the
+  // meter box, its segments and the bar are all intact, and the row is the one drawn without the banner.
+  check(kBannerLoweredTopY == 9, "overload: the lowered banner's bar starts at row 9");
   const ScopeFrame f = sampleFrame(5);
-  bool bannerIntact = true;
-  bool lowerRow = true;
+  bool rowSame = true;
+  bool barIntact = true;
+  bool meterIntact = true;
   for (uint32_t step = 0; step < 9; ++step) {
     const Walk w = walkAt(step);
-    Canvas banner;
-    renderVoice(banner, f, 9, true, w);
-    drawBypassBanner(banner, w);
-    Canvas both = banner;
-    drawOverload(both, layout, slotBit(7), w, kOverloadBannerY);
-    Canvas want = banner;
-    want.fillRect(1 + w.x, 16 + w.y, Canvas::textWidth(font5x7(), "OVERLOAD: SPRING"), 7, false);
-    want.drawText(1 + w.x, 16 + w.y, font5x7(), "OVERLOAD: SPRING");
-    lowerRow = lowerRow && sameRows(both, want, 0, kCanvasHeight);
-    for (int y = kBannerTopY + w.y; y <= kBannerTopY + kBannerBarRows + w.y; ++y) {
-      for (int x = kScopeLeftX + w.x; x < kScopeLeftX + w.x + kScopeColumns; ++x) bannerIntact = bannerIntact && lit(both, x, y) == lit(banner, x, y);
+    Canvas plain;
+    renderVoice(plain, f, 9, true, w);
+    Canvas lowered = plain;
+    drawBypassBanner(lowered, w, kBannerLoweredTopY);
+    Canvas barOnly = lowered;
+    drawOverload(lowered, layout, slotBit(7), w);
+    Canvas rowOnly = plain;
+    drawOverload(rowOnly, layout, slotBit(7), w);
+    for (int y = 0; y < kCanvasHeight; ++y) {
+      for (int x = 0; x < kCanvasWidth; ++x) {
+        const bool inRow = y >= 1 + w.y && y <= 7 + w.y;
+        const bool inBar = x >= kScopeLeftX + w.x && x < kScopeLeftX + w.x + kScopeColumns && y >= kBannerLoweredTopY + w.y &&
+                           y <= kBannerLoweredTopY + kBannerBarRows + w.y;
+        if (inRow) rowSame = rowSame && lit(lowered, x, y) == lit(rowOnly, x, y);
+        if (inBar) barIntact = barIntact && lit(lowered, x, y) == lit(barOnly, x, y);
+        if (x < kScopeLeftX + w.x && y > 7 + w.y) meterIntact = meterIntact && lit(lowered, x, y) == lit(plain, x, y);
+      }
     }
   }
-  check(bannerIntact, "overload: with the banner up every banner pixel stays intact at every walk step");
-  check(lowerRow, "overload: with the banner up the text draws from y 16, shifted by the walk");
+  check(rowSame, "overload: with the banner up the row's pixels are the ones of the frame without the banner");
+  check(barIntact, "overload: with the banner up the lowered bar and its dark row stay intact");
+  check(meterIntact, "overload: with the banner up the meter box and its segments stay intact");
 
   Canvas golden;
   renderVoice(golden, f, 9, true, Walk{0, 0});
-  drawBypassBanner(golden, Walk{0, 0});
-  drawOverload(golden, layout, slotBit(7), Walk{0, 0}, kOverloadBannerY);
+  drawBypassBanner(golden, Walk{0, 0}, kBannerLoweredTopY);
+  drawOverload(golden, layout, slotBit(7), Walk{0, 0});
   check(matchesGolden(golden, "voice-bypass-overload"), "overload: the voice screen with the banner and the row matches the proof frame");
   writePgm(golden, "oled-voice-bypass-overload.pgm");
 }

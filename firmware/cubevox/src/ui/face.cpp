@@ -47,7 +47,11 @@ void Face::render(const GuiFrame& frame, const UiContext& ctx, Menu& menu) {
   switch (frame.screen) {
     case Screen::Voice:
       renderVoice(target_, scope_, meterSegments_, clipLit_, frame.walk);
-      if (frame.banner) drawBypassBanner(target_, frame.walk);
+      if (frame.banner) {
+        char row[kDisplayCols + 1];
+        overloadText(ctx.layout, ctx.heldMask, row, sizeof(row));
+        drawBypassBanner(target_, frame.walk, row[0] != '\0' ? kBannerLoweredTopY : kBannerTopY);
+      }
       break;
     case Screen::Readout: renderReadout(target_, readoutView(frame, ctx)); break;
     case Screen::Muted: renderMuted(target_, topSwitchWord(TopSwitch::Mute)); break;
@@ -56,9 +60,7 @@ void Face::render(const GuiFrame& frame, const UiContext& ctx, Menu& menu) {
       menu.draw(ctx, target_);
       break;
   }
-  if (frame.screen == Screen::Voice) {
-    drawOverload(target_, ctx.layout, ctx.heldMask, frame.walk, frame.banner ? kOverloadBannerY : kOverloadY);
-  }
+  if (frame.screen == Screen::Voice) drawOverload(target_, ctx.layout, ctx.heldMask, frame.walk);
   if (frame.screen == Screen::Voice && ctx.settings.debug) drawLoad(target_, ctx.loadPercent);
   targetHoldsMenu_ = frame.screen == Screen::Menu;
 }

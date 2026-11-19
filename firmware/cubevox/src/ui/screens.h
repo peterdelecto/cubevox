@@ -65,20 +65,25 @@ static_assert(kMeterBoxTopY - (kClipMarkTopY + kClipMarkRows) == 1, "one blank r
 
 // The BYPASS banner is a lit bar over the scope's columns, kScopeLeftX to kScopeRightX, with the word
 // in dark 7X12 centred in it. The bar is kBannerBarRows tall, the text height plus kScreenPad above and
-// below, and its top row is kBannerTopY. One dark row lies under the bar. The bar and that row are
-// drawn over the trace and leave every other pixel alone. The walk moves 1 px each way, so the bar
-// stays on the panel.
+// below, and its top row is kBannerTopY. While the OVERLOAD row shows (5x7, rows kScreenPad to
+// kScreenPad + 6), the bar starts one blank row under it, at kBannerLoweredTopY. One dark row lies
+// under the bar. The bar and that row are drawn over the trace and leave every other pixel alone. The
+// walk moves 1 px each way, so the bar stays on the panel.
 constexpr int kBannerTopY = 1;
 constexpr int kBannerBarRows = 12 + 2 * kScreenPad;
 constexpr int kBannerGapRows = 1;
 constexpr int kBannerWalkMax = 1;
+constexpr int kOverloadRows = 7;
+constexpr int kBannerLoweredTopY = kScreenPad + kOverloadRows + 1;
 static_assert(kBannerTopY - kBannerWalkMax >= 0, "the bar stays on the panel at the highest walk");
-static_assert(kBannerTopY + kBannerBarRows + kBannerGapRows + kBannerWalkMax <= kCanvasHeight,
-              "the bar and its dark row stay on the panel at the lowest walk");
+static_assert(kBannerLoweredTopY - kScreenPad - kOverloadRows == 1, "the lowered bar clears the OVERLOAD row by one row");
+static_assert(kBannerLoweredTopY + kBannerBarRows + kBannerGapRows + kBannerWalkMax <= kCanvasHeight,
+              "the lowered bar and its dark row stay on the panel at the lowest walk");
 static_assert(kScopeRightX + kBannerWalkMax < kCanvasWidth, "the bar stays on the panel at the widest walk");
 
-// The banner over a drawn voice screen, shifted by `walk`.
-void drawBypassBanner(Canvas& canvas, Walk walk);
+// The banner over a drawn voice screen with its top row at `topY` (kBannerTopY or
+// kBannerLoweredTopY), shifted by `walk`.
+void drawBypassBanner(Canvas& canvas, Walk walk, int topY = kBannerTopY);
 
 // Lit segments of the level meter, 0 to kMeterSegments, for a level of 0..1.
 int meterSegments(float level);
@@ -123,20 +128,12 @@ const char* topSwitchWord(TopSwitch role);
 // The word centred on the panel, nothing else.
 void renderMuted(Canvas& canvas, const char* word);
 
-// The OVERLOAD row's top row in 5x7. Text rows sit 8 px apart. The row is on text row 0 at
-// kOverloadY, and on text row 2 at kOverloadBannerY while the BYPASS banner is up. Row 2 starts on
-// the row right under the banner's dark row at every walk offset.
-constexpr int kOverloadY = kScreenPad;
-constexpr int kOverloadBannerY = 2 * 8;
-static_assert(kOverloadBannerY > kBannerTopY + kBannerBarRows + kBannerGapRows - 1,
-              "the OVERLOAD row on text row 2 starts under the banner's dark row");
-
-// The OVERLOAD row on the voice screen, in 5x7 with its top at `y`. One held card reads `OVERLOAD: ` and
-// its word (the menu's SLOT word, or the card's name in capitals when it has none), for example
-// `OVERLOAD: DEEPTHROAT`. More than one reads `OVERLOAD: 3 CARDS`. It clears its own text box, draws
-// over the canvas, and moves with `walk`. `held` is the load rule's mask, bit s for slot s; an empty
-// mask draws nothing.
-void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk, int y = kOverloadY);
+// The OVERLOAD row on the voice screen, in 5x7 on text row 0, rows 1 to 7. One held card reads
+// `OVERLOAD: ` and its word (the menu's SLOT word, or the card's name in capitals when it has none),
+// for example `OVERLOAD: DEEPTHROAT`. More than one reads `OVERLOAD: 3 CARDS`. It draws over the
+// canvas without clearing it, and moves with `walk`. `held` is the load rule's mask, bit s for slot s;
+// an empty mask draws nothing.
+void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk);
 
 // The text of the OVERLOAD row for `held` and `layout`, "" when nothing is held.
 void overloadText(const Layout& layout, uint8_t held, char* out, size_t size);

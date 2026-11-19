@@ -177,11 +177,11 @@ void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool cli
   }
 }
 
-void drawBypassBanner(Canvas& canvas, Walk walk) {
+void drawBypassBanner(Canvas& canvas, Walk walk, int topY) {
   const FontDesc& font = font7x12();
   const char* const word = topSwitchWord(TopSwitch::Bypass);
   const int left = kScopeLeftX + walk.x;
-  const int top = kBannerTopY + walk.y;
+  const int top = topY + walk.y;
   canvas.fillRect(left, top, kScopeColumns, kBannerBarRows + kBannerGapRows, false);
   const int textX = left + (kScopeColumns - Canvas::textWidth(font, word)) / 2;
   canvas.drawText(textX, top + kScreenPad, font, word);
@@ -233,14 +233,14 @@ void overloadText(const Layout& layout, uint8_t held, char* out, size_t size) {
   snprintf(out, size, "OVERLOAD: %s", word);
 }
 
-void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk, int top) {
+void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk) {
   char text[kDisplayCols + 1];
   overloadText(layout, held, text, sizeof(text));
   if (text[0] == '\0') return;
   const FontDesc& font = font5x7();
   const int width = Canvas::textWidth(font, text);
   const int x = kScreenPad + walk.x;
-  const int y = top + walk.y;
+  const int y = kScreenPad + walk.y;
   canvas.fillRect(x, y, width, font.height, false);
   canvas.drawText(x, y, font, text);
 }

@@ -445,24 +445,27 @@ void checkBannerUnderReadout() {
   }
   check(band && lit(r.live, kScopeLeftX, kBannerTopY), "banner: after the readout the voice screen returns with the banner");
 
-  // OVERLOAD under the banner draws on text row 2, and without it stays on text row 0.
+  // With an OVERLOAD held the banner drops one blank row under the row and the meter box stays whole.
   FaceRig held;
   driveBannerRig(held, true, kBannerSettleTicks);
   held.heldMask = 1u << 7;
   held.ticks(4, dbToLinear(-12.0f), dbToLinear(-23.0f));
-  bool bandSame = true;
-  for (int y = kBannerTopY; y <= kBannerTopY + kBannerBarRows; ++y) {
-    for (int x = kScopeLeftX; x <= kScopeRightX; ++x) bandSame = bandSame && lit(held.live, x, y) == lit(want.live, x, y);
+  bool barRows = true;
+  for (int y = kBannerLoweredTopY; y < kBannerLoweredTopY + kBannerBarRows; ++y) {
+    barRows = barRows && lit(held.live, kScopeLeftX, y) && lit(held.live, kScopeRightX, y);
   }
-  check(bandSame, "banner: with an OVERLOAD held the banner stays intact");
-  Canvas rowCheck = held.live;
-  Canvas textOnly;
-  textOnly.drawText(1, kOverloadBannerY, font5x7(), "OVERLOAD: SPRING");
-  bool textShows = true;
-  for (int y = kOverloadBannerY; y < kOverloadBannerY + 7; ++y) {
-    for (int x = 1; x < 1 + Canvas::textWidth(font5x7(), "OVERLOAD: SPRING"); ++x) textShows = textShows && lit(rowCheck, x, y) == lit(textOnly, x, y);
+  bool darkRow = true;
+  for (int x = kScopeLeftX; x <= kScopeRightX; ++x) darkRow = darkRow && !lit(held.live, x, kBannerLoweredTopY + kBannerBarRows);
+  bool boxWhole = true;
+  for (int y = kMeterBoxTopY; y <= kMeterBoxBottomY; ++y) boxWhole = boxWhole && lit(held.live, kMeterBoxLeftX, y) && lit(held.live, kMeterBoxRightX, y);
+  check(barRows && darkRow && boxWhole, "banner: with an OVERLOAD held the bar sits on rows 9 to 22 and the meter stays whole");
+  Canvas rowOnly;
+  rowOnly.drawText(1, 1, font5x7(), "OVERLOAD: SPRING");
+  bool rowShows = true;
+  for (int y = 1; y <= 7; ++y) {
+    for (int x = 1; x < 1 + Canvas::textWidth(font5x7(), "OVERLOAD: SPRING"); ++x) rowShows = rowShows && lit(held.live, x, y) == lit(rowOnly, x, y);
   }
-  check(textShows, "banner: with an OVERLOAD held the text sits on text row 2 under the banner");
+  check(rowShows, "banner: with an OVERLOAD held the row stays on rows 1 to 7");
 
   FaceRig mute;
   mute.switchOn = true;
