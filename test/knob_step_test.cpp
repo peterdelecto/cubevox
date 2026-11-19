@@ -1,5 +1,5 @@
-// Knob-step clicks: every card's knobs move by one knob-filter touch (0.5 %, tested at 1.5 %) or one detent while a
-// tone plays. Right after the step the output may bend no harder than it does in steady state at
+// Knob-step clicks: every card's knobs move by 1.5 % of travel (three knob-filter touches) or one
+// detent while a tone plays. Right after the step the output may bend no harder than it does in steady state at
 // either setting, so a jump in a gain, a delay tap or a filter state shows as a spike in the second
 // difference. Settings come from the registry, as the box applies them. No window, no audio device.
 

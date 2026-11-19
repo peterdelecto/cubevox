@@ -16,12 +16,13 @@ constexpr float kKnobEndMargin = 0.01f;
 // Travel from the last reported value that counts as a touch (0.5 % of travel, owner 2026-11-19).
 constexpr float kKnobMoveThreshold = 0.005f;
 
-// A touched knob is at rest once its raw reads stay inside this band for kKnobRestMs. The band sits above the ADC noise, or a resting knob would never settle.
+// A touched knob is at rest once its raw reads stay inside this band for kKnobRestMs. The band sits
+// above the ADC noise, or a resting knob would never settle.
 constexpr float kKnobRestBand = 0.005f;
+constexpr uint32_t kKnobRestMs = 200;
 
 // A resting value this close to an end reads as that end (1 % of travel).
 constexpr float kKnobEndSnap = 0.01f;
-constexpr uint32_t kKnobRestMs = 200;
 
 // Maps an ADC fraction (0..1) to a knob position (0..1). The dead band at each end reads as 0 and
 // 1, so a pot that stops short of the rails still reaches both ends. NaN reads as 0.
