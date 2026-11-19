@@ -63,6 +63,23 @@ constexpr int kClipMarkTopY = 4;
 constexpr int kClipMarkRows = 3;
 static_assert(kMeterBoxTopY - (kClipMarkTopY + kClipMarkRows) == 1, "one blank row lies between the clip mark and the box");
 
+// The BYPASS banner is a lit bar over the scope's columns, kScopeLeftX to kScopeRightX, with the word
+// in dark 7X12 centred in it. The bar is kBannerBarRows tall, the text height plus kScreenPad above and
+// below, and its top row is kBannerTopY. One dark row lies under the bar. The bar and that row are
+// drawn over the trace and leave every other pixel alone. The walk moves 1 px each way, so the bar
+// stays on the panel.
+constexpr int kBannerTopY = 1;
+constexpr int kBannerBarRows = 12 + 2 * kScreenPad;
+constexpr int kBannerGapRows = 1;
+constexpr int kBannerWalkMax = 1;
+static_assert(kBannerTopY - kBannerWalkMax >= 0, "the bar stays on the panel at the highest walk");
+static_assert(kBannerTopY + kBannerBarRows + kBannerGapRows + kBannerWalkMax <= kCanvasHeight,
+              "the bar and its dark row stay on the panel at the lowest walk");
+static_assert(kScopeRightX + kBannerWalkMax < kCanvasWidth, "the bar stays on the panel at the widest walk");
+
+// The banner over a drawn voice screen, shifted by `walk`.
+void drawBypassBanner(Canvas& canvas, Walk walk);
+
 // Lit segments of the level meter, 0 to kMeterSegments, for a level of 0..1.
 int meterSegments(float level);
 

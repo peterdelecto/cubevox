@@ -101,7 +101,8 @@ class BlockFlow {
   // every other block runs the chain, after clearing a waiting engine when one is left. BYPASS mixes the dry input in over a chain block. A NaN or an
   // infinity out of a slot cuts the output, clears every engine in the blocks that follow and
   // resets CLEANUP EQ. Every block writes one block into the scope's ring, the chain output ahead of
-  // CLEANUP EQ's back half when the chain ran and zeros when it did not.
+  // CLEANUP EQ's back half when the chain ran, the dry input instead when the chain ran under BYPASS,
+  // and zeros when it did not.
   template <typename Clock, typename Sink>
   Report run(ChainEngines& engines, const ChainSnapshot& held, const Start& start, float* a, float* b,
              bool bypassOn, Clock cycleClock, Sink&& sink) {
@@ -124,7 +125,8 @@ class BlockFlow {
     } else {
       report.chainRan = true;
       clearWhileRunning(engines, held.layout);
-      auto tap = [this](const float* block) { scope_.write(block); };
+      // Under BYPASS the scope shows the dry input, which is what the output plays.
+      auto tap = [this, dry, bypassOn](const float* block) { scope_.write(bypassOn ? dry : block); };
       if (!runChain(engines, slots_, a, b, n, held, cycleClock, report.cycles, tap)) {
         report.discarded = true;
         discard(engines, held);

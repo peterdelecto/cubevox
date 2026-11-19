@@ -177,6 +177,17 @@ void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool cli
   }
 }
 
+void drawBypassBanner(Canvas& canvas, Walk walk) {
+  const FontDesc& font = font7x12();
+  const char* const word = topSwitchWord(TopSwitch::Bypass);
+  const int left = kScopeLeftX + walk.x;
+  const int top = kBannerTopY + walk.y;
+  canvas.fillRect(left, top, kScopeColumns, kBannerBarRows + kBannerGapRows, false);
+  const int textX = left + (kScopeColumns - Canvas::textWidth(font, word)) / 2;
+  canvas.drawText(textX, top + kScreenPad, font, word);
+  canvas.invertRect(left, top, kScopeColumns, kBannerBarRows);
+}
+
 void renderReadout(Canvas& canvas, const ReadoutView& view) {
   canvas.clear();
   drawTitleBar(canvas, view);

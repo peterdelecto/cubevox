@@ -515,6 +515,38 @@ void checkScopeRingAdvances() {
   check(content, "scope ring: the newest block follows every audio block through a swap, a late block and a NaN cut; chain blocks write the chain output, even while the output fades, and silent, dry and cut blocks write zeros");
 }
 
+// Under BYPASS the ring holds the dry input, one write per block. With BYPASS off it holds the
+// chain's output, which differs from the input on this layout.
+void checkScopeUnderBypass() {
+  const ChainSnapshot snap = snapshotOf(distortionOnly(), true, true);
+  Rig onRig;
+  Rig offRig;
+  Rig reference;
+  SlotFades referenceFades;
+  BlockFlow onFlow;
+  BlockFlow offFlow;
+  bool dryHeld = true;
+  bool chainHeld = true;
+  bool chainDiffers = true;
+  for (int b = 0; b < 20; ++b) {
+    const Block in = tone(b, 1.2f);
+    play(onFlow, onRig, snap, in, true);
+    play(offFlow, offRig, snap, in, false);
+    // The chain's own tap, which is what the ring holds with BYPASS off.
+    Block a = in;
+    Block scratch{};
+    Block tapped{};
+    ChainCycles cycles;
+    runChain(reference.engines, referenceFades, a.data(), scratch.data(), kN, snap, StillClock(), cycles,
+             [&tapped](const float* block) { std::copy(block, block + kN, tapped.begin()); });
+    dryHeld = dryHeld && newestBlock(onFlow.scope()) == in;
+    chainHeld = chainHeld && newestBlock(offFlow.scope()) == tapped;
+    chainDiffers = chainDiffers && tapped != in;
+  }
+  check(dryHeld, "scope ring: with BYPASS on the newest block is the dry input");
+  check(chainHeld && chainDiffers, "scope ring: with BYPASS off the newest block is the chain's output");
+}
+
 // OUTPUT PAD changes the output and leaves the ring as it was, since the scope reads the chain
 // output ahead of the output trim.
 void checkScopeAheadOfTrim() {
@@ -634,6 +666,7 @@ void checkBlockTail() {
   checkDiscardCuts();
   checkWindowTakesChainBlocks();
   checkScopeRingAdvances();
+  checkScopeUnderBypass();
   checkScopeAheadOfTrim();
   checkSwapClearsReengaged();
 }
