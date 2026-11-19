@@ -26,6 +26,10 @@ const char* benchPotTraceRun(const BenchArgs& args);
 // error text, or null on success.
 const char* benchAdcModeRun(const BenchArgs& args);
 
+// The pot_log op: args.value 1 starts the per-round "[pots]" log of raw pot reads, 0 stops it. Each
+// change prints one header or summary line; starting a started log or stopping a stopped one is a no-op.
+void benchPotLogRun(const BenchArgs& args);
+
 // Call every loop pass after controlsPoll(); prints moved pots and toggle edges.
 void benchPanelPoll(uint32_t nowMs);
 
