@@ -19,7 +19,7 @@ encoder, toggles and an OLED on one JLC-assembled board inside a printed box.
    crystal, USB-C DFU, SWD, ADC, DAC, 3V3 power and 9 V front end.
 2. Replace the fxbox audio front end with a mic/line preamp fed by one
    XLR + 1/4" combo jack.
-3. Replace the fxbox panel with cubevox's controls (15 pots on a mux, KEY
+3. Replace the fxbox panel with cubevox's controls (16 pots on a mux, the MENU
    encoder, toggles, OLED header).
 4. Follow the ClaudeRouter board recipe in order: purpose line → brief →
    PARTS.md with codes → `foreman schematic` from a JSON spec → ERC 0 +

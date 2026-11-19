@@ -4,6 +4,11 @@ Owner 2026-10-24. Two always-available stages close the signal path, POLISH COMP
 each an ON/OFF row in the menu. The menu gets its final order and the top-left switch gets a
 MUTE/BYPASS assignment. The menu stays minimal: one row per item, no sub-pages.
 
+Status 2026-11-19: POLISH COMP is removed from the box (`2026-11-10-comp-removal-design.md`), and
+POLISH EQ is the CLEANUP EQ menu row with OFF, LIGHT and STRONG (`2026-11-05-vox-eq-design.md`).
+The signal path tail and the POLISH COMP and POLISH EQ sections below are superseded by those two
+specs. The menu table is current.
+
 ## Signal path tail
 ```
 slot 1 … slot 8 → POLISH COMP → POLISH EQ → soft ceiling → output trim (OUTPUT PAD) → DAC
