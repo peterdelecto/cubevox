@@ -1,0 +1,20 @@
+cubevox resting pot noise with 256 conversions a read (default), board 1, 2026-11-19, bench image v2.02.17, nothing plugged in, panel untouched, one 60 s window (bench op noise)
+[noise] pot 01 slot 8 A n 1449 min 62.0 max 63.0 mean 62.3 rms 0.46 lsb
+[noise] pot 02 slot 8 B n 1449 min 175.0 max 175.0 mean 175.0 rms 0.00 lsb
+[noise] pot 03 slot 1 A n 1449 min 4084.0 max 4091.0 mean 4087.8 rms 1.14 lsb
+[noise] pot 04 slot 2 A n 1449 min 1.0 max 1.0 mean 1.0 rms 0.00 lsb
+[noise] pot 05 slot 3 A n 1449 min 1283.0 max 1285.0 mean 1283.6 rms 0.59 lsb
+[noise] pot 06 slot 3 B n 1449 min 3884.0 max 3892.0 mean 3887.7 rms 1.27 lsb
+[noise] pot 07 slot 4 A n 1449 min 1699.0 max 1702.0 mean 1700.0 rms 0.58 lsb
+[noise] pot 08 slot 4 B n 1449 min 2333.0 max 2338.0 mean 2335.1 rms 0.77 lsb
+[noise] pot 13 slot 7 A n 1449 min 3159.0 max 3166.0 mean 3162.2 rms 1.07 lsb
+[noise] pot 11 slot 6 A n 1450 min 1132.0 max 1134.0 mean 1132.9 rms 0.46 lsb
+[noise] pot 14 slot 7 B n 1450 min 4087.0 max 4093.0 mean 4090.5 rms 1.09 lsb
+[noise] pot 12 slot 6 B n 1450 min 464.0 max 465.0 mean 464.0 rms 0.17 lsb
+[noise] pot 15 slot 1 B n 1450 min 4084.0 max 4092.0 mean 4088.0 rms 1.15 lsb
+[noise] pot 09 slot 5 A n 1450 min 3406.0 max 3412.0 mean 3408.7 rms 1.15 lsb
+[noise] pot 10 slot 5 B n 1450 min 0.0 max 0.0 mean 0.0 rms 0.00 lsb
+[noise] pot 16 slot 2 B n 1449 min 3277.0 max 3284.0 mean 3279.6 rms 1.10 lsb
+[noise] input peak -64.0 dBFS rms -77.3 dBFS blocks 45075 60.10 s clipped no
+status seq 70 at 30 s and 70 at 60 s: no knob move published
+[boot] start: warm, first block 20 ms, first snapshot 100 ms, relay 106 ms after setup() began
