@@ -270,12 +270,12 @@ DrumSynthV3 are references to read, and nothing in `firmware/` is copied from th
   gives the default layout with a `[WARN]` and a rewrite. The boot report also warns about an unknown card id, a
   sector with data after a blank entry, and torn entries.
 - Serial protocol (spec `2026-10-12-serial-protocol-design.md`): one JSON object per line on the same CDC port,
-  requests `{"id":N,"cmd":"..."}` with `hello`, `get_layout`, `set_layout`, `status` and `enter_dfu`; a `{` outside a
+  requests `{"id":N,"cmd":"..."}` with `hello`, `get_layout`, `status` and `enter_dfu`; a `{` outside a
   line starts a JSON line, any other byte is ignored and counted, lines over 768 bytes get an error reply with id 0.
-  `set_layout` validates (`layoutValid` gives the reason), requests a record save, and marks the snapshot stale. The
+  The layout changes only from the menu's SLOT rows (spec `2026-11-19-menu-only-layout-design.md`); the bench op
+  `menu_click` clicks one from the host. A menu change requests a record save and marks the snapshot stale. The
   same pass re-seeds every knob whose step count changed, then publishes. The audio block fades the output out over
-  50 ms, swaps the snapshot at zero, resets the engines whose slot changed card, and fades back in. The layout name
-  is 1 to 31 printable ASCII characters. `status` reports CPU mean and worst since the previous `status` (its own
+  50 ms, swaps the snapshot at zero, resets the engines whose slot changed card, and fades back in. `status` reports CPU mean and worst since the previous `status` (its own
   window; the bench peaks are untouched), cumulative `late` and `dry_blocks` (the blocks that skipped the chain and
   passed the dry input after a late one), `muted`, the record `seq` and `rec_errors`,
   `serial_dropped`, `stray_bytes`, `boot_fails`, `update_reason`, the load rule's `held` and `steps`, the audio counters `overruns`, `sai_errors`,
