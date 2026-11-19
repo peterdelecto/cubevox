@@ -126,7 +126,7 @@ constexpr Cost kChatter{2, 4, true};     // 11.7k to 12.0k / 22.9k to 23.4k, str
 
 // The Deepthroat card (code id growl), Distortion's alternate in slot 6, reads Autotune's tracker like Mob,
 // and pays a tracker of its own with no Autotune ahead. Its row is the card's slot measured on the box.
-constexpr Cost kGrowl{5, 9, true};  // stress run 2026-11-13 (v2.01.94, costliest layout): mean 3.8 %, worst 8.45 % in one run of three and 7.5 % in the others
+constexpr Cost kGrowl{5, 12, true};  // stress run 2026-11-19 (v2.02.11, throat layout): mean 3.8 %, worst 10.6 % on the block that restarts the card from its toggle with SEMITONES low ahead of it; 7.3 % with every knob at its top
 
 // What every block spends whatever the layout: CLEANUP EQ's front half ahead of the slots, and the
 // tail after them. stress.py gates the CLEANUP EQ bucket, at STRONG (both halves), against kCleanupEq. The
