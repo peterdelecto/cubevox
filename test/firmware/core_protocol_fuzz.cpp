@@ -22,37 +22,33 @@ struct Lcg {
   }
 };
 
-// Runs a line through the release-build parse, whose result is not needed (it only has to stay
-// safe), then through the bench-build parse and the layout resolve.
-void parseAndResolve(const char* line) {
+// Runs a line through the release-build parse and the bench-build parse. The results are not
+// needed; the parser only has to stay safe.
+void parseBoth(const char* line) {
   protocol::Request req;
   char err[protocol::kErrorBytes];
   protocol::parseRequest(line, req, err, sizeof err, false);
-  if (protocol::parseRequest(line, req, err, sizeof err, true) && req.cmd == protocol::Command::SetLayout) {
-    Layout l = defaultLayout();
-    protocol::resolveLayout(req, l, err, sizeof err);
-  }
+  protocol::parseRequest(line, req, err, sizeof err, true);
 }
 
 void checkFuzzParser() {
   const std::string valid =
-      "{\"id\":3,\"cmd\":\"set_layout\",\"name\":\"Stage\",\"slots\":[\"input_gate\",\"autotune\",\"octave\","
-      "\"unison\",\"slapback\",\"distortion\",\"gate\",\"reverb_chasm\"],\"extra\":{\"a\":[1,2,{\"b\":null}]}}";
+      "{\"id\":3,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":\"slot3\",\"extra\":{\"a\":[1,2,{\"b\":null}]}}";
   Lcg rng{12345};
 
   // every prefix of a valid line, and the line with each single byte replaced
-  for (size_t n = 0; n <= valid.size(); ++n) parseAndResolve(valid.substr(0, n).c_str());
+  for (size_t n = 0; n <= valid.size(); ++n) parseBoth(valid.substr(0, n).c_str());
   for (size_t i = 0; i < valid.size(); ++i) {
     std::string s = valid;
     for (int k = 0; k < 8; ++k) {
       s[i] = static_cast<char>(rng.next());
       if (s[i] == '\0') s[i] = '?';
-      parseAndResolve(s.c_str());
+      parseBoth(s.c_str());
     }
   }
 
   // random JSON-flavored soup and raw bytes
-  const char soup[] = "{}[]\",:\\ \t0123456789-+.eEtrufalsn\"idcmdnameslots";
+  const char soup[] = "{}[]\",:\\ \t0123456789-+.eEtrufalsn\"idcmdoprowslot";
   for (int i = 0; i < 20000; ++i) {
     std::string s;
     const size_t len = rng.next() % 200;
@@ -62,13 +58,13 @@ void checkFuzzParser() {
       if (c == '\0') c = ' ';
       s.push_back(c);
     }
-    parseAndResolve(s.c_str());
+    parseBoth(s.c_str());
   }
 
   // deep nesting and long strings must not blow the stack or the buffers
-  parseAndResolve(("{\"x\":" + std::string(5000, '[') + std::string(5000, ']') + "}").c_str());
-  parseAndResolve(("{\"x\":" + std::string(5000, '{') + "}").c_str());
-  parseAndResolve(("{\"id\":1,\"cmd\":\"" + std::string(5000, 'x') + "\"}").c_str());
+  parseBoth(("{\"x\":" + std::string(5000, '[') + std::string(5000, ']') + "}").c_str());
+  parseBoth(("{\"x\":" + std::string(5000, '{') + "}").c_str());
+  parseBoth(("{\"id\":1,\"cmd\":\"" + std::string(5000, 'x') + "\"}").c_str());
 }
 
 // The framer sees every byte value in any order.
@@ -82,7 +78,7 @@ void checkFuzzFramer() {
     if (k == protocol::Framer::Kind::Line) {
       ++lines;
       check(std::strlen(f.line()) <= protocol::kMaxLine, "fuzz: framed line fits the limit");
-      parseAndResolve(f.line());
+      parseBoth(f.line());
     }
   }
   check(lines > 100, "fuzz: the framer produced lines");

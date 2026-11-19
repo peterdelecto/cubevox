@@ -14,8 +14,7 @@ namespace {
 constexpr size_t kKeyBytes = 16;
 constexpr size_t kCmdBytes = 16;
 constexpr size_t kOpBytes = kOpNameBytes;
-// Longer than "bypass" plus its NUL, so a clipped word can never equal a real one.
-constexpr size_t kSwitchWordBytes = 8;
+constexpr size_t kRowBytes = kMenuRowNameBytes;
 constexpr int kMaxSkipDepth = 4;
 constexpr uint32_t kBenchIntClamp = 100000000;  // keeps a huge argument out of int range; it still fails its range check
 
@@ -24,9 +23,9 @@ struct CommandName {
   Command cmd;
 };
 
-constexpr std::array<CommandName, 6> kCommands = {{
-    {"hello", Command::Hello},       {"get_layout", Command::GetLayout}, {"set_layout", Command::SetLayout},
-    {"status", Command::Status},     {"enter_dfu", Command::EnterDfu},   {"bench", Command::Bench},
+constexpr std::array<CommandName, 5> kCommands = {{
+    {"hello", Command::Hello},   {"get_layout", Command::GetLayout}, {"status", Command::Status},
+    {"enter_dfu", Command::EnterDfu}, {"bench", Command::Bench},
 }};
 
 // A command name clipped to the buffer must not be able to equal a real one.
@@ -233,6 +232,7 @@ struct Fields {
   Request& req;
   char cmd[kCmdBytes] = {};
   char op[kOpBytes] = {};
+  char row[kRowBytes] = {};
   bool hasId = false;
   bool hasCmd = false;
   bool hasOp = false;
@@ -241,11 +241,8 @@ struct Fields {
   bool hasValue = false;
   bool hasCycles = false;
   bool hasBlocks = false;
-  bool hasName = false;
-  bool hasSlots = false;
-  bool nameClipped = false;
+  bool hasRow = false;
   const char* typeError = nullptr;  // first wrong-typed field
-  char problemText[kErrorBytes] = {};  // backs a problem message built from constants
 
   explicit Fields(Request& r) : req(r) {}
   void typeFail(const char* msg) {
@@ -297,96 +294,6 @@ bool parseText(const char*& p, Fields& f, StrOut& out, const char* typeMsg, bool
   return readString(p, out);
 }
 
-bool parseSlots(const char*& p, Fields& f) {
-  skipWs(p);
-  if (*p != '[') {
-    f.typeFail("slots must be an array of card ids");
-    return skipValue(p, 0);
-  }
-  ++p;
-  f.hasSlots = true;
-  f.req.slotCount = 0;
-  if (eat(p, ']')) return true;
-  for (;;) {
-    skipWs(p);
-    const int i = f.req.slotCount++;
-    if (*p != '"') {
-      f.typeFail("slots must be an array of card ids");
-      if (!skipValue(p, 1)) return false;
-    } else {
-      StrOut out{i < kSlotCount ? f.req.slot[i].data() : nullptr, kIdBytes};
-      if (!readString(p, out)) return false;
-    }
-    if (eat(p, ',')) continue;
-    return eat(p, ']');
-  }
-}
-
-// A settings word and the value it stands for.
-template <typename T>
-struct SettingsWord {
-  const char* text;
-  T value;
-};
-
-// Reads a settings word, sets `field` to the value the table gives it and marks the field given. A
-// word the table lacks is a type error and leaves the field alone.
-template <typename T, size_t N>
-bool parseSettingsWord(const char*& p, Fields& f, const SettingsWord<T> (&words)[N], T& field, uint8_t given,
-                       const char* typeMsg) {
-  char word[kSwitchWordBytes] = {};
-  StrOut out{word, sizeof word};
-  bool present = false;
-  if (!parseText(p, f, out, typeMsg, present)) return false;
-  if (!present) return true;  // parseText noted the type error and skipped the value
-  for (const SettingsWord<T>& w : words) {
-    if (strcmp(word, w.text) == 0) {
-      field = w.value;
-      f.req.settingsGiven |= given;
-      return true;
-    }
-  }
-  f.typeFail(typeMsg);
-  return true;
-}
-
-bool parseTopSwitch(const char*& p, Fields& f) {
-  static constexpr SettingsWord<TopSwitch> kWords[] = {{"mute", TopSwitch::Mute}, {"bypass", TopSwitch::Bypass}};
-  return parseSettingsWord(p, f, kWords, f.req.settings.topSwitch, kGivenTopSwitch,
-                           "top_switch must be \"mute\" or \"bypass\"");
-}
-
-bool parseCleanupEq(const char*& p, Fields& f) {
-  static constexpr SettingsWord<CleanupEq> kWords[] = {
-      {"off", CleanupEq::Off}, {"light", CleanupEq::Light}, {"strong", CleanupEq::Strong}};
-  return parseSettingsWord(p, f, kWords, f.req.settings.cleanupEq, kGivenCleanupEq,
-                           "cleanup_eq must be \"off\", \"light\" or \"strong\"");
-}
-
-bool parseSettingsField(const char*& p, const char* key, Fields& f) {
-  if (strcmp(key, "cleanup_eq") == 0) return parseCleanupEq(p, f);
-  if (strcmp(key, "top_switch") == 0) return parseTopSwitch(p, f);
-  return skipValue(p, 1);
-}
-
-// The "settings" object. Unknown keys are skipped, and a field it leaves out is not marked given.
-bool parseSettings(const char*& p, Fields& f) {
-  skipWs(p);
-  if (*p != '{') {
-    f.typeFail("settings must be an object");
-    return skipValue(p, 0);
-  }
-  ++p;
-  if (eat(p, '}')) return true;
-  for (;;) {
-    char key[kKeyBytes];
-    StrOut k{key, sizeof key};
-    if (!readString(p, k) || !eat(p, ':') || !parseSettingsField(p, key, f)) return false;
-    if (eat(p, ',')) continue;
-    return eat(p, '}');
-  }
-}
-
 bool parseField(const char*& p, const char* key, Fields& f) {
   if (strcmp(key, "id") == 0) return parseId(p, f);
   if (strcmp(key, "cmd") == 0) {
@@ -412,14 +319,10 @@ bool parseField(const char*& p, const char* key, Fields& f) {
   if (strcmp(key, "blocks") == 0) {
     return parseBenchInt(p, f, f.req.benchBlocks, f.hasBlocks, "blocks must be an integer", false);
   }
-  if (strcmp(key, "name") == 0) {
-    StrOut out{f.req.name, kNameBytes};  // one byte under the buffer: 31 characters fit
-    const bool ok = parseText(p, f, out, "name must be a string", f.hasName);
-    f.nameClipped = out.clipped;
-    return ok;
+  if (strcmp(key, "row") == 0) {
+    StrOut out{f.row, sizeof f.row};
+    return parseText(p, f, out, "row must be a string", f.hasRow);
   }
-  if (strcmp(key, "slots") == 0) return parseSlots(p, f);
-  if (strcmp(key, "settings") == 0) return parseSettings(p, f);
   return skipValue(p, 0);
 }
 
@@ -439,37 +342,11 @@ bool parseObject(const char*& p, Fields& f) {
   return *p == '\0';
 }
 
-// True for 1 or more characters, all printable ASCII.
-bool printableName(const char* s) {
-  if (*s == '\0') return false;
-  for (; *s; ++s) {
-    const unsigned char c = static_cast<unsigned char>(*s);
-    if (c < 0x20 || c > 0x7E) return false;
-  }
-  return true;
-}
-
 // The reason a request lacks what every command needs, or null.
 const char* commonProblem(const Fields& f) {
   if (f.typeError) return f.typeError;
   if (!f.hasId) return "missing id";
   if (!f.hasCmd) return "missing cmd";
-  return nullptr;
-}
-
-// The reason a set_layout request lacks its own fields, or null.
-const char* setLayoutProblem(Fields& f) {
-  if (!f.hasName) return "missing name";
-  if (f.nameClipped || !printableName(f.req.name)) {
-    snprintf(f.problemText, sizeof f.problemText, "name must be 1 to %d printable ASCII characters",
-             static_cast<int>(kNameBytes) - 1);
-    return f.problemText;
-  }
-  if (!f.hasSlots) return "missing slots";
-  if (f.req.slotCount != kSlotCount) {
-    snprintf(f.problemText, sizeof f.problemText, "slots needs %d card ids", kSlotCount);
-    return f.problemText;
-  }
   return nullptr;
 }
 
@@ -500,6 +377,16 @@ bool checkBenchArgs(Fields& f, char* err, size_t errSize) {
     }
     if (!inBenchRange(f.req.benchKnob, kMinBenchKnob, kMaxBenchKnob, "knob", err, errSize)) return false;
     if (!inBenchRange(f.req.benchValue, 0, kMaxBenchKnobValue, "value", err, errSize)) return false;
+  }
+  if (opTakesRow(f.req.op)) {
+    if (!f.hasRow) {
+      snprintf(err, errSize, "missing row");
+      return false;
+    }
+    if (!menuRowFromName(f.row, f.req.benchRow)) {
+      snprintf(err, errSize, "row must be one of %s", kMenuRowList);
+      return false;
+    }
   }
   if (opTakesCycles(f.req.op)) {
     if (!f.hasCycles) {
@@ -580,10 +467,8 @@ void formatNumber(float v, char* buf, size_t size) {
   }
 }
 
-void writeLayout(Writer& w, const char* name, const Layout& layout) {
-  w.write("{\"name\":", 8);
-  writeString(w, name);
-  w.write(",\"slots\":[", 10);
+void writeLayout(Writer& w, const Layout& layout) {
+  w.write("{\"slots\":[", 10);
   for (int s = 0; s < kSlotCount; ++s) {
     if (s > 0) w.write(",", 1);
     writeString(w, cardDesc(layout.card[s]).id);
@@ -711,31 +596,12 @@ bool parseRequest(const char* line, Request& req, char* err, size_t errSize, boo
     snprintf(err, errSize, "unknown cmd \"%s\"", f.cmd);
     return false;
   }
-  if (!problem && req.cmd == Command::SetLayout) problem = setLayoutProblem(f);
   if (!problem && req.cmd == Command::Bench) return resolveBenchOp(f, benchBuild, err, errSize);
   if (problem) {
     snprintf(err, errSize, "%s", problem);
     return false;
   }
   return true;
-}
-
-void applySettings(const Request& req, Settings& current) {
-  if (req.settingsGiven & kGivenCleanupEq) current.cleanupEq = req.settings.cleanupEq;
-  if (req.settingsGiven & kGivenTopSwitch) current.topSwitch = req.settings.topSwitch;
-}
-
-bool resolveLayout(const Request& req, Layout& out, char* err, size_t errSize) {
-  for (int s = 0; s < kSlotCount; ++s) {
-    if (!cardFromId(req.slot[s].data(), out.card[s])) {
-      snprintf(err, errSize, "unknown card \"%s\" in slot %d", req.slot[s].data(), s + 1);
-      return false;
-    }
-  }
-  const LayoutCheck check = layoutValid(out);
-  if (check.ok()) return true;
-  layoutReason(check, err, errSize);
-  return false;
 }
 
 void replyError(Writer& w, uint32_t id, const char* reason) {
@@ -763,8 +629,8 @@ void writeBenchOps(Writer& w, bool benchBuild) {
 
 }  // namespace
 
-void replyHello(Writer& w, uint32_t id, const char* fw, const char* layoutName, const Layout& layout, bool benchBuild,
-                const char* serial, const Settings* settings) {
+void replyHello(Writer& w, uint32_t id, const char* fw, const Layout& layout, bool benchBuild, const char* serial,
+                const Settings* settings) {
   w.format("{\"id\":%lu,\"ok\":true,\"proto\":%d,\"fw\":", static_cast<unsigned long>(id), kVersion);
   writeString(w, fw);
   if (serial) {
@@ -779,7 +645,7 @@ void replyHello(Writer& w, uint32_t id, const char* fw, const char* layoutName, 
     writeCard(w, cardDesc(static_cast<Card>(c)));
   }
   w.write("],\"layout\":", 11);
-  writeLayout(w, layoutName, layout);
+  writeLayout(w, layout);
   if (settings) {
     w.write(",\"settings\":", 12);
     writeSettings(w, *settings);
@@ -787,9 +653,9 @@ void replyHello(Writer& w, uint32_t id, const char* fw, const char* layoutName, 
   w.write("}\n", 2);
 }
 
-void replyLayout(Writer& w, uint32_t id, const char* layoutName, const Layout& layout, const Settings& settings) {
+void replyLayout(Writer& w, uint32_t id, const Layout& layout, const Settings& settings) {
   w.format("{\"id\":%lu,\"ok\":true,\"layout\":", static_cast<unsigned long>(id));
-  writeLayout(w, layoutName, layout);
+  writeLayout(w, layout);
   w.write(",\"settings\":", 12);
   writeSettings(w, settings);
   w.write("}\n", 2);

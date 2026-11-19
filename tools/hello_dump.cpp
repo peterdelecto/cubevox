@@ -18,7 +18,7 @@ class StdoutWriter : public protocol::Writer {
 int main() {
   StdoutWriter out;
 
-  protocol::replyHello(out, 1, "fixture", "Default", defaultLayout(), false);
+  protocol::replyHello(out, 1, "fixture", defaultLayout(), false);
 
   return 0;
 }

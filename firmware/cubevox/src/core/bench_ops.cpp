@@ -46,7 +46,10 @@ constexpr std::array<OpEntry, kBenchOpCount> kOps = {{
     {BenchOp::FailAudioStart, "fail_audio_start", OpClass::Bench},
     {BenchOp::Burn, "burn", OpClass::Bench},
     {BenchOp::DiagClear, "diag_clear", OpClass::Service},
+    {BenchOp::MenuClick, "menu_click", OpClass::Bench},
 }};
+
+constexpr std::array<const char*, kMenuRowCount> kRowNames = {{"slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq"}};
 
 // Every entry sits at its own enum index, and every name fits the clip width with room to spare,
 // so a clipped over-long name can never equal a real one.
@@ -93,3 +96,20 @@ bool opTakesSlot(BenchOp op) { return op == BenchOp::SlotOff || op == BenchOp::S
 bool opTakesKnob(BenchOp op) { return op == BenchOp::SetKnob; }
 
 bool opTakesCycles(BenchOp op) { return op == BenchOp::Burn; }
+
+bool opTakesRow(BenchOp op) { return op == BenchOp::MenuClick; }
+
+const char* menuRowName(MenuRow row) {
+  const size_t i = static_cast<size_t>(row);
+  return i < kRowNames.size() ? kRowNames[i] : "";
+}
+
+bool menuRowFromName(const char* name, MenuRow& out) {
+  for (int i = 0; i < kMenuRowCount; ++i) {
+    if (strcmp(name, kRowNames[static_cast<size_t>(i)]) == 0) {
+      out = static_cast<MenuRow>(i);
+      return true;
+    }
+  }
+  return false;
+}

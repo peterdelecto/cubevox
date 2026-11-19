@@ -21,7 +21,8 @@ constexpr size_t kOffMagic = 0;
 constexpr size_t kOffSchema = 4;
 constexpr size_t kOffSequence = 8;
 constexpr size_t kOffName = 12;
-constexpr size_t kOffSlots = kOffName + kLayoutNameBytes;
+constexpr size_t kRecordNameBytes = 32;  // the retired layout name: written as zeros, ignored on read
+constexpr size_t kOffSlots = kOffName + kRecordNameBytes;
 constexpr size_t kOffSettings = kOffSlots + kSlotCount * kRecordCardFieldBytes;
 constexpr size_t kSettingsBytes = 16;  // output level, input jack, 2 retired, top switch, debug, 2 retired, brightness, CLEANUP EQ, 6 reserved
 constexpr size_t kOffCrc = kOffSettings + kSettingsBytes;
@@ -59,7 +60,6 @@ static_assert(kRecordBytes % kFlashWordBytes == 0, "record must be a whole numbe
 struct RecordData {
   Layout layout = defaultLayout();
   Settings settings;
-  char name[kLayoutNameBytes + 1] = {};  // NUL-terminated copy
   uint32_t sequence = 0;
   bool unknownCard = false;  // set by decodeRecord when a card id matched no card and became Empty
 };

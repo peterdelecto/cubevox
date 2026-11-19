@@ -22,11 +22,10 @@
 
 namespace {
 
-RecordData makeRec(uint32_t seq, OutputLevel out = OutputLevel::Line, const char* name = "") {
+RecordData makeRec(uint32_t seq, OutputLevel out = OutputLevel::Line) {
   RecordData r;
   r.sequence = seq;
   r.settings.outputLevel = out;
-  std::strncpy(r.name, name, kLayoutNameBytes);
   return r;
 }
 
@@ -45,7 +44,7 @@ void checkRecordCodec() {
   const uint8_t vec[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
   check(crc32(vec, sizeof vec) == 0xCBF43926u, "record: crc32 of 123456789");
 
-  RecordData in = makeRec(77, OutputLevel::Mic, "stage rig");
+  RecordData in = makeRec(77, OutputLevel::Mic);
   in.settings.inputJack = InputJack::Line;
   in.layout.card[2] = Card::ReverbChasm;
   in.layout.card[7] = Card::Empty;
@@ -53,18 +52,18 @@ void checkRecordCodec() {
   RecordData out;
   check(decodeRecord(b.data(), out), "record: round trip decodes");
   check(out.sequence == 77 && out.settings.outputLevel == OutputLevel::Mic &&
-            out.settings.inputJack == InputJack::Line && std::strcmp(out.name, "stage rig") == 0 &&
+            out.settings.inputJack == InputJack::Line &&
             out.layout.card == in.layout.card && !out.unknownCard,
         "record: round trip keeps every field");
 
-  RecordData growl = makeRec(78, OutputLevel::Line, "growl");
+  RecordData growl = makeRec(78, OutputLevel::Line);
   growl.layout.card[5] = Card::Growl;
   RecordData growlOut;
   check(decodeRecord(encodeRecord(growl).data(), growlOut) && growlOut.layout.card[5] == Card::Growl && !growlOut.unknownCard,
         "record: a layout with Growl in slot 6 round trips under the card's id");
 
   RecordBytes bad = b;
-  bad[kOffName] ^= 0x01;
+  bad[kOffSlots] ^= 0x01;
   check(!decodeRecord(bad.data(), out), "record: corrupt byte fails the CRC");
   bad = b;
   bad[kOffSchema] = 3;
@@ -642,19 +641,30 @@ void checkStoreWhileBusy() {
         "store: the save-now behind it writes the newer state next");
 }
 
-void checkStoreName() {
+// An entry an earlier build wrote with a layout name loads with its slots and settings, and the next
+// save writes the name bytes as zeros.
+void checkStoreOldName() {
   FakeFlash f;
+  RecordData rec = makeRec(5, OutputLevel::Mic);
+  rec.layout.card[2] = Card::Formant;
+  RecordBytes named = encodeRecord(rec);
+  const char name[] = "stage rig";
+  std::memcpy(named.data() + kOffName, name, sizeof name);
+  reseal(named);
+  std::memcpy(f.mem[0].data(), named.data(), kRecordBytes);
   RecordStore store(f);
   RecordData out;
-  store.begin(out);
-  store.setName("stage rig");
-  store.request(defaultLayout(), Settings{}, 0);
-  uint32_t t = 2000;
+  check(store.begin(out) && out.sequence == 5 && out.settings.outputLevel == OutputLevel::Mic && out.layout == rec.layout,
+        "store: an entry with a layout name loads with its slots and settings");
+  store.request(out.layout, out.settings, 0);
+  uint32_t t = kSaveDebounceMs;
   runToIdle(store, f, t);
+  const uint8_t* next = f.mem[0].data() + kRecordBytes;
+  bool zeros = true;
+  for (size_t i = 0; i < kRecordNameBytes; ++i) zeros = zeros && next[kOffName + i] == 0;
   RecordData back;
-  check(decodeRecord(f.mem[0].data(), back) && std::strcmp(back.name, "stage rig") == 0, "store: the layout name is saved");
-  store.setName("a name that is longer than thirty-two bytes");
-  check(std::strlen(store.current().name) == kLayoutNameBytes, "store: a long name is clipped to 32 bytes");
+  check(zeros && decodeRecord(next, back) && back.sequence == 6 && back.layout == rec.layout,
+        "store: the next save writes zeros in the name bytes");
 }
 
 void checkStoreUnknownCard() {
@@ -690,7 +700,7 @@ void checkStoreFlushPending() {
 }
 
 void checkSameContent() {
-  RecordData a = makeRec(7, OutputLevel::Mic, "rig");
+  RecordData a = makeRec(7, OutputLevel::Mic);
   RecordData b = a;
   b.sequence = 8;
   const RecordBytes ea = encodeRecord(a);
@@ -724,11 +734,6 @@ void checkStoreSkipsSameState() {
   runToIdle(store, f, t);
   check(f.programs == written, "store: a setting flipped and flipped back inside the debounce writes nothing");
 
-  store.setName("stage rig");
-  store.request(defaultLayout(), micOutput(), t);
-  t += kSaveDebounceMs;
-  runToIdle(store, f, t);
-  check(f.programs == written + kWordsPerRecord && store.status().sequence == 2, "store: a new name is a change and saves");
 }
 
 void checkStoreRewritesV1() {
@@ -992,7 +997,7 @@ void checkRecords() {
   checkRecordNewest();
   checkStoreAppend();
   checkStoreClockSkew();
-  checkStoreName();
+  checkStoreOldName();
   checkStoreTornTail();
   checkStoreRecordsPastTear();
   checkStoreSectorSwitch();

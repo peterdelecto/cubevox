@@ -86,8 +86,6 @@ class RecordStore {
 
   // Records the state to save and (re)starts the debounce.
   void request(const Layout& layout, const Settings& settings, uint32_t nowMs);
-  // The layout name the next save writes; clipped to kLayoutNameBytes.
-  void setName(const char* name);
   // Writes the current state now, bypassing the debounce, even when flash already holds it.
   void saveNow();
   // Skips the debounce for a save that is already pending. Does nothing when none is.

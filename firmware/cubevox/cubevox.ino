@@ -142,14 +142,15 @@ bool applyAction(UiAction action, uint32_t nowMs) {
   return false;
 }
 
+// Asks for the layout and settings to be saved after the debounce.
+void requestSave(uint32_t nowMs) { recordRequestSave(gLayout, gSettings, nowMs); }
+
 // A settings change saves kSaveDebounceMs after the last click, or at once when the menu closes,
 // so the last click is in flash by the time Adam plays.
 void saveSettings(bool changed, uint32_t nowMs) {
-  if (changed) recordRequestSave(gLayout, gSettings, nowMs);
+  if (changed) requestSave(nowMs);
   if (gMenuClosed.update(gMenu.open())) recordSkipDebounce();
 }
-
-const char* layoutName() { return layoutDisplayName(recordName()); }
 
 void replyStatus(uint32_t id) {
   const AudioLoad load = audioTakeLoad();
@@ -178,28 +179,45 @@ void replyStatus(uint32_t id) {
   protocol::replyStatus(serialWriter(), id, status);
 }
 
-// Validates and adopts a layout from the app. The save runs after the usual debounce.
-void replySetLayout(const protocol::Request& req, uint32_t nowMs) {
-  Layout next = defaultLayout();
-  char err[protocol::kErrorBytes];
-  if (!protocol::resolveLayout(req, next, err, sizeof err)) {
-    protocol::replyError(serialWriter(), req.id, err);
-    return;
+#if CUBEVOX_BENCH
+
+// The action a MENU click on the row gives.
+UiAction menuRowAction(MenuRow row) {
+  switch (row) {
+    case MenuRow::Slot3: return UiAction::SwapOctaveFormant;
+    case MenuRow::Slot4: return UiAction::SwapUnisonCrowd;
+    case MenuRow::Slot6: return UiAction::SwapDistortionGrowl;
+    case MenuRow::Slot7: return UiAction::CycleSlot7Card;
+    case MenuRow::Slot8: return UiAction::SwapReverb;
+    case MenuRow::CleanupEq: return UiAction::CycleCleanupEq;
+    case MenuRow::Count: break;
   }
-  gLayout = next;
-  protocol::applySettings(req, gSettings);  // only the fields the request carried
-  recordSetName(req.name);
-  recordRequestSave(gLayout, gSettings, nowMs);
-  gLayoutApplied = true;
-  gPublish.markStale();  // goes out after controlsPoll() re-seeds the knobs for the new cards
-  protocol::replyOk(serialWriter(), req.id);
+  return UiAction::None;
 }
+
+// menu_click: the MENU click path's own apply and save request, then the same snapshot publish.
+void menuClick(MenuRow row, uint32_t nowMs) {
+  if (!applyAction(menuRowAction(row), nowMs)) return;
+  requestSave(nowMs);
+  gPublish.markStale();
+}
+
+#endif
 
 // Replies after the op runs, so a failure reaches the host. Fault and spin never return, so
 // they reply first and flush inside the drill before they act.
-void replyBench(const protocol::Request& req) {
+void replyBench(const protocol::Request& req, uint32_t nowMs) {
   protocol::Writer& out = serialWriter();
   if (req.op == BenchOp::Fault || req.op == BenchOp::Spin) protocol::replyOk(out, req.id);  // the drill flushes it
+#if CUBEVOX_BENCH
+  if (req.op == BenchOp::MenuClick) {
+    menuClick(req.benchRow, nowMs);
+    protocol::replyOk(out, req.id);
+    return;
+  }
+#else
+  (void)nowMs;
+#endif
   BenchArgs args;
   args.slot = req.benchSlot;
   args.knob = req.benchKnob;
@@ -225,16 +243,15 @@ void onRequest(const char* line, uint32_t nowMs) {
   }
   switch (req.cmd) {
     case protocol::Command::Hello:
-      protocol::replyHello(out, req.id, kFirmwareVersion, layoutName(), gLayout, kBenchBuild, deviceSerial(), &gSettings);
+      protocol::replyHello(out, req.id, kFirmwareVersion, gLayout, kBenchBuild, deviceSerial(), &gSettings);
       break;
-    case protocol::Command::GetLayout: protocol::replyLayout(out, req.id, layoutName(), gLayout, gSettings); break;
-    case protocol::Command::SetLayout: replySetLayout(req, nowMs); break;
+    case protocol::Command::GetLayout: protocol::replyLayout(out, req.id, gLayout, gSettings); break;
     case protocol::Command::Status: replyStatus(req.id); break;
     case protocol::Command::EnterDfu:
       protocol::replyOk(out, req.id);
       enterDfu(nowMs);
       break;
-    case protocol::Command::Bench: replyBench(req); break;
+    case protocol::Command::Bench: replyBench(req, nowMs); break;
   }
 }
 

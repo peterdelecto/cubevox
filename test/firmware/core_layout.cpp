@@ -4,6 +4,7 @@
 #include "support.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -382,10 +383,38 @@ void checkLayoutReasons() {
   check(std::strcmp(why, "over CPU budget (mean 80 %)") == 0, "reason: a zero-size buffer is left alone");
 }
 
-void checkLayoutName() {
-  check(std::strcmp(layoutDisplayName(""), "Default") == 0, "name: an empty stored name shows Default");
-  check(std::strcmp(layoutDisplayName(nullptr), "Default") == 0, "name: a missing stored name shows Default");
-  check(std::strcmp(layoutDisplayName("Stage rig"), "Stage rig") == 0, "name: a stored name shows as is");
+// Every layout the five SLOT rows can reach from the default layout holds under the budget lines.
+void checkReachableLayouts() {
+  const std::array<SwapSlot, 5> rows = {SwapSlot::OctaveFormant, SwapSlot::UnisonMob, SwapSlot::DistortionDeepthroat,
+                                        SwapSlot::Slot7, SwapSlot::Reverb};
+  std::array<int, 5> slot{};
+  size_t total = 1;
+  for (size_t r = 0; r < rows.size(); ++r) {
+    slot[r] = swapSlotOf(defaultLayout(), rows[r]);
+    total *= swapCards(rows[r]).count;
+  }
+  check(total == 72, "reach: the SLOT rows reach 72 layouts");
+  int bad = 0;
+  size_t seen = 0;
+  for (size_t n = 0; n < total; ++n) {
+    Layout layout = defaultLayout();
+    size_t rest = n;
+    for (size_t r = 0; r < rows.size(); ++r) {
+      const SwapCards& set = swapCards(rows[r]);
+      layout.card[static_cast<size_t>(slot[r])] = set.card[rest % set.count];
+      rest /= set.count;
+    }
+    ++seen;
+    const LayoutCheck c = layoutValid(layout);
+    if (c.ok()) continue;
+    char why[64];
+    layoutReason(c, why, sizeof why);
+    std::printf("reach: layout %zu over a line (%s):", n, why);
+    for (const Card card : layout.card) std::printf(" %s", cardDesc(card).id);
+    std::printf("\n");
+    ++bad;
+  }
+  check(seen == 72 && bad == 0, "reach: every layout the SLOT rows can reach passes layoutValid");
 }
 
 PanelReading panelWithToggles(bool on) {
@@ -990,7 +1019,7 @@ void checkLayoutAndCompose() {
   checkSlot3Costs();
   checkSlot7Costs();
   checkLayoutReasons();
-  checkLayoutName();
+  checkReachableLayouts();
   checkApplyAction();
   checkReverbSlot();
   checkUnisonCrowdSlot();
