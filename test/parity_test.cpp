@@ -299,7 +299,7 @@ ChainParams fwAtEmuStart(const EmuState& em) {
   applyKnob(Card::InputGate, 1, posLog(kEmuInDecayLoMs, kEmuInDecayHiMs, em.inputGate.tuning.releaseMs), fw);
   applyKnob(Card::Gate, 0, posLinear(kEmuThresholdLoDb, kEmuThresholdHiDb, em.gate.thresholdDb), fw);
   applyKnob(Card::Gate, 1, posLog(kEmuDecayLoMs, kEmuDecayHiMs, em.gate.tuning.releaseMs), fw);
-  applyKnob(Card::Autotune, 0, static_cast<float>(em.pitchCards.autotune.key), fw);
+  applyKnob(Card::Autotune, 0, static_cast<float>(cv::stepOfKey(em.pitchCards.autotune.key)), fw);
   applyKnob(Card::Autotune, 1, cv::AutotuneVoice::mechanicalOf(em.pitchCards.autotune.responseMs), fw);
   applyKnob(Card::PitchShift, 0, static_cast<float>(em.pitchCards.pitchShift.semitones - kEmuSemiLo), fw);
   applyKnob(Card::PitchShift, 1, em.pitchCards.pitchShift.mix, fw);
@@ -348,7 +348,7 @@ void sweepAutotune() {
   for (int k = 0; k < kEmuKeys; ++k) {
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Autotune, 0, static_cast<float>(k), fw);
+    applyKnob(Card::Autotune, 0, static_cast<float>(cv::stepOfKey(k)), fw);  // the prototype has the 12 keys only
     em.pitchCards.autotune.key = k;  // drawPedals KEY encoder
     cmpAutotune("sweep.autotune.key", static_cast<float>(k), fw.pitchCards.autotune, em.pitchCards.autotune);
   }

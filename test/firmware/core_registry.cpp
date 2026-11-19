@@ -200,7 +200,7 @@ void checkDescriptors() {
   }
   check(std::fabs(knobValue(cardDesc(Card::Autotune).knob[1], 0.3f) - cv::AutotuneVoice::responseMsAt(0.3f)) < 1e-3f,
         "response curve matches the engine");
-  check(knobSteps(Card::Autotune, 0) == cv::kKeyCount, "key positions equal cv::kKeyCount");
+  check(knobSteps(Card::Autotune, 0) == cv::kKeyStepCount, "key positions equal cv::kKeyStepCount");
 }
 
 void checkKnobTargets() {
@@ -219,14 +219,22 @@ void checkKnobTargets() {
   check(std::fabs(p.gate.thresholdDb - (-70.0f)) < 1e-4f, "gate threshold min -70 dB");
   applyKnob(Card::Gate, 1, 1.0f, p);
   check(std::fabs(p.gate.tuning.releaseMs - 1000.0f) < 1e-2f, "gate decay max 1000 ms");
-  applyKnob(Card::Autotune, 0, 11.0f, p);
-  check(p.pitchCards.autotune.key == 11, "autotune key position 11");
+  applyKnob(Card::Autotune, 0, 12.0f, p);
+  check(p.pitchCards.autotune.key == 11, "autotune key step 12 is key index 11");
+  applyKnob(Card::Autotune, 0, 0.0f, p);
+  check(p.pitchCards.autotune.key == cv::kKeyChromatic, "autotune key step 0 is chromatic");
+  bool stepsMap = true;
+  for (int s = 1; s < cv::kKeyStepCount; ++s) {
+    applyKnob(Card::Autotune, 0, static_cast<float>(s), p);
+    stepsMap = stepsMap && p.pitchCards.autotune.key == s - 1;
+  }
+  check(stepsMap, "autotune key steps 1 to 12 are the keys in today's order");
   applyKnob(Card::PitchShift, 0, 0.0f, p);
   check(p.pitchCards.pitchShift.semitones == -12, "semitones position 0 is -12");
   applyKnob(Card::PitchShift, 0, 24.0f, p);
   check(p.pitchCards.pitchShift.semitones == 12, "semitones position 24 is +12");
   check(knobSteps(Card::PitchShift, 0) == 25, "semitones has 25 positions");
-  check(knobSteps(Card::Autotune, 0) == 12, "key has 12 positions");
+  check(knobSteps(Card::Autotune, 0) == 13, "key has 13 positions");
   applyKnob(Card::Slapback, 0, 0.0f, p);
   check(std::fabs(p.slapback.tuning.timeMs - cv::Slapback::kTimeMinMs) < 1e-4f, "echo time min");
   applyKnob(Card::Slapback, 0, 1.0f, p);
@@ -243,17 +251,17 @@ void checkKnobClamps() {
   applyKnob(Card::Autotune, 0, 99.0f, p);
   check(p.pitchCards.autotune.key == 11, "clamp: key above the last position");
   applyKnob(Card::Autotune, 0, -3.0f, p);
-  check(p.pitchCards.autotune.key == 0, "clamp: key below the first position");
+  check(p.pitchCards.autotune.key == cv::kKeyChromatic, "clamp: key below the first position");
   applyKnob(Card::Autotune, 0, NAN, p);
-  check(p.pitchCards.autotune.key == 0, "clamp: NaN key");
+  check(p.pitchCards.autotune.key == cv::kKeyChromatic, "clamp: NaN key");
   applyKnob(Card::PitchShift, 0, 99.0f, p);
   check(p.pitchCards.pitchShift.semitones == 12, "clamp: semitones above the last position");
   applyKnob(Card::PitchShift, 0, -1.0f, p);
   check(p.pitchCards.pitchShift.semitones == -12, "clamp: semitones below the first position");
 
   const KnobDesc& key = *knobDesc(Card::Autotune, 0);
-  check(std::strcmp(knobLabel(key, knobShown(key, 99.0f)), cv::kKeyName[11]) == 0, "clamp: key readout above the last position");
-  check(std::strcmp(knobLabel(key, knobShown(key, -4.0f)), cv::kKeyName[0]) == 0, "clamp: key readout below the first position");
+  check(std::strcmp(knobLabel(key, knobShown(key, 99.0f)), cv::kKeyStepName[12]) == 0, "clamp: key readout above the last position");
+  check(std::strcmp(knobLabel(key, knobShown(key, -4.0f)), cv::kKeyStepName[0]) == 0, "clamp: key readout below the first position");
   check(knobShown(*knobDesc(Card::PitchShift, 0), 99.0f) == 12, "clamp: semitone readout above the last position");
 }
 
@@ -394,12 +402,13 @@ void checkShownNumbers() {
 
 void checkShownLabels() {
   const KnobDesc& key = *knobDesc(Card::Autotune, 0);
-  check(key.labels != nullptr && std::strcmp(key.labels[11], cv::kKeyName[11]) == 0 && knobShown(key, 11.0f) == 11,
+  check(key.labels != nullptr && std::strcmp(key.labels[12], cv::kKeyStepName[12]) == 0 && knobShown(key, 12.0f) == 12,
         "shown: the key reads its step index");
-  check(shownText(key, 11.0f) == "F / Dm" && shownText(key, 0.0f) == "C / Am", "shown: the key reads its name");
-  check(shownText(key, 99.0f) == cv::kKeyName[11] && shownText(key, -2.0f) == cv::kKeyName[0],
+  check(shownText(key, 12.0f) == "F / Dm" && shownText(key, 1.0f) == "C / Am" && shownText(key, 0.0f) == "CHROM",
+        "shown: the key reads its name, step 0 CHROM");
+  check(shownText(key, 99.0f) == cv::kKeyStepName[12] && shownText(key, -2.0f) == cv::kKeyStepName[0],
         "shown: a key reading clamps to the first and last name");
-  check(std::strcmp(knobLabel(key, 99), cv::kKeyName[11]) == 0 && std::strcmp(knobLabel(key, -5), cv::kKeyName[0]) == 0,
+  check(std::strcmp(knobLabel(key, 99), cv::kKeyStepName[12]) == 0 && std::strcmp(knobLabel(key, -5), cv::kKeyStepName[0]) == 0,
         "label: an index clamps to the positions");
   check(std::strcmp(knobLabel(*knobDesc(Card::PitchShift, 0), 3), "") == 0, "label: a knob without labels has none");
 }

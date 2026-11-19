@@ -467,6 +467,39 @@ bool testScale() {
   return ok;
 }
 
+// The chromatic position pulls every pitch from 70 Hz to 1 kHz to the nearest semitone, notes outside
+// C major included, and holds at the halfway point as the keys do.
+bool testChromatic() {
+  using namespace cv;
+  bool nearest = true;
+  bool outsideKey = false;
+  for (double hz = 70.0; hz <= 1000.0; hz *= 1.001) {
+    const float midi = midiOf(static_cast<float>(hz));
+    const float target = midi - scaleDeviation(midi, kKeyChromatic);
+    const double dist = std::fabs(static_cast<double>(midi) - std::round(static_cast<double>(midi)));
+    if (dist > 0.499) continue;  // too close to the halfway point to call in float
+    nearest &= target == std::round(midi) && std::fabs(target - midi) <= 0.5f + 1e-3f;
+  }
+  // C#4 = 277.183 Hz is no note of C major; the key of C pulls it to a neighbour, chromatic keeps it.
+  const float cSharp = midiOf(277.183f);
+  outsideKey = std::fabs(cSharp - 61.0f) < 1e-3f && scaleDeviation(cSharp, kKeyChromatic) < 1e-3f &&
+               std::fabs(scaleDeviation(cSharp, 0)) > 0.9f;
+  bool hold = true;
+  for (int note = 40; note <= 90; ++note) {
+    const float lo = static_cast<float>(note);
+    const float mid = lo + 0.5f;
+    hold &= heldNote(mid + 0.14f, kKeyChromatic, lo) == lo && heldNote(mid + 0.16f, kKeyChromatic, lo) == lo + 1.0f &&
+            heldNote(mid - 0.14f, kKeyChromatic, lo + 1.0f) == lo + 1.0f &&
+            heldNote(mid - 0.16f, kKeyChromatic, lo + 1.0f) == lo;
+  }
+  // The KEY pot: step 0 is chromatic, steps 1 to 12 are keys 0 to 11.
+  bool steps = keyOfStep(0) == kKeyChromatic && stepOfKey(kKeyChromatic) == 0;
+  for (int s = 1; s < kKeyStepCount; ++s) steps &= keyOfStep(s) == s - 1 && stepOfKey(s - 1) == s;
+  return report("chromatic", nearest && outsideKey && hold && steps,
+                "70 Hz to 1 kHz to the nearest semitone=%.0f, C#4 kept=%.0f, hold at the halfway point and 13 steps=%.0f",
+                nearest ? 1.0 : 0.0, outsideKey ? 1.0 : 0.0, (hold && steps) ? 1.0 : 0.0);
+}
+
 }  // namespace
 
 int main() {
@@ -484,6 +517,7 @@ int main() {
   ok &= testReverbParts();
   ok &= testSineAndKnobs();
   ok &= testScale();
+  ok &= testChromatic();
   std::printf("%s dsp\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }
