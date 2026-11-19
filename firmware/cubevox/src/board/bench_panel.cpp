@@ -229,6 +229,23 @@ const char* benchAdcModeRun(const BenchArgs& args) {
   return nullptr;
 }
 
+void benchPotLogRun(const BenchArgs& args) {
+  const bool on = args.value != 0;
+  if (on == controlsPotLogOn()) return;
+  const PotLogTotals totals = controlsSetPotLog(on);
+  if (on) {
+    serialOut().print("[pots] log on, ");
+    serialOut().print(totals.readUs);
+    serialOut().println(" us a read, pots 01..16, raw counts of 4096, columns round us v01..v16");
+    return;
+  }
+  serialOut().print("[pots] log off, ");
+  serialOut().print(totals.rounds);
+  serialOut().print(" rounds, ");
+  serialOut().print(totals.dropped);
+  serialOut().println(" lines dropped");
+}
+
 const char* benchPanelRun(BenchOp op) {
   if (op == BenchOp::PanelTest) {
     togglePanelTest();

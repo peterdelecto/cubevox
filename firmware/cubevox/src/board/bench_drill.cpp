@@ -164,6 +164,7 @@ BenchResult benchDrillRun(BenchOp op, const BenchArgs& args) {
     case BenchOp::Noise: benchNoiseRun(); break;
     case BenchOp::PotTrace: r.error = benchPotTraceRun(args); break;
     case BenchOp::AdcMode: r.error = benchAdcModeRun(args); break;
+    case BenchOp::PotLog: benchPotLogRun(args); break;
     case BenchOp::Fault: faultForceBusFault(); break;
     case BenchOp::Spin: faultSpinForWatchdog(); break;
     case BenchOp::RecordSave: recordSaveNow(); break;

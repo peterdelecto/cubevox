@@ -72,6 +72,20 @@ const char* controlsTrace(int muxChannel, uint16_t* out, uint32_t& us);
 // error text, or null. A failure leaves the panel unread. Call from the main loop.
 const char* controlsSetAdc(const AdcSettings& settings);
 
+// What the pot_log op counted: rounds finished since the log went on, lines the serial queue could
+// not take, and the pot ADC's read time in microseconds.
+struct PotLogTotals {
+  uint32_t rounds = 0;
+  uint32_t dropped = 0;
+  uint32_t readUs = 0;
+};
+
+// Turns the pot_log line on or off and returns the totals so far (zeroed when it turns on). While it
+// is on, each finished 16-pot round queues one "[pots]" line of its raw reads (core/pot_log.h).
+// Call from the main loop.
+PotLogTotals controlsSetPotLog(bool on);
+bool controlsPotLogOn();
+
 // Debounced toggle state; true = on (throw to GND).
 bool controlsToggleOn(int slot);
 #endif
