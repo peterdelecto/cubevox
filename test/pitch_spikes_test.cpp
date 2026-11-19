@@ -185,7 +185,7 @@ uint32_t ringCleared(const Rig& rig, Card subject) {
     case Card::Autotune: return rig.autotune->ringClearedForTest();
     case Card::PitchShift: return rig.pitchShift->ringClearedForTest();
     case Card::FormantShift: return rig.engines.formant.ringClearedForTest();
-    default: return rig.engines.crowd.ringForTest().clearedForTest();
+    default: return rig.engines.mob.ringForTest().clearedForTest();
   }
 }
 
@@ -202,7 +202,7 @@ int ringNonzero(const Rig& rig, Card subject) {
     case Card::Autotune: return nonzeroIn(rig.autotune->ringForTest().data());
     case Card::PitchShift: return nonzeroIn(rig.pitchShift->ringForTest().data());
     case Card::FormantShift: return nonzeroIn(rig.engines.formant.ringForTest().data());
-    default: return nonzeroIn(rig.engines.crowd.ringForTest().data());
+    default: return nonzeroIn(rig.engines.mob.ringForTest().data());
   }
 }
 
@@ -284,7 +284,7 @@ bool testSwitchOn(const std::vector<Signal>& clips, Card subject, const char* la
                firstOn, static_cast<double>(kSettleBlocks), after, settled);
 
   const SwitchRun& r = runs[0];
-  if (subject != Card::Crowd) {
+  if (subject != Card::Mob) {
     // Autotune, Pitch Shift and Formant Shift keep writing their ring while stopped, so a switch-on finds the history
     // and nothing is ever cleared.
     std::snprintf(name, sizeof name, "%s: a stopped card keeps its ring and clears none of it", label);
@@ -327,7 +327,7 @@ int main() {
   ok &= testSwitchOn(clips, Card::Autotune, "Autotune");
   ok &= testSwitchOn(clips, Card::PitchShift, "Pitch Shift");
   ok &= testSwitchOn(clips, Card::FormantShift, "Formant Shift");
-  ok &= testSwitchOn(clips, Card::Crowd, "Mob");
+  ok &= testSwitchOn(clips, Card::Mob, "Mob");
   std::printf("%s pitch_spikes\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

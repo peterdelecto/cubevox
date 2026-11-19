@@ -144,7 +144,7 @@ CheckClips pickCheckClips(const Source& source, const char* argv0) {
 // cards each after a swap or a pick.
 constexpr costs::Cost kDefaultRest = costs::kInputGate + costs::kAutotune + costs::kUnison + costs::kSlapback +
                                      costs::kDistortion + costs::kReverbSpring + costs::kFixed + costs::kTracker;
-constexpr costs::Cost kSwappedRest = costs::kInputGate + costs::kAutotune + costs::kCrowd + costs::kSlapback +
+constexpr costs::Cost kSwappedRest = costs::kInputGate + costs::kAutotune + costs::kMob + costs::kSlapback +
                                      costs::kDistortion + costs::kReverbChasm + costs::kFixed + costs::kTracker;
 constexpr costs::Cost kDefaultSum = kDefaultRest + costs::kPitchShift + costs::kGate;
 constexpr costs::Cost kSwappedSum = kSwappedRest + costs::kPitchShift + costs::kGate;
@@ -171,12 +171,12 @@ constexpr std::array<CardRow, 2> kSlot8Rows = {{{Card::ReverbChasm, "reverb_chas
                                                 {Card::ReverbSpring, "reverb_spring", "spring", "SPRING",
                                                  costs::kReverbSpring}}};
 constexpr std::array<CardRow, 3> kSlot7Rows = {{{Card::Lofi, "lofi", "lofi", "LO-FI", costs::kLofi},
-                                                {Card::Bloom, "bloom", "chatter", "CHATTER", costs::kBloom},
+                                                {Card::Chatter, "bloom", "chatter", "CHATTER", costs::kChatter},
                                                 {Card::Gate, "gate", "gate", "GATE", costs::kGate}}};
 
 // The slot 4 cards picked out of the menu's cycle order, so each pick takes two steps or one, and
 // what the default layout costs without slot 4's card.
-constexpr std::array<CardRow, 2> kSlot4Rows = {{{Card::Crowd, "crowd", "mob", "MOB", costs::kCrowd},
+constexpr std::array<CardRow, 2> kSlot4Rows = {{{Card::Mob, "crowd", "mob", "MOB", costs::kMob},
                                                 {Card::Unison, "unison", "unison", "UNISON", costs::kUnison}}};
 constexpr costs::Cost kSlot4Rest = costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kSlapback +
                                    costs::kDistortion + costs::kGate + costs::kReverbSpring + costs::kFixed +
@@ -528,8 +528,8 @@ int runCheck(const char* argv0) {
   expect(finite, "every output sample is finite");
   expect(dbfs > static_cast<float>(kCheckMinDbfs), "the output RMS of the last second is above -40 dBFS");
   expect(costIs(before, kDefaultSum), "the default layout costs the sum of its rows, kFixed and kTracker");
-  expect(costIs(after, kSwappedSum), "the swapped layout costs the sum with kCrowd and kReverbChasm");
-  expect(cardIs(layout, kMobSlot, "crowd"), "slot 4 reads crowd after the swap");
+  expect(costIs(after, kSwappedSum), "the swapped layout costs the sum with kMob and kReverbChasm");
+  expect(cardIs(layout, kMobSlot, "crowd"), "slot 4 reads Mob after the swap");
   expect(cardIs(layout, kReverbSlot, "reverb_chasm"), "slot 8 reads reverb_chasm after the swap");
   expect(rig.box.splashEnded(), "the splash ended");
   expect(anyLit(rig.box.pixels()), "the face rendered (the canvas is not blank)");

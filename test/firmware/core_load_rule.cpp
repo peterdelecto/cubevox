@@ -162,7 +162,7 @@ void checkBenchForce() {
 
 void checkAutotunePassedOver() {
   Toggles on = allOn();
-  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::PitchShift, Card::Crowd});
+  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::PitchShift, Card::Mob});
   LoadRule a;
   check(trip(a, mob, on, 1000, heavy(1)).slot == 3, "rule: Autotune is passed over while Mob sits behind it");
   Toggles mobOff = on;
@@ -325,7 +325,7 @@ void checkBottom() {
         "bottom: with every card it may take out held, the rule does nothing more");
 
   // Autotune with a reader that is held: its slot waits behind that reader's hold.
-  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::Crowd});
+  const Layout mob = layoutOf({Card::InputGate, Card::Autotune, Card::Mob});
   LoadRule m;
   check(trip(m, mob, on, 1000, heavy(1)).slot == 2, "bottom: Mob goes first, ahead of the Autotune it reads");
   check(trip(m, mob, on, 1050, heavy(1)).slot == 1, "bottom: then Autotune, once no live card reads its tracker");
@@ -336,7 +336,7 @@ void checkStepText() {
   char text[64];
   LoadStep s;
   s.slot = 3;
-  s.card = Card::Crowd;
+  s.card = Card::Mob;
   s.lateCount = 31;
   loadStepText(s, text, sizeof(text));
   check(std::strcmp(text, "overload: Mob out, 31 of 48 late") == 0, "text: a step names the card and the late count");

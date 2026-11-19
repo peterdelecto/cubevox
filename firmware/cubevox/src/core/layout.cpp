@@ -15,9 +15,9 @@ namespace {
 // Indexed by SwapSlot.
 constexpr std::array<SwapCards, static_cast<size_t>(SwapSlot::Count)> kSwapCards = {{
     {3, {Card::PitchShift, Card::FormantShift, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
-    {2, {Card::Unison, Card::Crowd, Card::Empty}, {"UNISON", "MOB", ""}},
+    {2, {Card::Unison, Card::Mob, Card::Empty}, {"UNISON", "MOB", ""}},
     {2, {Card::Distortion, Card::Growl, Card::Empty}, {"DISTORTION", "DEEPTHROAT", ""}},
-    {3, {Card::Gate, Card::Lofi, Card::Bloom}, {"GATE", "LO-FI", "CHATTER"}},
+    {3, {Card::Gate, Card::Lofi, Card::Chatter}, {"GATE", "LO-FI", "CHATTER"}},
     {2, {Card::ReverbSpring, Card::ReverbChasm, Card::Empty}, {"SPRING", "CHASM", ""}},
 }};
 
@@ -70,7 +70,7 @@ size_t cardWord(Card c, char* out, size_t size) {
 
 int reverbSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Reverb); }
 
-int unisonCrowdSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::UnisonMob); }
+int unisonMobSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::UnisonMob); }
 
 int pitchFormantSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::PitchFormant); }
 
@@ -103,7 +103,7 @@ bool autotuneHasReader(const Layout& layout, int slot, uint8_t liveMask) {
     if (c == Card::Empty) continue;
     const bool live = (liveMask >> t) & 1u;
     const bool formant = c == Card::FormantShift || c == Card::FormantFollower;
-    if (live && ((formant && onlyEmpty) || engineOf(c) == Engine::Crowd || c == Card::Growl)) return true;
+    if (live && ((formant && onlyEmpty) || engineOf(c) == Engine::Mob || c == Card::Growl)) return true;
     onlyEmpty = false;
   }
   return false;
@@ -132,7 +132,7 @@ LayoutCost layoutCost(const Layout& layout) {
     }
     if (formant) {
       if (!(autotune && adjacent)) ++trackers;
-    } else if ((engineOf(c) == Engine::Crowd || c == Card::Growl) && !autotune) {
+    } else if ((engineOf(c) == Engine::Mob || c == Card::Growl) && !autotune) {
       ++trackers;
     }
     adjacent = false;

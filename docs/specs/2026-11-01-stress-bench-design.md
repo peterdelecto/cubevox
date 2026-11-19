@@ -49,8 +49,8 @@ from the port and from DIAG.TXT on the update drive (checklist AU20, AU21).
 1. Needs a bench image with the clip baked: `CLIP=../samples/adam_vox_sample3_5s.wav BENCH=1
    ./build.sh`, or `./stress.py --flash`, which builds it into `/tmp/cubevox-fw-stress` and
    installs it through the CUBEVOX drive. Preflight: `hello` says bench and `clip` answers ok.
-2. Layouts by name, `--layouts`: `default`; `crowd` (default with the Mob card in slot 4 for
-   Unison); `chasm` (default with the reverb slot on Chasm); `crowd-chasm` (both). A layout the
+2. Layouts by name, `--layouts`: `default`; `mob` (default with the Mob card in slot 4 for
+   Unison); `chasm` (default with the reverb slot on Chasm); `mob-chasm` (both). A layout the
    box will not load is a result row with the box's reason, not a failure.
 3. Per layout, per run (`--runs`, default 2): the layout goes on with VOX EQ at ON+CUTS (owner
    2026-11-05; `set_layout` carries `settings.vox_eq` `"cuts"`, because at the default OFF the

@@ -1115,25 +1115,25 @@ void checkPitchCardSwitchOnFromRest() {
 
 // 200 ms of the tone: the tracker finds its period in about 32 ms and the voices sound at least
 // 22 ms after that.
-constexpr int kCrowdBlocks = 150;
+constexpr int kMobBlocks = 150;
 
-// The Crowd card on `rig`'s own engines, by hand. With an Autotune slot ahead, the Autotune slot writes the
+// The Mob card on `rig`'s own engines, by hand. With an Autotune slot ahead, the Autotune slot writes the
 // card's ring, Autotune's engine runs with its tracker kept alive for the card, and the card reads that
 // tracker and Autotune's correction. With none ahead the card writes its own ring and runs its own tracker.
-Block crowdByHand(Rig& rig, const ChainSnapshot& snap, const Block& in, bool autotuneAhead, bool autotuneBehind = false) {
+Block mobByHand(Rig& rig, const ChainSnapshot& snap, const Block& in, bool autotuneAhead, bool autotuneBehind = false) {
   Block mid = in;
   Block out{};
-  cv::CrowdPitch pitch;
+  cv::MobPitch pitch;
   if (autotuneAhead) {
     cv::TrackerNeeds need;
     need.run = true;
     need.outOfRange = true;
-    rig.engines.crowd.write(in.data(), kN);
+    rig.engines.mob.write(in.data(), kN);
     rig.engines.autotune.process(in.data(), mid.data(), kN, snap.params.pitchCards.autotune, need);
     pitch = {&rig.engines.autotune.pitch(), rig.engines.autotune.correctionSemis()};
     if (!snap.params.pitchCards.autotune.on) mid = in;  // the Autotune slot passes the dry input while its toggle is off
   }
-  rig.engines.crowd.process(mid.data(), out.data(), kN, snap.params.crowd, pitch);
+  rig.engines.mob.process(mid.data(), out.data(), kN, snap.params.mob, pitch);
   if (autotuneBehind) {
     Block tuned{};
     rig.engines.autotune.process(out.data(), tuned.data(), kN, snap.params.pitchCards.autotune);
@@ -1142,34 +1142,34 @@ Block crowdByHand(Rig& rig, const ChainSnapshot& snap, const Block& in, bool aut
   return out;
 }
 
-struct CrowdOutcome {
-  bool sameAsHand = true;  // every block equals the Crowd card run by hand
+struct MobOutcome {
+  bool sameAsHand = true;  // every block equals the Mob card run by hand
   bool heard = false;      // the second half of the run differs from the input
   bool live = false;       // a voice sounds
 };
 
-// Every knob at 0.5 except the Crowd card's VOICES, which stands at step 4 so its copies sound. At 0.5 a
-// stepped knob lands on its first position, where the Crowd card plays no copy.
-ChainSnapshot snapshotCrowd(const Layout& layout, const Toggles& on) {
+// Every knob at 0.5 except the Mob card's VOICES, which stands at step 4 so its copies sound. At 0.5 a
+// stepped knob lands on its first position, where the Mob card plays no copy.
+ChainSnapshot snapshotMob(const Layout& layout, const Toggles& on) {
   ChainSnapshot snap = snapshotToggles(layout, 0.5f, on);
-  snap.params.crowd.voicesStep = 4;
+  snap.params.mob.voicesStep = 4;
   return snap;
 }
 
-CrowdOutcome runCrowdLayout(const Layout& layout, const Toggles& on, bool autotuneAhead, bool autotuneBehind = false) {
-  const ChainSnapshot snap = snapshotCrowd(layout, on);
+MobOutcome runMobLayout(const Layout& layout, const Toggles& on, bool autotuneAhead, bool autotuneBehind = false) {
+  const ChainSnapshot snap = snapshotMob(layout, on);
   auto chain = newRig();
   auto hand = newRig();
   chain->fades.settle(snap.slotOn);
   hand->fades.settle(snap.slotOn);
-  CrowdOutcome o;
-  for (int b = 0; b < kCrowdBlocks; ++b) {
+  MobOutcome o;
+  for (int b = 0; b < kMobBlocks; ++b) {
     const Block in = tone(b, 0.3f);
     const Run run = runBlock(*chain, snap, in, StillClock());
-    o.sameAsHand = o.sameAsHand && run.out == crowdByHand(*hand, snap, in, autotuneAhead, autotuneBehind);
-    if (b >= kCrowdBlocks / 2) o.heard = o.heard || run.out != in;
+    o.sameAsHand = o.sameAsHand && run.out == mobByHand(*hand, snap, in, autotuneAhead, autotuneBehind);
+    if (b >= kMobBlocks / 2) o.heard = o.heard || run.out != in;
   }
-  o.live = chain->engines.crowd.activeVoices() > 0;
+  o.live = chain->engines.mob.activeVoices() > 0;
   return o;
 }
 
@@ -1179,81 +1179,81 @@ Toggles togglesOn(std::initializer_list<int> slots) {
   return t;
 }
 
-void checkCrowdStage() {
+void checkMobStage() {
   auto rig = newRig();
   ChainParams p;
   const Block in = tone(0, 0.3f);
   Block out;
   out.fill(7.0f);
   PitchPath none;
-  check(runStage(rig->engines, Card::Crowd, in.data(), out.data(), kN, p, none) && out == in &&
-            rig->engines.crowd.ringForTest().head() == kN,
-        "stage: a Crowd card that is off with no Autotune ahead writes its own ring and passes the block untouched");
+  check(runStage(rig->engines, Card::Mob, in.data(), out.data(), kN, p, none) && out == in &&
+            rig->engines.mob.ringForTest().head() == kN,
+        "stage: a Mob card that is off with no Autotune ahead writes its own ring and passes the block untouched");
 
-  // Behind an Autotune slot that fed no tracker, the Crowd card has no period. It holds its lead at 1 and
+  // Behind an Autotune slot that fed no tracker, the Mob card has no period. It holds its lead at 1 and
   // its copies at 0, so every block comes out as it went in.
   auto behind = newRig();
-  p.crowd.on = true;
+  p.mob.on = true;
   PitchPath ahead;
   ahead.autotuneAhead = true;
   ahead.upstream.result = &behind->engines.autotune.pitch();
   bool wrote = true;
   bool unity = true;
   for (int b = 0; b < 20; ++b) {
-    wrote = wrote && runStage(behind->engines, Card::Crowd, tone(b, 0.3f).data(), out.data(), kN, p, ahead);
+    wrote = wrote && runStage(behind->engines, Card::Mob, tone(b, 0.3f).data(), out.data(), kN, p, ahead);
     unity = unity && out == tone(b, 0.3f);
   }
-  check(wrote && unity && behind->engines.autotune.pitch().period == 0.0f && behind->engines.crowd.leadGain() == 1.0f,
-        "stage: a Crowd card behind an Autotune slot with no tracker runs only its own engine");
+  check(wrote && unity && behind->engines.autotune.pitch().period == 0.0f && behind->engines.mob.leadGain() == 1.0f,
+        "stage: a Mob card behind an Autotune slot with no tracker runs only its own engine");
 }
 
 // Mob is exempt from the chain order. With an Autotune slot ahead of it, wherever the other cards sit, the
 // Autotune slot writes Mob's ring from Autotune's input and keeps its tracker alive for Mob even with its
 // own toggle off, and Mob reads that tracker and Autotune's correction. With none ahead, Mob writes its own
 // ring and runs its own tracker, whatever sits behind it.
-void checkCrowdPitchStage() {
-  const CrowdOutcome alone = runCrowdLayout(layoutOf({Card::Crowd}), togglesOn({0}), false);
-  check(alone.sameAsHand && alone.heard && alone.live, "crowd: alone in a layout it gets a live ring and tracker of its own");
+void checkMobPitchStage() {
+  const MobOutcome alone = runMobLayout(layoutOf({Card::Mob}), togglesOn({0}), false);
+  check(alone.sameAsHand && alone.heard && alone.live, "mob: alone in a layout it gets a live ring and tracker of its own");
 
-  const CrowdOutcome ahead = runCrowdLayout(layoutOf({Card::Crowd, Card::Autotune}), togglesOn({0}), false);
+  const MobOutcome ahead = runMobLayout(layoutOf({Card::Mob, Card::Autotune}), togglesOn({0}), false);
   check(ahead.sameAsHand && ahead.heard && ahead.live,
-        "crowd: ahead of Autotune it runs its own ring and tracker, whatever Autotune does");
+        "mob: ahead of Autotune it runs its own ring and tracker, whatever Autotune does");
 
-  const CrowdOutcome aheadBoth = runCrowdLayout(layoutOf({Card::Crowd, Card::Autotune}), togglesOn({0, 1}), false, true);
+  const MobOutcome aheadBoth = runMobLayout(layoutOf({Card::Mob, Card::Autotune}), togglesOn({0, 1}), false, true);
   check(aheadBoth.sameAsHand && aheadBoth.heard && aheadBoth.live,
-        "crowd: ahead of Autotune with both on, Autotune plays no part in Mob's ring or tracker");
+        "mob: ahead of Autotune with both on, Autotune plays no part in Mob's ring or tracker");
 
-  const CrowdOutcome behind =
-      runCrowdLayout(layoutOf({Card::Autotune, Card::PitchShift, Card::Crowd}), togglesOn({2}), true);
+  const MobOutcome behind =
+      runMobLayout(layoutOf({Card::Autotune, Card::PitchShift, Card::Mob}), togglesOn({2}), true);
   check(behind.sameAsHand && behind.heard && behind.live,
-        "crowd: behind Autotune and Pitch Shift with only Mob on, Autotune's slot feeds its ring and tracker");
+        "mob: behind Autotune and Pitch Shift with only Mob on, Autotune's slot feeds its ring and tracker");
 
-  const CrowdOutcome all = runCrowdLayout(layoutOf({Card::Autotune, Card::Crowd}), togglesOn({0, 1}), true);
-  check(all.sameAsHand && all.heard && all.live, "crowd: behind Autotune with both on, it reads Autotune's tracker and correction");
+  const MobOutcome all = runMobLayout(layoutOf({Card::Autotune, Card::Mob}), togglesOn({0, 1}), true);
+  check(all.sameAsHand && all.heard && all.live, "mob: behind Autotune with both on, it reads Autotune's tracker and correction");
 
   auto rig = newRig();
-  const ChainSnapshot snap = snapshotCrowd(layoutOf({Card::Autotune, Card::PitchShift, Card::Crowd}), togglesOn({2}));
+  const ChainSnapshot snap = snapshotMob(layoutOf({Card::Autotune, Card::PitchShift, Card::Mob}), togglesOn({2}));
   rig->fades.settle(snap.slotOn);
-  for (int b = 0; b < kCrowdBlocks; ++b) runBlock(*rig, snap, tone(b, 0.3f), StillClock());
+  for (int b = 0; b < kMobBlocks; ++b) runBlock(*rig, snap, tone(b, 0.3f), StillClock());
   check(rig->fades.level(0) == 0 && rig->engines.autotune.pitch().period > 0.0f,
-        "crowd: Autotune's slot stays on the dry input while its tracker runs for Mob");
+        "mob: Autotune's slot stays on the dry input while its tracker runs for Mob");
 }
 
-// The Crowd's toggle off fades its slot out. After the fade the dry input passes bit for bit.
-void checkCrowdToggleOff() {
-  const Layout layout = layoutOf({Card::Crowd});
-  const ChainSnapshot on = snapshotCrowd(layout, togglesOn({0}));
-  const ChainSnapshot off = snapshotCrowd(layout, allToggles(false));
+// The Mob's toggle off fades its slot out. After the fade the dry input passes bit for bit.
+void checkMobToggleOff() {
+  const Layout layout = layoutOf({Card::Mob});
+  const ChainSnapshot on = snapshotMob(layout, togglesOn({0}));
+  const ChainSnapshot off = snapshotMob(layout, allToggles(false));
   auto rig = newRig();
-  for (int b = 0; b < kCrowdBlocks; ++b) runBlock(*rig, on, tone(b, 0.3f), StillClock());
+  for (int b = 0; b < kMobBlocks; ++b) runBlock(*rig, on, tone(b, 0.3f), StillClock());
   bool dryAfter = true;
-  for (int b = kCrowdBlocks; b < kCrowdBlocks + 14; ++b) {
+  for (int b = kMobBlocks; b < kMobBlocks + 14; ++b) {
     const Block in = tone(b, 0.3f);
     const Run run = runBlock(*rig, off, in, StillClock());
-    if (b >= kCrowdBlocks + kSlotFadeBlocks) dryAfter = dryAfter && run.out == in;
+    if (b >= kMobBlocks + kSlotFadeBlocks) dryAfter = dryAfter && run.out == in;
   }
-  check(dryAfter, "crowd: with its toggle off the slot fades out in 6 blocks, then passes the dry input bit for bit");
-  check(rig->engines.crowd.leadGain() == 1.0f, "crowd: the engine ramped back to the lead alone before its slot stopped");
+  check(dryAfter, "mob: with its toggle off the slot fades out in 6 blocks, then passes the dry input bit for bit");
+  check(rig->engines.mob.leadGain() == 1.0f, "mob: the engine ramped back to the lead alone before its slot stopped");
 }
 
 // Slot 3 is the third slot, index 2, where Formant Shift stands in for Pitch Shift. Slot 7 is the seventh, index 6,
@@ -1261,7 +1261,7 @@ void checkCrowdToggleOff() {
 constexpr int kSlot3 = 2;
 constexpr int kSlot7 = 6;
 
-// 200 ms of the tone, as for the Crowd card: the tracker finds its period in about 32 ms, the Formant
+// 200 ms of the tone, as for the Mob card: the tracker finds its period in about 32 ms, the Formant
 // voice sounds 22 ms after that, and the Chatter card's first capture lands at 40 to 50 ms and loops by about 110 ms.
 constexpr int kCardRunBlocks = 150;
 
@@ -1287,7 +1287,7 @@ Block soloEngine(Rig& rig, Card c, const ChainSnapshot& snap, const Block& in) {
           cv::UpstreamPitch{});
       break;
     case Card::Lofi: rig.engines.lofi.process(in.data(), out.data(), kN, snap.params.lofi); break;
-    case Card::Bloom: rig.engines.bloom.process(in.data(), out.data(), kN, snap.params.bloom); break;
+    case Card::Chatter: rig.engines.chatter.process(in.data(), out.data(), kN, snap.params.chatter); break;
     default: break;
   }
   return out;
@@ -1297,7 +1297,7 @@ Block soloEngine(Rig& rig, Card c, const ChainSnapshot& snap, const Block& in) {
 // the tone, and pass the dry input bit for bit once their toggle has been off for the fade. A reset clears
 // the Lo-fi and Chatter engines.
 void checkAppendedCardsRun() {
-  for (const Card c : {Card::FormantShift, Card::FormantFollower, Card::Lofi, Card::Bloom}) {
+  for (const Card c : {Card::FormantShift, Card::FormantFollower, Card::Lofi, Card::Chatter}) {
     const std::string name = cardDesc(c).name;
     const ChainSnapshot snap = snapshotToggles(soloLayout(c), 0.5f, allToggles(true));
     auto chain = newRig();
@@ -1326,13 +1326,13 @@ void checkAppendedCardsRun() {
     check(dry, (name + " with its toggle off passes the dry input bit for bit after the fade").c_str());
   }
 
-  const ChainSnapshot bloom = snapshotToggles(soloLayout(Card::Bloom), 0.5f, allToggles(true));
+  const ChainSnapshot chatter = snapshotToggles(soloLayout(Card::Chatter), 0.5f, allToggles(true));
   auto rig = newRig();
-  for (int b = 0; b < kCardRunBlocks; ++b) runBlock(*rig, bloom, tone(b, 0.3f), StillClock());
-  check(rig->engines.bloom.inWord() && rig->engines.bloom.looping(),
+  for (int b = 0; b < kCardRunBlocks; ++b) runBlock(*rig, chatter, tone(b, 0.3f), StillClock());
+  check(rig->engines.chatter.inWord() && rig->engines.chatter.looping(),
         "Chatter with no Input gate placed keys on its own input, so a word opens and its slice loops");
-  resetEngine(rig->engines, Engine::Bloom);
-  check(!rig->engines.bloom.inWord() && !rig->engines.bloom.looping() && rig->engines.bloom.wetGain() == 0.0f,
+  resetEngine(rig->engines, Engine::Chatter);
+  check(!rig->engines.chatter.inWord() && !rig->engines.chatter.looping() && rig->engines.chatter.wetGain() == 0.0f,
         "resetEngine clears the Chatter card's word and its loop");
 
   const ChainSnapshot follower = snapshotToggles(soloLayout(Card::FormantFollower), 0.5f, allToggles(true));
@@ -1397,7 +1397,7 @@ Block walkSlotsByHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
         adjacent = false;
         if (autotuneAhead) up.latency += rig.engines.formant.outputLatency();
         break;
-      case Card::Crowd: rig.engines.crowd.process(cur.data(), next.data(), kN, snap.params.crowd, cv::CrowdPitch{}); break;
+      case Card::Mob: rig.engines.mob.process(cur.data(), next.data(), kN, snap.params.mob, cv::MobPitch{}); break;
       case Card::Distortion:
         rig.engines.distortion.process(cur.data(), next.data(), kN, snap.params.distortion);
         adjacent = false;
@@ -1419,7 +1419,7 @@ void checkSlotsEqualEngines() {
   };
   const Case cases[] = {
       {"4a Autotune, Distortion, Pitch Shift", layoutOf({Card::Empty, Card::Autotune, Card::Distortion, Card::PitchShift})},
-      {"4b Mob, Pitch Shift", layoutOf({Card::Empty, Card::Crowd, Card::PitchShift})},
+      {"4b Mob, Pitch Shift", layoutOf({Card::Empty, Card::Mob, Card::PitchShift})},
       {"4c Pitch Shift, Autotune", layoutOf({Card::Empty, Card::PitchShift, Card::Autotune})},
       {"4d Autotune, Formant Shift, Pitch Shift", layoutOf({Card::Empty, Card::Autotune, Card::FormantShift, Card::PitchShift})},
   };
@@ -1804,10 +1804,10 @@ void checkApraxiaBehindDeepthroat() {
 // The Chatter card keys on the Input gate's detector when the layout places that card, whether or not
 // its slot is on, and on its own input when it does not. A gate held shut by a 0 dB threshold keeps the
 // card out of a word the tone would open on its own detector at -45 dBFS.
-void checkBloomKey() {
+void checkChatterKey() {
   Layout layout = layoutOf({Card::InputGate});
-  layout.card[kSlot7] = Card::Bloom;
-  const Toggles bloomOnly = togglesOn({kSlot7});
+  layout.card[kSlot7] = Card::Chatter;
+  const Toggles chatterOnly = togglesOn({kSlot7});
   struct Outcome {
     bool same = true;      // every block equals the gate's call, then the Chatter card keyed by its state
     bool inWord = false;   // the card holds a word at the end
@@ -1818,7 +1818,7 @@ void checkBloomKey() {
   const auto play = [&](float gateDb, bool gatePlaced) {
     Layout l = layout;
     if (!gatePlaced) l.card[0] = Card::Empty;
-    ChainSnapshot snap = snapshotToggles(l, 0.5f, bloomOnly);
+    ChainSnapshot snap = snapshotToggles(l, 0.5f, chatterOnly);
     snap.params.inputGate.thresholdDb = gateDb;
     auto chain = newRig();
     chain->fades.settle(snap.slotOn);  // the Input gate's slot starts settled off, so it passes the block untouched
@@ -1829,10 +1829,10 @@ void checkBloomKey() {
       const Run run = runBlock(*chain, snap, in, StillClock());
       Block gated{};
       hand->engines.inputGate.process(in.data(), gated.data(), kN, snap.params.inputGate);
-      cv::BloomParams keyed = snap.params.bloom;
+      cv::ChatterParams keyed = snap.params.chatter;
       keyed.keyFromGate = gatePlaced;
       Block want{};
-      hand->engines.bloom.process(in.data(), want.data(), kN, keyed, gatePlaced && hand->engines.inputGate.open());
+      hand->engines.chatter.process(in.data(), want.data(), kN, keyed, gatePlaced && hand->engines.inputGate.open());
       o.same = o.same && run.out == want;
       if (b == kCardRunBlocks - 1) {
         // Outside a word the block is the dry input, one gain. A loop adds to it.
@@ -1847,8 +1847,8 @@ void checkBloomKey() {
         for (size_t i = 0; i < in.size(); ++i) o.residual = std::max(o.residual, std::fabs(run.out[i] - gain * in[i]));
       }
     }
-    o.inWord = chain->engines.bloom.inWord();
-    o.looping = chain->engines.bloom.looping();
+    o.inWord = chain->engines.chatter.inWord();
+    o.looping = chain->engines.chatter.looping();
     return o;
   };
 
@@ -1879,10 +1879,10 @@ struct SourceRun {
 // Runs `layout` through the chain, and the slots ahead of the Chatter card by hand beside it. The hand
 // run on a second rig gives the block entering the Chatter slot.
 SourceRun runSource(const Layout& layout, const Toggles& toggles, int kBlocks = 250) {
-  const ChainSnapshot snap = snapshotCrowd(layout, toggles);
-  int bloomSlot = 0;
+  const ChainSnapshot snap = snapshotMob(layout, toggles);
+  int chatterSlot = 0;
   for (int s = 0; s < kSlotCount; ++s) {
-    if (layout.card[static_cast<size_t>(s)] == Card::Bloom) bloomSlot = s;
+    if (layout.card[static_cast<size_t>(s)] == Card::Chatter) chatterSlot = s;
   }
   auto chain = newRig();
   auto hand = newRig();
@@ -1898,27 +1898,27 @@ SourceRun runSource(const Layout& layout, const Toggles& toggles, int kBlocks = 
     hand->engines.polish.processFront(in.data(), a.data(), kN, snap.params.eq);
     append(head, a);
     PitchPath path;
-    for (int s = 0; s < bloomSlot; ++s) {
+    for (int s = 0; s < chatterSlot; ++s) {
       if (runSlot(hand->engines, hand->fades, s, snap, a.data(), scratch.data(), kN, path)) std::swap(a, scratch);
     }
     append(entering, a);
   }
   SourceRun r;
-  const cv::Bloom& bloom = chain->engines.bloom;
-  for (int slot = 0; slot < cv::Bloom::kSlices; ++slot) {
-    if (!bloom.sliceValid(slot)) continue;
+  const cv::Chatter& chatter = chain->engines.chatter;
+  for (int slot = 0; slot < cv::Chatter::kSlices; ++slot) {
+    if (!chatter.sliceValid(slot)) continue;
     ++r.slices;
-    const size_t cut = bloom.sliceCutAt(slot);
+    const size_t cut = chatter.sliceCutAt(slot);
 
     // A slice is the slot's input through the card's 11 kHz low-pass, started clear at its cut. Its
     // first and last 300 samples carry the pass window (278 samples) and are left out.
     constexpr int kEdge = 300;
     cv::Biquad lp;
-    lp.setLowPass(cv::Bloom::kLowpassHz, cv::Bloom::kLowpassQ);
-    for (int j = 0; j < bloom.sliceLen(slot); ++j) {
+    lp.setLowPass(cv::Chatter::kLowpassHz, cv::Chatter::kLowpassQ);
+    for (int j = 0; j < chatter.sliceLen(slot); ++j) {
       const float want = lp.run(entering[cut + static_cast<size_t>(j)]);
-      if (j < kEdge || j >= bloom.sliceLen(slot) - kEdge) continue;
-      const float s = bloom.sliceData(slot)[j];
+      if (j < kEdge || j >= chatter.sliceLen(slot) - kEdge) continue;
+      const float s = chatter.sliceData(slot)[j];
       if (std::fabs(s - want) > 1e-5f) r.matchesSlotInput = false;
       if (std::fabs(s - head[cut + static_cast<size_t>(j)]) > 1e-3f) ++r.differs;
       ++r.samples;
@@ -1932,26 +1932,26 @@ SourceRun runSource(const Layout& layout, const Toggles& toggles, int kBlocks = 
 // distorted block and differ from the chain input; with Mob after Pitch Shift they equal Mob's output; with
 // Mob ahead of Pitch Shift they equal the block leaving slot 6; with the card in slot 1 they equal the
 // chain input.
-void checkBloomSource() {
+void checkChatterSource() {
   Layout dist = layoutOf({Card::Empty, Card::Distortion});
-  dist.card[kSlot7] = Card::Bloom;
+  dist.card[kSlot7] = Card::Chatter;
   const SourceRun d = runSource(dist, togglesOn({1, kSlot7}));
   check(d.slices >= 2 && d.matchesSlotInput && d.samples > 0 && d.differs > d.samples / 2,
         "chatter source: with Distortion ahead of it the slices equal the distorted block, not the chain input");
 
-  Layout behind = layoutOf({Card::InputGate, Card::Autotune, Card::PitchShift, Card::Crowd});
-  behind.card[kSlot7] = Card::Bloom;
+  Layout behind = layoutOf({Card::InputGate, Card::Autotune, Card::PitchShift, Card::Mob});
+  behind.card[kSlot7] = Card::Chatter;
   const SourceRun a = runSource(behind, togglesOn({1, 2, 3, kSlot7}));
   check(a.slices >= 2 && a.matchesSlotInput && a.samples > 0 && a.differs > a.samples / 2,
         "chatter source: with Mob in slot 4 the slices equal Mob's output");
 
-  Layout crowdFirst = layoutOf({Card::InputGate, Card::Crowd, Card::PitchShift});
-  crowdFirst.card[kSlot7] = Card::Bloom;
-  const SourceRun c = runSource(crowdFirst, togglesOn({1, 2, kSlot7}), 600);
+  Layout mobFirst = layoutOf({Card::InputGate, Card::Mob, Card::PitchShift});
+  mobFirst.card[kSlot7] = Card::Chatter;
+  const SourceRun c = runSource(mobFirst, togglesOn({1, 2, kSlot7}), 600);
   check(c.slices >= 2 && c.matchesSlotInput && c.differs > c.samples / 2,
         "chatter source: with Mob ahead of Pitch Shift, the slices equal the block leaving slot 6");
 
-  Layout early = layoutOf({Card::Bloom, Card::Empty, Card::PitchShift});
+  Layout early = layoutOf({Card::Chatter, Card::Empty, Card::PitchShift});
   const SourceRun first = runSource(early, togglesOn({0, 2}));
   check(first.slices >= 2 && first.matchesSlotInput && first.samples > 0,
         "chatter source: with the card in slot 1 the slices equal the chain input");
@@ -2009,9 +2009,9 @@ void checkChainRun() {
   checkPitchCardToggles();
   checkPitchTogglesFadeOwnSlot();
   checkPitchCardSwitchOnFromRest();
-  checkCrowdStage();
-  checkCrowdPitchStage();
-  checkCrowdToggleOff();
+  checkMobStage();
+  checkMobPitchStage();
+  checkMobToggleOff();
   checkAppendedCardsRun();
   checkSlotsEqualEngines();
   checkFormantShiftReusesTracker();
@@ -2021,7 +2021,7 @@ void checkChainRun() {
   checkAutotuneToggleUnderFormantShift();
   checkAutotuneTrackerForReaders();
   checkApraxiaBehindDeepthroat();
-  checkBloomKey();
-  checkBloomSource();
+  checkChatterKey();
+  checkChatterSource();
   checkSettledSlotsAreInert();
 }

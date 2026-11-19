@@ -421,7 +421,7 @@ bool testToggle() {
   return ok;
 }
 
-// The crossfade's level over steady tones: Autotune on at 0.5 s and off at 1.25 s while the Crowd card
+// The crossfade's level over steady tones: Autotune on at 0.5 s and off at 1.25 s while the Mob card
 // keeps the tracker running, in two-period windows over the 200 ms after each switch. The dip reads
 // against the quieter of the dry input and the corrected voice, the rise against the louder.
 struct ToggleLevel {
@@ -777,7 +777,7 @@ bool testKeyReset() {
                 ms);
 }
 
-// Pink noise from a seeded LCG through Kellet's three-pole filter, as crowd_test's program makes it,
+// Pink noise from a seeded LCG through Kellet's three-pole filter, as mob_test's program makes it,
 // scaled to rmsDb dBFS.
 std::vector<float> pinkNoise(int n, double rmsDb) {
   std::vector<double> x(static_cast<size_t>(n));

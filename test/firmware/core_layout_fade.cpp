@@ -287,8 +287,8 @@ void checkEnginesToResetAtSlot7() {
   formant.card[2] = Card::FormantShift;
   Layout lofi = base;
   lofi.card[6] = Card::Lofi;
-  Layout bloom = base;
-  bloom.card[6] = Card::Bloom;
+  Layout chatter = base;
+  chatter.card[6] = Card::Chatter;
   Layout apraxia = base;
   apraxia.card[2] = Card::FormantFollower;
   check(enginesToReset(base, formant) == (bit(Engine::PitchShift) | bit(Engine::Formant)),
@@ -296,8 +296,8 @@ void checkEnginesToResetAtSlot7() {
   check(enginesToReset(formant, apraxia) == bit(Engine::Formant),
         "reset: Formant Shift to Apraxia in slot 3 resets the Formant engine once, which both cards share");
   check(enginesToReset(base, lofi) == (bit(Engine::Gate) | bit(Engine::Lofi)) &&
-            enginesToReset(base, bloom) == (bit(Engine::Gate) | bit(Engine::Bloom)) &&
-            enginesToReset(lofi, bloom) == (bit(Engine::Lofi) | bit(Engine::Bloom)),
+            enginesToReset(base, chatter) == (bit(Engine::Gate) | bit(Engine::Chatter)) &&
+            enginesToReset(lofi, chatter) == (bit(Engine::Lofi) | bit(Engine::Chatter)),
         "reset: a slot 7 swap resets the engine it leaves and the engine it enters");
 }
 

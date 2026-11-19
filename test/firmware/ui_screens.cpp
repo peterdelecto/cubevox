@@ -988,11 +988,11 @@ void checkKeyField() {
 // The Mob card's VOICES is a name too, 0 to 8 and then MOB. Each draws in 16X24 on its own width,
 // centred, with the knob's name and the card's title bar as for any knob.
 void checkVoicesField() {
-  const KnobDesc& voices = *knobDesc(Card::Crowd, 1);
+  const KnobDesc& voices = *knobDesc(Card::Mob, 1);
   bool inPlace = true;
   bool centred = true;
   for (int i = 0; i < voices.positions; ++i) {
-    const Canvas c = settledReadout(Card::Crowd, 2, 1, i);
+    const Canvas c = settledReadout(Card::Mob, 2, 1, i);
     Canvas want;
     want.drawText(centredLeft(voices.labels[i]), kValueTop, font16x24(), voices.labels[i]);
     inPlace = inPlace && sameRows(c, want, kValueTop, kValueBottom);
@@ -1002,12 +1002,12 @@ void checkVoicesField() {
   check(inPlace, "readout: each VOICES name is drawn in 16X24 on its own width, nothing else on the value rows");
   check(centred, "readout: every VOICES name stands centred, its left and right margins within 1 px");
 
-  const Canvas none = settledReadout(Card::Crowd, 2, 1, 0);
+  const Canvas none = settledReadout(Card::Mob, 2, 1, 0);
   Canvas zero;
   zero.drawText(centredLeft("0"), kValueTop, font16x24(), "0");
   check(sameRows(none, zero, kValueTop, kValueBottom) && !rowsBlank(none, kValueTop, kValueBottom),
         "readout: VOICES at position 0 shows 0");
-  const Canvas mob = settledReadout(Card::Crowd, 2, 1, 9);
+  const Canvas mob = settledReadout(Card::Mob, 2, 1, 9);
   Canvas word;
   word.drawText(centredLeft("MOB"), kValueTop, font16x24(), "MOB");
   check(sameRows(mob, word, kValueTop, kValueBottom) && !rowsBlank(mob, kValueTop, kValueBottom),
@@ -1745,7 +1745,7 @@ void checkOverloadText() {
   check(overloadOf(deepLayout(), slotBit(5)) == "OVERLOAD: DEEPTHROAT", "overload: the longest word fits alone");
   check(overloadOf(deepLayout(), slotBit(5)).size() == 20, "overload: the longest row is 20 columns");
   Layout mob = defaultLayout();
-  mob.card[3] = Card::Crowd;
+  mob.card[3] = Card::Mob;
   check(overloadOf(mob, slotBit(3)) == "OVERLOAD: MOB", "overload: Mob reads MOB");
 }
 

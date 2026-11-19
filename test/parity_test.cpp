@@ -211,12 +211,12 @@ void cmpSpringTuning(const std::string& p, float pos, const cv::SpringTuning& f,
   CMP(p + ".spring", pos, f, e, restLevel);
 }
 
-// Neither side sets CrowdTuning, so both run the struct's own defaults and a tuning field needs no
-// line here. The firmware's Crowd tuning is the engine's struct.
-static_assert(std::is_same<decltype(ChainParams::crowd.tuning), cv::CrowdTuning>::value,
-              "the firmware's Crowd params carry the engine's CrowdTuning");
+// Neither side sets MobTuning, so both run the struct's own defaults and a tuning field needs no
+// line here. The firmware's Mob tuning is the engine's struct.
+static_assert(std::is_same<decltype(ChainParams::mob.tuning), cv::MobTuning>::value,
+              "the firmware's Mob params carry the engine's MobTuning");
 
-void cmpCrowd(const std::string& p, float pos, const cv::CrowdParams& f, const cv::CrowdParams& e) {
+void cmpMob(const std::string& p, float pos, const cv::MobParams& f, const cv::MobParams& e) {
   CMP(p, pos, f, e, width);
   CMP(p, pos, f, e, voicesStep);
 }
@@ -241,7 +241,7 @@ struct EmuState {
   cv::GateParams inputGate;
   cv::GateParams gate;
   cv::PitchCardParams pitchCards;
-  cv::CrowdParams crowd;
+  cv::MobParams mob;
   cv::UnisonParams unison;
   cv::SlapbackParams slapback;
   cv::DistortionParams distortion;
@@ -303,8 +303,8 @@ ChainParams fwAtEmuStart(const EmuState& em) {
   applyKnob(Card::Autotune, 1, cv::AutotuneVoice::mechanicalOf(em.pitchCards.autotune.responseMs), fw);
   applyKnob(Card::PitchShift, 0, static_cast<float>(em.pitchCards.pitchShift.semitones - kEmuSemiLo), fw);
   applyKnob(Card::PitchShift, 1, em.pitchCards.pitchShift.mix, fw);
-  applyKnob(Card::Crowd, 0, em.crowd.width, fw);
-  applyKnob(Card::Crowd, 1, static_cast<float>(em.crowd.voicesStep), fw);
+  applyKnob(Card::Mob, 0, em.mob.width, fw);
+  applyKnob(Card::Mob, 1, static_cast<float>(em.mob.voicesStep), fw);
   applyKnob(Card::Unison, 0, mc::kDefaultPos[mc::UnisonMotion] / 100.0f, fw);
   applyKnob(Card::Unison, 1, em.unison.depth, fw);
   applyKnob(Card::Slapback, 0, posLinear(kEmuSlapLoMs, kEmuSlapHiMs, em.slapback.tuning.timeMs), fw);
@@ -380,23 +380,23 @@ void sweepPitchShift() {
   }
 }
 
-// emulator/main.cpp drawCrowdBlock: DIVERGE is a percentSlider, so the knob position is the engine
+// emulator/main.cpp drawMobBlock: DIVERGE is a percentSlider, so the knob position is the engine
 // field. VOICES is a ten-step slider, so the step index is the engine field.
-void sweepCrowd() {
+void sweepMob() {
   for (int i = 0; i <= kSweepSteps; ++i) {
     const float p = sweepPos(i);
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Crowd, 0, p, fw);
-    em.crowd.width = p;
-    cmpCrowd("sweep.crowd.width", p, fw.crowd, em.crowd);
+    applyKnob(Card::Mob, 0, p, fw);
+    em.mob.width = p;
+    cmpMob("sweep.mob.width", p, fw.mob, em.mob);
   }
   for (int step = 0; step < cv::kVoicesSteps; ++step) {
     EmuState em = emuStart();
     ChainParams fw = fwAtEmuStart(em);
-    applyKnob(Card::Crowd, 1, static_cast<float>(step), fw);
-    em.crowd.voicesStep = static_cast<uint8_t>(step);
-    cmpCrowd("sweep.crowd.voices", static_cast<float>(step), fw.crowd, em.crowd);
+    applyKnob(Card::Mob, 1, static_cast<float>(step), fw);
+    em.mob.voicesStep = static_cast<uint8_t>(step);
+    cmpMob("sweep.mob.voices", static_cast<float>(step), fw.mob, em.mob);
   }
 }
 
@@ -473,7 +473,7 @@ void defaults() {
   cmpGate("default.gate", 0.0f, fw.gate, em.gate, true);
   cmpAutotune("default.autotune", 0.0f, fw.pitchCards.autotune, em.pitchCards.autotune);
   cmpPitchShift("default.pitch_shift", 0.0f, fw.pitchCards.pitchShift, em.pitchCards.pitchShift, true);
-  cmpCrowd("default.crowd", 0.0f, fw.crowd, em.crowd);
+  cmpMob("default.mob", 0.0f, fw.mob, em.mob);
   cmpUnison("default.unison", 0.0f, fw.unison, em.unison, true);
   cmpSlapback("default.slapback", 0.0f, fw.slapback, em.slapback, true);
   cmpDistortion("default.distortion", 0.0f, fw.distortion, em.distortion, true);
@@ -516,7 +516,7 @@ int main() {
   sweepGate(Card::Gate, "gate");
   sweepAutotune();
   sweepPitchShift();
-  sweepCrowd();
+  sweepMob();
   sweepUnison();
   sweepSlapback();
   sweepDistortion();

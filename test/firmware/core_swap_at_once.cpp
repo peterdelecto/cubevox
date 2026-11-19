@@ -172,7 +172,7 @@ void checkHeardSwapsFade() {
         "swap at once: a swap in a slot that is on keeps the fade");
 
   Layout mob = base;
-  mob.card[3] = Card::Crowd;
+  mob.card[3] = Card::Mob;
   Layout mobAlone = mob;
   mobAlone.card[1] = Card::Empty;
   check(fades(snapshotWith(mob, allOnBut(1)), snapshotWith(mobAlone, allOnBut(1))),
@@ -183,7 +183,7 @@ void checkHeardSwapsFade() {
         "swap at once: the same change with Mob off too is taken at once");
 
   Layout chatter = base;
-  chatter.card[6] = Card::Bloom;
+  chatter.card[6] = Card::Chatter;
   Layout chatterAlone = chatter;
   chatterAlone.card[0] = Card::Empty;
   check(fades(snapshotWith(chatter, allOnBut(0)), snapshotWith(chatterAlone, allOnBut(0))),
@@ -202,13 +202,13 @@ void checkHeardSwapsFade() {
 void checkChangeHeard() {
   const Layout base = defaultLayout();
   Layout mob = base;
-  mob.card[3] = Card::Crowd;
-  check(enginesReadBy(mob, 3) == (bit(Engine::Crowd) | bit(Engine::Autotune)) &&
+  mob.card[3] = Card::Mob;
+  check(enginesReadBy(mob, 3) == (bit(Engine::Mob) | bit(Engine::Autotune)) &&
             enginesReadBy(base, 3) == bit(Engine::Unison),
         "swap at once: Mob reads its own engine and Autotune's, Unison its own");
   Layout chatter = base;
-  chatter.card[6] = Card::Bloom;
-  check(enginesReadBy(chatter, 6) == (bit(Engine::Bloom) | bit(Engine::InputGate)),
+  chatter.card[6] = Card::Chatter;
+  check(enginesReadBy(chatter, 6) == (bit(Engine::Chatter) | bit(Engine::InputGate)),
         "swap at once: Chatter reads the Input gate's engine when one is placed");
   const uint8_t allLive = 0xFF;
   check(changeHeard(base, base, allLive, bit(Engine::Unison)) &&
@@ -256,9 +256,9 @@ ToggleRun toggleAfterSwap(const ChainSnapshot& before, const ChainSnapshot& swap
 void checkToggleAfterSwap() {
   const Layout base = defaultLayout();
   Layout mob = base;
-  mob.card[3] = Card::Crowd;
+  mob.card[3] = Card::Mob;
   const ToggleRun one =
-      toggleAfterSwap(snapshotWith(base, allOnBut(3)), snapshotWith(mob, allOnBut(3)), snapshotWith(mob, allOnBut(-1)), 3, Engine::Crowd);
+      toggleAfterSwap(snapshotWith(base, allOnBut(3)), snapshotWith(mob, allOnBut(3)), snapshotWith(mob, allOnBut(-1)), 3, Engine::Mob);
   check(one.rises && !one.faded && one.mostClears <= kResetsPerChainBlock,
         "swap at once: Mob switched on the block after its swap fades in once its engine is clear, with no layout fade");
 

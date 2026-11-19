@@ -52,14 +52,14 @@ void checkDefaultLayout() {
   }
 }
 
-// The default layout with the Crowd card in slot 4 in place of Unison is accepted. Its sums come
-// from the card rows (fixed term, the seven cards that stay, Crowd, and the tracker once), so a row
+// The default layout with the Mob card in slot 4 in place of Unison is accepted. Its sums come
+// from the card rows (fixed term, the seven cards that stay, Mob, and the tracker once), so a row
 // that moves the layout past a line makes this check fail instead of passing on a recomputed verdict.
-void checkCrowdLayout() {
+void checkMobLayout() {
   Layout layout = defaultLayout();
-  layout.card[3] = Card::Crowd;
+  layout.card[3] = Card::Mob;
   const costs::Cost rows[] = {
-      costs::kFixed,    costs::kInputGate,  costs::kAutotune,    costs::kPitchShift,  costs::kCrowd,
+      costs::kFixed,    costs::kInputGate,  costs::kAutotune,    costs::kPitchShift,  costs::kMob,
       costs::kSlapback, costs::kDistortion, costs::kReverbSpring, costs::kGate,   costs::kTracker,
   };
   int avg = 0;
@@ -69,11 +69,11 @@ void checkCrowdLayout() {
     worst += row.worst;
   }
   const LayoutCost sums = layoutCost(layout);
-  check(sums.avg == avg && sums.worst == worst, "crowd layout: slot 4 with Unison out sums to its rows");
+  check(sums.avg == avg && sums.worst == worst, "mob layout: slot 4 with Unison out sums to its rows");
   check(avg <= costs::kBudgetAvgPercent && worst <= costs::kBudgetWorstPercent,
-        "crowd layout: the row sums sit within both lines");
+        "mob layout: the row sums sit within both lines");
   const LayoutCheck verdict = layoutValid(layout);
-  check(verdict.ok(), "crowd layout: slot 4 with Unison out is accepted");
+  check(verdict.ok(), "mob layout: slot 4 with Unison out is accepted");
 }
 
 // The default layout with slot 2 empty, which holds no Autotune.
@@ -120,39 +120,39 @@ void checkTrackerCost() {
 
   Layout lofi = none;
   lofi.card[6] = Card::Lofi;
-  Layout bloom = none;
-  bloom.card[6] = Card::Bloom;
+  Layout chatter = none;
+  chatter.card[6] = Card::Chatter;
   paysFor(lofi, 0, "tracker cost: Lo-fi pays none");
-  paysFor(bloom, 0, "tracker cost: Chatter pays none");
+  paysFor(chatter, 0, "tracker cost: Chatter pays none");
 }
 
 // Mob and Deepthroat read Autotune's tracker when Autotune sits ahead of them, anywhere ahead, and run a
 // tracker of their own otherwise.
 void checkTrackerCostMobAndGrowl() {
   const Layout none = withoutPitchCards();
-  Layout crowd = none;
-  crowd.card[3] = Card::Crowd;
-  paysFor(crowd, 1, "tracker cost: Mob with no Autotune pays a tracker of its own");
+  Layout mob = none;
+  mob.card[3] = Card::Mob;
+  paysFor(mob, 1, "tracker cost: Mob with no Autotune pays a tracker of its own");
 
   Layout growl = none;
   growl.card[5] = Card::Growl;
   paysFor(growl, 1, "tracker cost: Deepthroat with no Autotune pays a tracker of its own");
 
-  Layout both = crowd;
+  Layout both = mob;
   both.card[5] = Card::Growl;
   paysFor(both, 2, "tracker cost: Mob and Deepthroat with no Autotune pay one each");
 
-  Layout crowdBehind = crowd;
-  crowdBehind.card[1] = Card::Autotune;
-  paysFor(crowdBehind, 1, "tracker cost: Mob behind Autotune reads its tracker, and the layout pays one");
+  Layout mobBehind = mob;
+  mobBehind.card[1] = Card::Autotune;
+  paysFor(mobBehind, 1, "tracker cost: Mob behind Autotune reads its tracker, and the layout pays one");
   Layout bothBehind = both;
   bothBehind.card[1] = Card::Autotune;
   paysFor(bothBehind, 1, "tracker cost: Mob and Deepthroat behind Autotune read its tracker, and the layout pays one");
 
-  Layout crowdAhead = none;
-  crowdAhead.card[1] = Card::Crowd;
-  crowdAhead.card[3] = Card::Autotune;
-  paysFor(crowdAhead, 2, "tracker cost: Mob ahead of Autotune runs its own, and Autotune pays its own");
+  Layout mobAhead = none;
+  mobAhead.card[1] = Card::Mob;
+  mobAhead.card[3] = Card::Autotune;
+  paysFor(mobAhead, 2, "tracker cost: Mob ahead of Autotune runs its own, and Autotune pays its own");
   Layout growlAhead = none;
   growlAhead.card[1] = Card::Growl;
   growlAhead.card[4] = Card::Autotune;
@@ -199,7 +199,7 @@ void checkTrackerCostFormantShift() {
   paysFor(apraxiaAlone, 1, "tracker cost: Apraxia with no Autotune pays a tracker of its own");
 
   Layout everything = behind;
-  everything.card[3] = Card::Crowd;
+  everything.card[3] = Card::Mob;
   everything.card[5] = Card::Growl;
   paysFor(everything, 1, "tracker cost: Formant Shift, Mob and Deepthroat behind Autotune pay one tracker between them");
 }
@@ -209,7 +209,7 @@ void checkTrackerCostFormantShift() {
 // the budget lines judge the sum.
 void checkTrackerLayouts() {
   Layout heavy = defaultLayout();
-  heavy.card[3] = Card::Crowd;
+  heavy.card[3] = Card::Mob;
   heavy.card[7] = Card::ReverbChasm;
   paysFor(defaultLayout(), 1, "tracker cost: the default layout pays one");
   paysFor(heavy, 1, "tracker cost: MOB with Chasm pays one");
@@ -222,7 +222,7 @@ void checkTrackerLayouts() {
   check(layoutValid(pitchShift).ok() && layoutValid(formant).ok(), "tracker cost: Pitch Shift alone and Formant Shift alone are accepted");
 
   Layout trackers = withoutPitchCards();
-  trackers.card[1] = Card::Crowd;
+  trackers.card[1] = Card::Mob;
   trackers.card[2] = Card::FormantFollower;
   trackers.card[5] = Card::Growl;
   trackers.card[7] = Card::ReverbChasm;
@@ -238,7 +238,7 @@ void checkTrackerLayouts() {
 void checkSlot3Costs() {
   Layout pitchShiftLight = defaultLayout();
   Layout pitchShiftHeavy = pitchShiftLight;
-  pitchShiftHeavy.card[3] = Card::Crowd;
+  pitchShiftHeavy.card[3] = Card::Mob;
   pitchShiftHeavy.card[7] = Card::ReverbChasm;
   Layout formantLight = pitchShiftLight;
   formantLight.card[2] = Card::FormantShift;
@@ -292,16 +292,16 @@ void checkSlot7Costs() {
   };
   const Row rows[] = {{Card::Gate, costs::kGate, "Gate"},
                       {Card::Lofi, costs::kLofi, "Lo-fi"},
-                      {Card::Bloom, costs::kBloom, "Chatter"}};
+                      {Card::Chatter, costs::kChatter, "Chatter"}};
   const costs::Cost defaultRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kUnison +
                                   costs::kSlapback + costs::kDistortion + costs::kReverbSpring + costs::kTracker;
-  const costs::Cost heavyRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kCrowd +
+  const costs::Cost heavyRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kMob +
                                 costs::kSlapback + costs::kDistortion + costs::kReverbChasm + costs::kTracker;
   for (const Row& r : rows) {
     Layout light = defaultLayout();
     light.card[6] = r.card;
     Layout heavy = light;
-    heavy.card[3] = Card::Crowd;
+    heavy.card[3] = Card::Mob;
     heavy.card[7] = Card::ReverbChasm;
     const LayoutCost lightSum = layoutCost(light);
     const LayoutCost heavySum = layoutCost(heavy);
@@ -316,11 +316,11 @@ void checkSlot7Costs() {
   // With the stress-run rows no layout the registry allows goes over a line. The heaviest set, Input
   // gate, Formant Shift without Autotune (which pays the pitch stage), Unison, MOB, Distortion, Gate, Chasm and
   // Chatter, sits inside both lines, and layoutValid accepts it.
-  const Layout heavyBloom = {{Card::InputGate, Card::FormantShift, Card::Unison, Card::Crowd, Card::Gate, Card::Distortion,
-                              Card::Bloom, Card::ReverbChasm}};
-  const LayoutCost heavyCost = layoutCost(heavyBloom);
+  const Layout heavyChatter = {{Card::InputGate, Card::FormantShift, Card::Unison, Card::Mob, Card::Gate, Card::Distortion,
+                              Card::Chatter, Card::ReverbChasm}};
+  const LayoutCost heavyCost = layoutCost(heavyChatter);
   check(heavyCost.avg <= costs::kBudgetAvgPercent && heavyCost.worst <= costs::kBudgetWorstPercent &&
-            layoutValid(heavyBloom).ok(),
+            layoutValid(heavyChatter).ok(),
         "slot 7 cost: the heaviest set with MOB, Chasm and Chatter sits inside both lines and layoutValid accepts it");
 }
 
@@ -407,21 +407,21 @@ void checkComposeToggles() {
   check(on.layout.card == layout.card, "snapshot carries the layout");
 }
 
-// The Crowd card's toggle turns on its stage and the pitch stage's feed, and its knobs reach the stage.
-void checkComposeCrowd() {
+// The Mob card's toggle turns on its stage and the pitch stage's feed, and its knobs reach the stage.
+void checkComposeMob() {
   Layout layout = defaultLayout();
-  layout.card[3] = Card::Crowd;
+  layout.card[3] = Card::Mob;
   PanelReading panel = panelWithToggles(false);
   panel.knob[3] = {0.25f, 7.0f};
   ChainSnapshot snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(!snap.params.crowd.on, "compose: Crowd card off leaves its flag off");
-  check(std::fabs(snap.params.crowd.width - 0.25f) < 1e-6f && snap.params.crowd.voicesStep == 7,
-        "compose: Crowd knob A is DIVERGE and knob B is the VOICES step");
+  check(!snap.params.mob.on, "compose: Mob card off leaves its flag off");
+  check(std::fabs(snap.params.mob.width - 0.25f) < 1e-6f && snap.params.mob.voicesStep == 7,
+        "compose: Mob knob A is DIVERGE and knob B is the VOICES step");
   panel.toggle[3] = true;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(snap.params.crowd.on && !snap.params.pitchCards.autotune.on && !snap.params.pitchCards.pitchShift.on,
-        "compose: Crowd card on sets its flag and no pitch toggle");
-  check(snap.slotOn[3], "compose: the Crowd card's slot reads on");
+  check(snap.params.mob.on && !snap.params.pitchCards.autotune.on && !snap.params.pitchCards.pitchShift.on,
+        "compose: Mob card on sets its flag and no pitch toggle");
+  check(snap.slotOn[3], "compose: the Mob card's slot reads on");
 }
 
 // Formant Shift in slot 3 reads its knobs and toggle from slot 3's pots.
@@ -438,7 +438,7 @@ void checkComposeSlot3FormantShift() {
   panel.toggle[2] = true;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
   check(snap.params.pitchCards.formant.on && snap.slotOn[2] && !snap.params.pitchCards.autotune.on &&
-            !snap.params.pitchCards.pitchShift.on && !snap.params.crowd.on,
+            !snap.params.pitchCards.pitchShift.on && !snap.params.mob.on,
         "compose: Formant Shift's toggle sets formant.on alone, beside Autotune and Pitch Shift left off");
   layout.card[2] = Card::PitchShift;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
@@ -468,16 +468,16 @@ void checkComposeSlot7Cards() {
             std::fabs(snap.params.lofi.amount - 0.75f) < 1e-6f && !snap.params.pitchCards.formant.on,
         "compose: Lo-fi in slot 7 reads TONE and AMOUNT, and Formant Shift's flag is not set by the slot");
 
-  layout.card[6] = Card::Bloom;
+  layout.card[6] = Card::Chatter;
   panel.knob[6] = {0.5f, 0.6f};
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(snap.params.bloom.on && std::fabs(snap.params.bloom.lengthMs - std::sqrt(20.0f * 3000.0f)) < 1e-2f &&
-            std::fabs(snap.params.bloom.amount - 0.6f) < 1e-6f && snap.params.bloom.keyFromGate,
+  check(snap.params.chatter.on && std::fabs(snap.params.chatter.lengthMs - std::sqrt(20.0f * 3000.0f)) < 1e-2f &&
+            std::fabs(snap.params.chatter.amount - 0.6f) < 1e-6f && snap.params.chatter.keyFromGate,
         "compose: the Chatter card in slot 7 reads LENGTH and AMOUNT, and keys on the Input gate the default layout places");
 
   layout.card[0] = Card::Empty;
   snap = composeSnapshot(layout, panel, Settings(), BenchOverrides());
-  check(snap.params.bloom.on && !snap.params.bloom.keyFromGate,
+  check(snap.params.chatter.on && !snap.params.chatter.keyFromGate,
         "compose: with no Input gate placed the Chatter card listens to its own input");
 }
 
@@ -486,12 +486,12 @@ void checkComposeSlot7Cards() {
 // nothing from it.
 void checkComposeInto() {
   auto into = std::make_unique<ChainSnapshot>();
-  Layout bloom = defaultLayout();
-  bloom.card[6] = Card::Bloom;
-  composeSnapshotInto(*into, bloom, panelWithToggles(true), Settings(), BenchOverrides());
-  const ChainSnapshot want = composeSnapshot(bloom, panelWithToggles(true), Settings(), BenchOverrides());
-  check(into->layout == bloom && into->params.bloom.on && into->params.bloom.keyFromGate && into->slotOn == want.slotOn &&
-            into->outputGain == want.outputGain && into->params.bloom.lengthMs == want.params.bloom.lengthMs,
+  Layout chatter = defaultLayout();
+  chatter.card[6] = Card::Chatter;
+  composeSnapshotInto(*into, chatter, panelWithToggles(true), Settings(), BenchOverrides());
+  const ChainSnapshot want = composeSnapshot(chatter, panelWithToggles(true), Settings(), BenchOverrides());
+  check(into->layout == chatter && into->params.chatter.on && into->params.chatter.keyFromGate && into->slotOn == want.slotOn &&
+            into->outputGain == want.outputGain && into->params.chatter.lengthMs == want.params.chatter.lengthMs,
         "composeInto: a snapshot built in place equals the one composeSnapshot returns");
 
   Layout other = defaultLayout();
@@ -499,7 +499,7 @@ void checkComposeInto() {
   const PanelReading off = panelWithToggles(false);
   composeSnapshotInto(*into, other, off, Settings(), BenchOverrides());
   const ChainSnapshot fresh = composeSnapshot(other, off, Settings(), BenchOverrides());
-  check(into->layout == other && !into->params.bloom.on && !into->params.bloom.keyFromGate && !into->params.lofi.on &&
+  check(into->layout == other && !into->params.chatter.on && !into->params.chatter.keyFromGate && !into->params.lofi.on &&
             into->slotOn == fresh.slotOn && into->params.gate.on == fresh.params.gate.on,
         "composeInto: a reused object keeps nothing from the layout before");
 }
@@ -688,68 +688,68 @@ void checkReverbSlot() {
   check(reverbSlot(layout) == 2, "reverbSlot: the slot that holds it, wherever it is");
 }
 
-void checkUnisonCrowdSlot() {
+void checkUnisonMobSlot() {
   Layout layout = defaultLayout();
-  check(unisonCrowdSlot(layout) == 3, "unisonCrowdSlot: the default layout has Unison in slot 4");
-  layout.card[3] = Card::Crowd;
-  check(unisonCrowdSlot(layout) == 3, "unisonCrowdSlot: Crowd counts as well");
+  check(unisonMobSlot(layout) == 3, "unisonMobSlot: the default layout has Unison in slot 4");
+  layout.card[3] = Card::Mob;
+  check(unisonMobSlot(layout) == 3, "unisonMobSlot: Mob counts as well");
   layout.card[3] = Card::Empty;
-  check(unisonCrowdSlot(layout) == -1, "unisonCrowdSlot: -1 when no slot holds either");
-  layout.card[5] = Card::Crowd;
-  check(unisonCrowdSlot(layout) == 5, "unisonCrowdSlot: the slot that holds it, wherever it is");
+  check(unisonMobSlot(layout) == -1, "unisonMobSlot: -1 when no slot holds either");
+  layout.card[5] = Card::Mob;
+  check(unisonMobSlot(layout) == 5, "unisonMobSlot: the slot that holds it, wherever it is");
   layout.card[1] = Card::Unison;
-  check(unisonCrowdSlot(layout) == 1, "unisonCrowdSlot: the first slot when both cards are placed");
+  check(unisonMobSlot(layout) == 1, "unisonMobSlot: the first slot when both cards are placed");
 }
 
-void checkSwapUnisonCrowd() {
+void checkSwapUnisonMob() {
   Settings s;
   const Settings before = s;
 
-  // The default layout: the outcome follows layoutValid, whatever the Crowd cost row says.
+  // The default layout: the outcome follows layoutValid, whatever the Mob cost row says.
   Layout layout = defaultLayout();
-  Layout crowd = layout;
-  crowd.card[3] = Card::Crowd;
-  const bool crowdFits = layoutValid(crowd).ok();
-  check(ui::applyAction(UiAction::SwapUnisonCrowd, s, layout) ==
-                (crowdFits ? ui::ApplyResult::LayoutChanged : ui::ApplyResult::None) &&
-            layout == (crowdFits ? crowd : defaultLayout()),
-        "action: SwapUnisonCrowd on the default layout follows layoutValid");
+  Layout mob = layout;
+  mob.card[3] = Card::Mob;
+  const bool mobFits = layoutValid(mob).ok();
+  check(ui::applyAction(UiAction::SwapUnisonMob, s, layout) ==
+                (mobFits ? ui::ApplyResult::LayoutChanged : ui::ApplyResult::None) &&
+            layout == (mobFits ? mob : defaultLayout()),
+        "action: SwapUnisonMob on the default layout follows layoutValid");
 
-  // A sparse layout that holds Crowd under any cost row: Unison to Crowd and back.
+  // A sparse layout that holds Mob under any cost row: Unison to Mob and back.
   Layout sparse = {{Card::Empty, Card::Empty, Card::Empty, Card::Unison, Card::Empty, Card::Empty, Card::Empty,
                     Card::ReverbSpring}};
-  Layout sparseCrowd = sparse;
-  sparseCrowd.card[3] = Card::Crowd;
-  check(layoutValid(sparse).ok() && layoutValid(sparseCrowd).ok(), "action: the sparse layouts pass the placement rules");
+  Layout sparseMob = sparse;
+  sparseMob.card[3] = Card::Mob;
+  check(layoutValid(sparse).ok() && layoutValid(sparseMob).ok(), "action: the sparse layouts pass the placement rules");
   Layout swap = sparse;
-  check(ui::applyAction(UiAction::SwapUnisonCrowd, s, swap) == ui::ApplyResult::LayoutChanged && swap == sparseCrowd,
-        "action: SwapUnisonCrowd turns Unison into Crowd in its slot and touches no other slot");
-  check(ui::applyAction(UiAction::SwapUnisonCrowd, s, swap) == ui::ApplyResult::LayoutChanged && swap == sparse,
-        "action: and turns Crowd back into Unison");
+  check(ui::applyAction(UiAction::SwapUnisonMob, s, swap) == ui::ApplyResult::LayoutChanged && swap == sparseMob,
+        "action: SwapUnisonMob turns Unison into Mob in its slot and touches no other slot");
+  check(ui::applyAction(UiAction::SwapUnisonMob, s, swap) == ui::ApplyResult::LayoutChanged && swap == sparse,
+        "action: and turns Mob back into Unison");
 
   Layout moved = sparse;  // the card in slot 6
   moved.card[3] = Card::Empty;
   moved.card[5] = Card::Unison;
-  check(ui::applyAction(UiAction::SwapUnisonCrowd, s, moved) == ui::ApplyResult::LayoutChanged &&
-            moved.card[5] == Card::Crowd && moved.card[3] == Card::Empty,
-        "action: SwapUnisonCrowd swaps in the slot that holds the card, wherever it is");
+  check(ui::applyAction(UiAction::SwapUnisonMob, s, moved) == ui::ApplyResult::LayoutChanged &&
+            moved.card[5] == Card::Mob && moved.card[3] == Card::Empty,
+        "action: SwapUnisonMob swaps in the slot that holds the card, wherever it is");
 
   Layout neither = sparse;
   neither.card[3] = Card::Empty;
   const Layout neitherBefore = neither;
-  check(ui::applyAction(UiAction::SwapUnisonCrowd, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
-        "action: SwapUnisonCrowd changes nothing when no slot holds either card");
+  check(ui::applyAction(UiAction::SwapUnisonMob, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
+        "action: SwapUnisonMob changes nothing when no slot holds either card");
 
   Layout both = sparse;
-  both.card[1] = Card::Crowd;
+  both.card[1] = Card::Mob;
   const Layout bothBefore = both;
-  check(layoutValid(both).ok() && ui::applyAction(UiAction::SwapUnisonCrowd, s, both) == ui::ApplyResult::None &&
+  check(layoutValid(both).ok() && ui::applyAction(UiAction::SwapUnisonMob, s, both) == ui::ApplyResult::None &&
             both == bothBefore,
-        "action: SwapUnisonCrowd changes nothing when the other card would repeat");
+        "action: SwapUnisonMob changes nothing when the other card would repeat");
 
   check(s.outputLevel == before.outputLevel && s.inputJack == before.inputJack &&
             s.cleanupEq == before.cleanupEq && s.topSwitch == before.topSwitch && s.debug == before.debug,
-        "action: SwapUnisonCrowd changes no setting");
+        "action: SwapUnisonMob changes no setting");
 }
 
 void checkPitchFormantSlot() {
@@ -822,7 +822,7 @@ void checkSwapPitchFormant() {
 
   // A layout the box would not load stays as it is. No layout goes over a CPU line with the stress-run
   // rows, so this one holds two reverb cards, which the swap cannot cure.
-  Layout unloadable = {{Card::InputGate, Card::ReverbSpring, Card::FormantShift, Card::Crowd, Card::Slapback, Card::Distortion,
+  Layout unloadable = {{Card::InputGate, Card::ReverbSpring, Card::FormantShift, Card::Mob, Card::Slapback, Card::Distortion,
                         Card::Unison, Card::ReverbChasm}};
   Layout withPitchShift = unloadable;
   withPitchShift.card[2] = Card::PitchShift;
@@ -877,7 +877,7 @@ void checkGrowlSlot6() {
 void checkSlot7CardSlot() {
   Layout layout = defaultLayout();
   check(slot7CardSlot(layout) == 6, "slot7CardSlot: the default layout has Gate in slot 7");
-  for (const Card c : {Card::Lofi, Card::Bloom}) {
+  for (const Card c : {Card::Lofi, Card::Chatter}) {
     layout.card[6] = c;
     check(slot7CardSlot(layout) == 6, "slot7CardSlot: Lo-fi and Chatter count as well");
   }
@@ -885,7 +885,7 @@ void checkSlot7CardSlot() {
   check(slot7CardSlot(layout) == -1, "slot7CardSlot: Formant Shift does not count");
   layout.card[6] = Card::Empty;
   check(slot7CardSlot(layout) == -1, "slot7CardSlot: -1 when no slot holds one of the three");
-  layout.card[4] = Card::Bloom;
+  layout.card[4] = Card::Chatter;
   check(slot7CardSlot(layout) == 4, "slot7CardSlot: the slot that holds it, wherever it is");
   layout.card[1] = Card::Lofi;
   check(slot7CardSlot(layout) == 1, "slot7CardSlot: the first slot when several are placed");
@@ -898,7 +898,7 @@ void checkCycleSlot7Card() {
   const Settings before = s;
   Layout layout = defaultLayout();
   bool others = true;
-  for (const Card want : {Card::Lofi, Card::Bloom, Card::Gate, Card::Lofi}) {
+  for (const Card want : {Card::Lofi, Card::Chatter, Card::Gate, Card::Lofi}) {
     const Layout last = layout;
     const bool changed = ui::applyAction(UiAction::CycleSlot7Card, s, layout) == ui::ApplyResult::LayoutChanged;
     for (int slot = 0; slot < kSlotCount; ++slot) others = others && (slot == 6 || layout.card[slot] == last.card[slot]);
@@ -913,7 +913,7 @@ void checkCycleSlot7Card() {
   moved.card[2] = Card::Lofi;
   moved.card[6] = Card::Empty;
   check(ui::applyAction(UiAction::CycleSlot7Card, s, moved) == ui::ApplyResult::LayoutChanged &&
-            moved.card[2] == Card::Bloom && moved.card[6] == Card::Empty,
+            moved.card[2] == Card::Chatter && moved.card[6] == Card::Empty,
         "action: CycleSlot7Card cycles in the slot that holds the card, wherever it is");
 
   Layout none = defaultLayout();
@@ -925,7 +925,7 @@ void checkCycleSlot7Card() {
   // All three placed: every other card would repeat, so both candidates are refused.
   Layout all = defaultLayout();
   all.card[1] = Card::Lofi;
-  all.card[2] = Card::Bloom;
+  all.card[2] = Card::Chatter;
   const Layout allBefore = all;
   check(ui::applyAction(UiAction::CycleSlot7Card, s, all) == ui::ApplyResult::None && all == allBefore,
         "action: CycleSlot7Card changes nothing when each other card would repeat");
@@ -933,11 +933,11 @@ void checkCycleSlot7Card() {
   // Chatter already sits in slot 8, so the layout refuses it in slot 7 and the cycle passes it over. No
   // layout goes over a CPU line with the stress-run rows, so a repeat is the refusal that remains. The
   // expected cards follow layoutValid, not a fixed verdict.
-  Layout tight = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Crowd, Card::Slapback, Card::Distortion,
-                   Card::Gate, Card::Bloom}};
-  Layout withBloom = tight;
-  withBloom.card[6] = Card::Bloom;
-  check(layoutValid(tight).ok() && !layoutValid(withBloom).ok(),
+  Layout tight = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Mob, Card::Slapback, Card::Distortion,
+                   Card::Gate, Card::Chatter}};
+  Layout withChatter = tight;
+  withChatter.card[6] = Card::Chatter;
+  check(layoutValid(tight).ok() && !layoutValid(withChatter).ok(),
         "action: the layout fits with Gate in slot 7 and refuses a second Chatter");
   Layout atLofi = tight;
   atLofi.card[6] = Card::Lofi;
@@ -982,7 +982,7 @@ void checkLayoutAndCompose() {
   checkRecoverLayout();
   checkSettings();
   checkLayoutValid();
-  checkCrowdLayout();
+  checkMobLayout();
   checkTrackerCost();
   checkTrackerCostMobAndGrowl();
   checkTrackerCostFormantShift();
@@ -993,15 +993,15 @@ void checkLayoutAndCompose() {
   checkLayoutName();
   checkApplyAction();
   checkReverbSlot();
-  checkUnisonCrowdSlot();
-  checkSwapUnisonCrowd();
+  checkUnisonMobSlot();
+  checkSwapUnisonMob();
   checkPitchFormantSlot();
   checkSwapPitchFormant();
   checkGrowlSlot6();
   checkSlot7CardSlot();
   checkCycleSlot7Card();
   checkComposeToggles();
-  checkComposeCrowd();
+  checkComposeMob();
   checkComposeSlot3FormantShift();
   checkComposeSlot7Cards();
   checkComposeInto();

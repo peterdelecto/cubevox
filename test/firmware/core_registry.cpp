@@ -68,12 +68,12 @@ void checkCardTable() {
         "table: Autotune and Pitch Shift have an engine each, and Formant Shift and Apraxia share the Formant engine");
   check(engineOf(Card::ReverbSpring) == Engine::Reverb && engineOf(Card::ReverbChasm) == Engine::Reverb,
         "table: both reverb cards share the reverb engine");
-  check(engineOf(Card::Crowd) == Engine::Crowd && cardDesc(Card::Crowd).group == Group::Pitch,
-        "table: the Crowd card has its own engine and sits in the pitch group");
-  check(std::strcmp(cardDesc(Card::Crowd).id, "crowd") == 0 && std::strcmp(cardDesc(Card::Crowd).name, "Mob") == 0 &&
-            std::strcmp(knobDesc(Card::Crowd, 0)->name, "DIVERGE") == 0 &&
-            std::strcmp(knobDesc(Card::Crowd, 1)->name, "VOICES") == 0,
-        "table: the Crowd card reads DIVERGE then VOICES");
+  check(engineOf(Card::Mob) == Engine::Mob && cardDesc(Card::Mob).group == Group::Pitch,
+        "table: the Mob card has its own engine and sits in the pitch group");
+  check(std::strcmp(cardDesc(Card::Mob).id, "crowd") == 0 && std::strcmp(cardDesc(Card::Mob).name, "Mob") == 0 &&
+            std::strcmp(knobDesc(Card::Mob, 0)->name, "DIVERGE") == 0 &&
+            std::strcmp(knobDesc(Card::Mob, 1)->name, "VOICES") == 0,
+        "table: the Mob card reads DIVERGE then VOICES");
   check(kFadeHoldBlocks == kEngineCount - 1, "table: one silent block per engine after the swap block");
 }
 
@@ -87,14 +87,14 @@ void checkGroups() {
   }
   check(reverbs == 2, "two reverb-group cards: Spring and Chasm");
   check(pitch == 6 && cardDesc(Card::FormantFollower).group == Group::Pitch,
-        "autotune, pitch shift, formant shift, Apraxia, the crowd card and growl are the pitch group");
+        "autotune, pitch shift, formant shift, Apraxia, the mob card and growl are the pitch group");
 }
 
 // The amount knob (Mix, Amount, Depth, Drive, Range) sits on knob B, the lower pot of its slot, and each parameter
 // still reaches its own engine field through the knob it is listed on.
 void checkAmountKnobIsB() {
   const Card amountCards[] = {Card::Unison, Card::Slapback, Card::Distortion, Card::ReverbSpring, Card::ReverbChasm,
-                              Card::Crowd,  Card::FormantShift,  Card::Lofi,       Card::Bloom,       Card::FormantFollower,
+                              Card::Mob,  Card::FormantShift,  Card::Lofi,       Card::Chatter,       Card::FormantFollower,
                               Card::Growl};
   const auto isAmount = [](const char* name) {
     return std::strcmp(name, "Mix") == 0 || std::strcmp(name, "MIX") == 0 || std::strcmp(name, "AMOUNT") == 0 ||
@@ -120,12 +120,12 @@ void checkAmountKnobIsB() {
   check(std::fabs(p.reverb.mix - 0.7f) < 1e-6f, "amount: Spring Reverb knob B drives Mix");
   applyKnob(Card::ReverbChasm, 1, 0.4f, p);
   check(std::fabs(p.reverb.mix - 0.4f) < 1e-6f, "amount: Chasm Reverb knob B drives Mix");
-  applyKnob(Card::Crowd, 1, 7.0f, p);
-  check(p.crowd.voicesStep == 7 && std::fabs(p.crowd.width - cv::CrowdParams().width) < 1e-6f,
-        "amount: Crowd knob B drives the VOICES step and leaves DIVERGE alone");
-  applyKnob(Card::Crowd, 0, 0.3f, p);
-  check(std::fabs(p.crowd.width - 0.3f) < 1e-6f && p.crowd.voicesStep == 7,
-        "amount: Crowd knob A drives DIVERGE and leaves VOICES alone");
+  applyKnob(Card::Mob, 1, 7.0f, p);
+  check(p.mob.voicesStep == 7 && std::fabs(p.mob.width - cv::MobParams().width) < 1e-6f,
+        "amount: Mob knob B drives the VOICES step and leaves DIVERGE alone");
+  applyKnob(Card::Mob, 0, 0.3f, p);
+  check(std::fabs(p.mob.width - 0.3f) < 1e-6f && p.mob.voicesStep == 7,
+        "amount: Mob knob A drives DIVERGE and leaves VOICES alone");
   check(std::strcmp(knobDesc(Card::PitchShift, 1)->name, "Mix") == 0, "amount: Pitch Shift keeps Mix on knob B");
 }
 
@@ -158,10 +158,10 @@ float engineValue(Card c, int knob, const ChainParams& p) {
     case Card::Distortion: return knob == 0 ? p.distortion.tone : p.distortion.drive;
     case Card::ReverbSpring:
     case Card::ReverbChasm: return knob == 0 ? p.reverb.time : p.reverb.mix;
-    case Card::Crowd: return knob == 0 ? p.crowd.width : static_cast<float>(p.crowd.voicesStep);
+    case Card::Mob: return knob == 0 ? p.mob.width : static_cast<float>(p.mob.voicesStep);
     case Card::FormantShift: return knob == 0 ? static_cast<float>(p.pitchCards.formant.shiftSt) : p.pitchCards.formant.mix;
     case Card::Lofi: return knob == 0 ? p.lofi.tone : p.lofi.amount;
-    case Card::Bloom: return knob == 0 ? p.bloom.lengthMs : p.bloom.amount;
+    case Card::Chatter: return knob == 0 ? p.chatter.lengthMs : p.chatter.amount;
     case Card::FormantFollower: return knob == 0 ? p.follower.sensitivity : p.follower.rangeSt;
     case Card::Growl: return knob == 0 ? p.growl.growl : p.growl.mix;
     case Card::Empty:
@@ -295,7 +295,7 @@ void checkChainDefaults() {
   check(p.gate.thresholdDb == mid.gate.thresholdDb && std::fabs(g.releaseMs - mid.gate.tuning.releaseMs) < 1e-4f,
         "defaults: the Gate starts at its pots' middle, -40 dB and 70.7 ms");
   check(!p.gate.on && !p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on && !p.unison.on &&
-            !p.slapback.on && !p.distortion.on && !p.reverb.on && !p.crowd.on,
+            !p.slapback.on && !p.distortion.on && !p.reverb.on && !p.mob.on,
         "defaults: every other stage off");
   check(std::fabs(p.pitchCards.pitchShift.mix - 0.10f) < 1e-6f,
         "defaults: pitch shift at 10 % mix");
@@ -333,11 +333,11 @@ void checkToggles() {
   applyToggle(Card::Autotune, true, p);
   applyToggle(Card::PitchShift, false, p);
   check(p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on, "pitch toggles are independent");
-  applyToggle(Card::Crowd, true, p);
-  check(p.crowd.on && p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on,
-        "crowd toggle on sets its stage and leaves the pitch toggles alone");
-  applyToggle(Card::Crowd, false, p);
-  check(!p.crowd.on && p.pitchCards.autotune.on, "crowd toggle off clears its flag");
+  applyToggle(Card::Mob, true, p);
+  check(p.mob.on && p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on,
+        "mob toggle on sets its stage and leaves the pitch toggles alone");
+  applyToggle(Card::Mob, false, p);
+  check(!p.mob.on && p.pitchCards.autotune.on, "mob toggle off clears its flag");
 }
 
 void checkPlacement() {
@@ -401,54 +401,54 @@ void checkShownLabels() {
 }
 
 // The Mob card's knob A is DIVERGE, a percent. Knob B is VOICES, ten positions named 0 to 8 and MOB.
-void checkCrowdVoices() {
-  const KnobDesc& diverge = *knobDesc(Card::Crowd, 0);
+void checkMobVoices() {
+  const KnobDesc& diverge = *knobDesc(Card::Mob, 0);
   check(std::strcmp(diverge.name, "DIVERGE") == 0 && diverge.kind == KnobKind::Continuous,
-        "crowd: knob A is the continuous DIVERGE");
-  const KnobDesc& voices = *knobDesc(Card::Crowd, 1);
+        "mob: knob A is the continuous DIVERGE");
+  const KnobDesc& voices = *knobDesc(Card::Mob, 1);
   check(std::strcmp(voices.name, "VOICES") == 0 && voices.kind == KnobKind::Stepped && voices.positions == 10 &&
-            knobSteps(Card::Crowd, 1) == 10,
-        "crowd: knob B is VOICES with 10 positions");
+            knobSteps(Card::Mob, 1) == 10,
+        "mob: knob B is VOICES with 10 positions");
   const char* const names[10] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "MOB"};
   bool named = voices.labels != nullptr;
   for (int i = 0; named && i < 10; ++i) {
     named = std::strcmp(voices.labels[i], names[i]) == 0 && knobShown(voices, static_cast<float>(i)) == i &&
             shownText(voices, static_cast<float>(i)) == names[i];
   }
-  check(named, "crowd: VOICES reads 0 to 8 and MOB");
+  check(named, "mob: VOICES reads 0 to 8 and MOB");
   check(shownText(voices, 99.0f) == "MOB" && shownText(voices, -2.0f) == "0",
-        "crowd: a VOICES reading clamps to 0 and MOB");
+        "mob: a VOICES reading clamps to 0 and MOB");
 
   // Each step index reaches the engine as itself, and the top of the knob is MOB.
   bool reaches = true;
   for (int i = 0; i < 10; ++i) {
     ChainParams p;
-    applyKnob(Card::Crowd, 1, static_cast<float>(i), p);
-    reaches = reaches && p.crowd.voicesStep == i;
+    applyKnob(Card::Mob, 1, static_cast<float>(i), p);
+    reaches = reaches && p.mob.voicesStep == i;
   }
-  check(reaches, "crowd: each VOICES step reaches the engine as its index");
+  check(reaches, "mob: each VOICES step reaches the engine as its index");
   ChainParams top;
-  applyKnob(Card::Crowd, 1, 99.0f, top);
-  check(top.crowd.voicesStep == cv::kVoicesMob, "crowd: a VOICES reading past the top lands on MOB");
+  applyKnob(Card::Mob, 1, 99.0f, top);
+  check(top.mob.voicesStep == cv::kVoicesMob, "mob: a VOICES reading past the top lands on MOB");
 }
 
 // Formant Shift and the Formant follower, alternates for Pitch Shift in slot 3, and Lo-fi and Chatter, alternates for
-// Gate in slot 7. They sit after the Crowd card in the table, so every earlier id keeps its meaning in a
+// Gate in slot 7. They sit after the Mob card in the table, so every earlier id keeps its meaning in a
 // saved layout. Each row is the estimate in costs.h until the stress run replaces it.
 void checkAppendedCards() {
-  check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Crowd) == 10 && static_cast<int>(Card::FormantShift) == 11 &&
-            static_cast<int>(Card::Lofi) == 12 && static_cast<int>(Card::Bloom) == 13 &&
+  check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Mob) == 10 && static_cast<int>(Card::FormantShift) == 11 &&
+            static_cast<int>(Card::Lofi) == 12 && static_cast<int>(Card::Chatter) == 13 &&
             static_cast<int>(Card::FormantFollower) == 14 && static_cast<int>(Card::Growl) == 15 &&
             kCardCount == 16,
-        "appended cards: the table appends them after the Crowd card");
-  check(static_cast<int>(Engine::Crowd) == 9 && static_cast<int>(Engine::Lofi) == 10 && static_cast<int>(Engine::Bloom) == 11 &&
+        "appended cards: the table appends them after the Mob card");
+  check(static_cast<int>(Engine::Mob) == 9 && static_cast<int>(Engine::Lofi) == 10 && static_cast<int>(Engine::Chatter) == 11 &&
             static_cast<int>(Engine::Growl) == 12 &&
             kEngineCount == 13,
-        "appended cards: the engine list appends Lofi, Bloom (the Chatter card's engine) and Growl after the Crowd engine");
+        "appended cards: the engine list appends Lofi, Chatter (the Chatter card's engine) and Growl after the Mob engine");
   const auto sameRow = [](Card c, const costs::Cost& row) {
     return cardDesc(c).cost.avg == row.avg && cardDesc(c).cost.worst == row.worst && cardDesc(c).cost.measured == row.measured;
   };
-  check(sameRow(Card::FormantShift, costs::kFormantShift) && sameRow(Card::Lofi, costs::kLofi) && sameRow(Card::Bloom, costs::kBloom) &&
+  check(sameRow(Card::FormantShift, costs::kFormantShift) && sameRow(Card::Lofi, costs::kLofi) && sameRow(Card::Chatter, costs::kChatter) &&
             sameRow(Card::FormantFollower, costs::kFormantFollower),
         "appended cards: each registry row is its costs.h row");
 }
@@ -564,36 +564,36 @@ void checkLofiCard() {
         "lofi: TONE and AMOUNT drive their own fields, both as the pot position");
 }
 
-void checkBloomCard() {
-  const CardDesc& bloom = cardDesc(Card::Bloom);
-  check(std::strcmp(bloom.id, "bloom") == 0 && std::strcmp(bloom.name, "Chatter") == 0 && bloom.engine == Engine::Bloom &&
-            bloom.group == Group::None && bloom.knobCount == 2,
+void checkChatterCard() {
+  const CardDesc& chatter = cardDesc(Card::Chatter);
+  check(std::strcmp(chatter.id, "bloom") == 0 && std::strcmp(chatter.name, "Chatter") == 0 && chatter.engine == Engine::Chatter &&
+            chatter.group == Group::None && chatter.knobCount == 2,
         "chatter: id bloom, name Chatter, its own engine, no group");
-  const KnobDesc& length = *knobDesc(Card::Bloom, 0);
+  const KnobDesc& length = *knobDesc(Card::Chatter, 0);
   check(std::strcmp(length.name, "LENGTH") == 0 && length.kind == KnobKind::Continuous && length.curve == Curve::Log &&
             length.min == 20.0f && length.max == 3000.0f && std::strcmp(length.unit, "ms") == 0,
         "chatter: knob A is LENGTH, 20 to 3000 ms on a log curve");
-  check(std::strcmp(knobDesc(Card::Bloom, 1)->name, "AMOUNT") == 0 && std::strcmp(knobDesc(Card::Bloom, 1)->unit, "%") == 0,
+  check(std::strcmp(knobDesc(Card::Chatter, 1)->name, "AMOUNT") == 0 && std::strcmp(knobDesc(Card::Chatter, 1)->unit, "%") == 0,
         "chatter: knob B is AMOUNT, a percent");
 
   ChainParams p;
-  applyKnob(Card::Bloom, 0, 0.0f, p);
-  const float lengthLow = p.bloom.lengthMs;
-  applyKnob(Card::Bloom, 0, 1.0f, p);
-  const float lengthHigh = p.bloom.lengthMs;
-  applyKnob(Card::Bloom, 0, 0.5f, p);
+  applyKnob(Card::Chatter, 0, 0.0f, p);
+  const float lengthLow = p.chatter.lengthMs;
+  applyKnob(Card::Chatter, 0, 1.0f, p);
+  const float lengthHigh = p.chatter.lengthMs;
+  applyKnob(Card::Chatter, 0, 0.5f, p);
   check(std::fabs(lengthLow - 20.0f) < 1e-3f && std::fabs(lengthHigh - 3000.0f) < 1e-1f &&
-            std::fabs(p.bloom.lengthMs - std::sqrt(20.0f * 3000.0f)) < 1e-2f,
+            std::fabs(p.chatter.lengthMs - std::sqrt(20.0f * 3000.0f)) < 1e-2f,
         "chatter: LENGTH runs 20 to 3000 ms with its middle at the geometric mean");
-  applyKnob(Card::Bloom, 1, 0.65f, p);
-  check(std::fabs(p.bloom.amount - 0.65f) < 1e-6f && std::fabs(p.bloom.lengthMs - std::sqrt(20.0f * 3000.0f)) < 1e-2f,
+  applyKnob(Card::Chatter, 1, 0.65f, p);
+  check(std::fabs(p.chatter.amount - 0.65f) < 1e-6f && std::fabs(p.chatter.lengthMs - std::sqrt(20.0f * 3000.0f)) < 1e-2f,
         "chatter: AMOUNT drives the amount field and leaves LENGTH alone");
   check(shownText(length, 0.0f) == "20" && shownText(length, 1.0f) == "3000" && knobCells(length) == 4,
         "chatter: LENGTH reads 20 to 3000 in four cells");
 }
 
 // Growl, an alternate for Distortion in slot 6, sits in the pitch group with an engine of its own, and its
-// toggle keeps the pitch stage's ring and tracker running as the Crowd card's does.
+// toggle keeps the pitch stage's ring and tracker running as the Mob card's does.
 void checkGrowlCard() {
   const CardDesc& growl = cardDesc(Card::Growl);
   check(std::strcmp(growl.id, "growl") == 0 && std::strcmp(growl.name, "Deepthroat") == 0 && growl.engine == Engine::Growl &&
@@ -619,7 +619,7 @@ void checkGrowlCard() {
           "growl: GROWL 0 / 50 / 100 % gives rasp 0 / 0.40 / 0.80 and drive 0 / 0.325 / 0.65");
   }
   applyToggle(Card::Growl, true, p);
-  check(p.growl.on && !p.crowd.on && !p.distortion.on, "growl: its toggle turns the card on and nothing else");
+  check(p.growl.on && !p.mob.on && !p.distortion.on, "growl: its toggle turns the card on and nothing else");
   applyToggle(Card::Growl, false, p);
   check(!p.growl.on, "growl: and off again");
 }
@@ -629,26 +629,26 @@ void checkAppendedToggles() {
   // other pitch toggle.
   ChainParams t;
   applyToggle(Card::FormantShift, true, t);
-  check(t.pitchCards.formant.on && !t.pitchCards.autotune.on && !t.pitchCards.pitchShift.on && !t.crowd.on && !t.lofi.on &&
-            !t.bloom.on,
+  check(t.pitchCards.formant.on && !t.pitchCards.autotune.on && !t.pitchCards.pitchShift.on && !t.mob.on && !t.lofi.on &&
+            !t.chatter.on,
         "formant shift: its toggle sets formant.on and nothing else");
   applyToggle(Card::Lofi, true, t);
-  applyToggle(Card::Bloom, true, t);
-  check(t.lofi.on && t.bloom.on && t.pitchCards.formant.on, "lofi and chatter: each toggle sets its own on flag");
+  applyToggle(Card::Chatter, true, t);
+  check(t.lofi.on && t.chatter.on && t.pitchCards.formant.on, "lofi and chatter: each toggle sets its own on flag");
   applyToggle(Card::FormantShift, false, t);
-  check(!t.pitchCards.formant.on && t.lofi.on && t.bloom.on, "formant shift: its toggle off clears only its own flag");
+  check(!t.pitchCards.formant.on && t.lofi.on && t.chatter.on, "formant shift: its toggle off clears only its own flag");
 
   // The defaults before any card is applied: all three stages off.
   const ChainParams fresh;
-  check(!fresh.pitchCards.formant.on && !fresh.lofi.on && !fresh.bloom.on && !fresh.bloom.keyFromGate,
+  check(!fresh.pitchCards.formant.on && !fresh.lofi.on && !fresh.chatter.on && !fresh.chatter.keyFromGate,
         "defaults: Formant Shift, Lo-fi and Chatter off, and Chatter listens to its own input");
 
   // Placing the Input gate makes it the Chatter card's word key. Placing the card alone does not.
   ChainParams keyed;
-  applyPlacement(Card::Bloom, keyed);
-  check(!keyed.bloom.keyFromGate, "chatter: placing the card alone leaves it on its own detector");
+  applyPlacement(Card::Chatter, keyed);
+  check(!keyed.chatter.keyFromGate, "chatter: placing the card alone leaves it on its own detector");
   applyPlacement(Card::InputGate, keyed);
-  check(keyed.bloom.keyFromGate, "chatter: placing the Input gate makes its detector the word key");
+  check(keyed.chatter.keyFromGate, "chatter: placing the Input gate makes its detector the word key");
 }
 
 // The cells of a knob's number are fixed by its range. Each value fills all of them.
@@ -760,12 +760,12 @@ void checkRegistry() {
   checkPlacement();
   checkShownNumbers();
   checkShownLabels();
-  checkCrowdVoices();
+  checkMobVoices();
   checkAppendedCards();
   checkFormantShiftCard();
   checkApraxiaCard();
   checkLofiCard();
-  checkBloomCard();
+  checkChatterCard();
   checkGrowlCard();
   checkAppendedToggles();
   checkCells();

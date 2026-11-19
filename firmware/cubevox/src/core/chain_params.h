@@ -3,8 +3,8 @@
 
 #pragma once
 
-#include "engine/bloom.h"
-#include "engine/crowd.h"
+#include "engine/chatter.h"
+#include "engine/mob.h"
 #include "engine/distortion.h"
 #include "engine/formant_follower.h"
 #include "engine/gate.h"
@@ -20,14 +20,14 @@ struct ChainParams {
   cv::GateParams inputGate;
   cv::PitchCardParams pitchCards;  // Autotune, Pitch Shift and the Formant Shift card (pitchCards.formant)
   cv::FormantFollowerParams follower;  // placing Apraxia hands pitchCards.formant's SHIFT to its envelope
-  cv::CrowdParams crowd;
+  cv::MobParams mob;
   cv::UnisonParams unison;
   cv::SlapbackParams slapback;
   cv::DistortionParams distortion;
   cv::GrowlParams growl;
   cv::GateParams gate;
   cv::LofiParams lofi;
-  cv::BloomParams bloom;  // keyFromGate is set by placing the Input gate; runBloom passes the gate's state
+  cv::ChatterParams chatter;  // keyFromGate is set by placing the Input gate; runChatter passes the gate's state
   cv::ReverbParams reverb;
   cv::PolishParams eq;  // CLEANUP EQ: its front half runs ahead of slot 1, its back half after the last slot
 

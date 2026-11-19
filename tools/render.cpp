@@ -1,5 +1,5 @@
-// cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant + pitch shift + crowd +
-// unison + slapback + growl + distortion + gate + lofi + bloom + reverb, then the back half of CLEANUP EQ
+// cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant + pitch shift + mob +
+// unison + slapback + growl + distortion + gate + lofi + chatter + reverb, then the back half of CLEANUP EQ
 // and the output ceiling like the box, processed mono 48 kHz f32 WAV out.
 
 #include <cmath>
@@ -9,8 +9,8 @@
 
 #include "../third_party/miniaudio.h"
 #include "engine/autotune_fx.h"
-#include "engine/bloom.h"
-#include "engine/crowd.h"
+#include "engine/chatter.h"
+#include "engine/mob.h"
 #include "engine/distortion.h"
 #include "engine/formant_follower.h"
 #include "engine/formant_fx.h"
@@ -35,16 +35,16 @@ struct TuningField {
 struct RenderParams {
   bool inGateOn = false;
   bool gateOn = false;
-  bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant, crowd and growl cards
+  bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant, mob and growl cards
   bool formantOn = false;   // also true for Apraxia
   bool pitchShiftOn = false;
-  bool crowdOn = false;
+  bool mobOn = false;
   bool growlOn = false;
   bool unisonOn = false;
   bool slapOn = false;
   bool distOn = false;
   bool lofiOn = false;
-  bool bloomOn = false;
+  bool chatterOn = false;
   bool reverbOn = false;
   bool eqOn = true;
   bool ceilingStats = false;  // print the output ceiling's peaks after the render
@@ -54,13 +54,13 @@ struct RenderParams {
   cv::GateParams gate;
   cv::PitchCardParams pitchCards;
   cv::FormantFollowerParams follower;
-  cv::CrowdParams crowd;
+  cv::MobParams mob;
   cv::UnisonParams unison;
   cv::SlapbackParams slapback;
   cv::DistortionParams distortion;
   cv::GrowlParams growl;
   cv::LofiParams lofi;
-  cv::BloomParams bloom;
+  cv::ChatterParams chatter;
   cv::ReverbParams reverb;
   cv::PolishParams eq;
 };
@@ -76,7 +76,7 @@ int usage() {
                "       [--formant <-7..7>] [--fmix <0..1>]\n"
                "       [--follower <-12..12>, RANGE] [--sensitivity <0..1>] [--follower-drive <drive.wav>]\n"
                "       [--follower-shift <shift.wav>]\n"
-               "       [--crowd] [--width <0..1>] [--voices <0..9>]\n"
+               "       [--mob] [--width <0..1>] [--voices <0..9>]\n"
                "       [--slap <0..1>] [--drive <0..1>] [--tone <0..1>]\n"
                "       [--growl <0..1>, GROWL] [--gdrive <0..1>, the Growl card's DRIVE, default 0.5]\n"
                "       [--reverb spring|chasm] [--time <0..1>] [--mix <0..1>]\n"
@@ -96,17 +96,17 @@ int usage() {
                "  --follower-drive writes the card's drive, 0 to 1, and --follower-shift the voice's glided SHIFT at 1/12\n"
                "  of full scale a semitone (-12 st at -1, +12 st at +1), each as a mono WAV beside the render; the tuning\n"
                "  key decayMs sets the sweep's fall\n"
-               "  crowd runs only with --crowd; --width sets DIVERGE (default 1) and --voices the VOICES step, 0 to 8 copies or 9 for MOB (default 4)\n"
+               "  mob runs only with --mob; --width sets DIVERGE (default 1) and --voices the VOICES step, 0 to 8 copies or 9 for MOB (default 4)\n"
                "  unison runs only with --on 1 or --depth; slapback runs only with --slap\n"
                "  distortion runs only with --drive; reverb runs only with --reverb\n"
                "  growl runs with --growl or --gdrive (the other one defaults to 0.5) where slot 6 sits, after slapback; it\n"
                "  cuts its voice from a ring of its own input, which is also its dry path, and reads Autotune's tracker\n"
                "  with --autotune and a tracker of its own without it\n"
                "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where the gate sits\n"
-               "  at least one stage must run; order is eq front, ingate, autotune, formant, pitch shift, crowd, unison, slapback,\n"
+               "  at least one stage must run; order is eq front, ingate, autotune, formant, pitch shift, mob, unison, slapback,\n"
                "  growl, distortion,\n"
-               "  gate, lofi, bloom, reverb, eq back\n"
-               "  bloom, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
+               "  gate, lofi, chatter, reverb, eq back\n"
+               "  chatter, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
                "  word key is the input gate's open state, otherwise it listens to its own input; it cuts its slices from\n"
                "  its own input, which is also its dry path\n"
                "  the box's output ceiling, bit-exact below -2 dBFS, always runs after the last stage\n"
@@ -141,20 +141,20 @@ int usage() {
                "     eqDipQ eqPresenceQ (0.1..10) eqTrimDb (-12..12)\n"
                "     eqEssBandLoHz eqEssBandHiHz eqEssThresholdDb eqEssMaxCutDb eqEssReleaseMs eqEssNotchHz eqEssNotchQ\n"
                "     atTrimDb (-24..24) atGrainDelay fmTrimDb (-24..24, added to every entry of the SHIFT trim table)\n"
-               "     crowdVoiceDb (-24..0) crowdTrimDb crowdTrimBottomDb (-12..12) crowdFormantSt0..3 crowdPitchSt0..3\n"
-               "     (-12..12) crowdShelfDb0..3 (-12..12) crowdShelfHz crowdHpHz (20..21600) crowdDelayMs0..3 (%g..%d)\n"
-               "     crowdLagScale (0.5..2) crowdScatterMs (0..%g) crowdDriftCents (0..50) crowdMaxLagMs (0..%d)\n"
-               "     crowdWidthKnee (0.02..0.9) crowdWidthKneeFrac (0..1)\n"
-               "     crowdWidthLagBottom (0.2..1) crowdWidthLagMs (0..60)\n"
-               "     crowdLevelScatterDb (0..4) crowdContour0..3 (0.6..1.4)\n"
+               "     mobVoiceDb (-24..0) mobTrimDb mobTrimBottomDb (-12..12) mobFormantSt0..3 mobPitchSt0..3\n"
+               "     (-12..12) mobShelfDb0..3 (-12..12) mobShelfHz mobHpHz (20..21600) mobDelayMs0..3 (%g..%d)\n"
+               "     mobLagScale (0.5..2) mobScatterMs (0..%g) mobDriftCents (0..50) mobMaxLagMs (0..%d)\n"
+               "     mobWidthKnee (0.02..0.9) mobWidthKneeFrac (0..1)\n"
+               "     mobWidthLagBottom (0.2..1) mobWidthLagMs (0..60)\n"
+               "     mobLevelScatterDb (0..4) mobContour0..3 (0.6..1.4)\n"
                "     growlPitchSt growlFormantSt (-12..12) growlHardTop (0..32) growlThirdTop (0..1)\n"
                "     growlLowShelfHz growlPeakHz (20..21600) growlLowShelfDb growlPeakDb (-24..24)\n"
                "     growlDriveDb (0..48) growlMakeupSat (1..1000) growlRailSoft (0.01..1) growlRailAsym (0..0.5)\n"
                "     growlTrimDb (-24..24)\n"
                "     decayMs (10..2000, default 300), the time Apraxia's sweep takes to fall back to 0\n"
                "  every value must be finite, and a key outside its range is refused, whichever stage it belongs to\n"
-               "     bloomTrimDb (-24..24) bloomFirstCaptureMs (1..500) bloomSkipDb (-60..0)\n"
-               "     bloomDriveWord (0.1..20) bloomDriveBell (0..20) bloomDrift (0..0.2)\n"
+               "     chatterTrimDb (-24..24) chatterFirstCaptureMs (1..500) chatterSkipDb (-60..0)\n"
+               "     chatterDriveWord (0.1..20) chatterDriveBell (0..20) chatterDrift (0..0.2)\n"
                "     ingAttackMs ingHoldMs ingReleaseMs ingRangeDb ingKneeDb ingDetectorHpHz ingHysteresisDb\n"
                "     ingDetectorAttackMs ingDetectorReleaseMs\n"
                "     gtAttackMs gtHoldMs gtReleaseMs gtRangeDb gtKneeDb gtDetectorHpHz gtHysteresisDb\n"
@@ -165,8 +165,8 @@ int usage() {
                "     lofiDriveDb lofiHoldMaxHz lofiHoldMinHz lofiBitsMax lofiBitsMin lofiTrimDb\n"
                "     lofiMakeup<tone 0..4>_<amount 0..6> (dB, the makeup table by TONE 0, 25 ... 100 %% and the law's AMOUNT 0, 10 ... 60 %%)\n"
                "  --time and --mix are the panel's TIME and MIX positions for the selected reverb engine (default 0.5)\n",
-               static_cast<double>(cv::crowd_detail::kMinDelayMs), cv::kCrowdMaxLagMs,
-               static_cast<double>(cv::crowd_detail::kMaxScatterMs), cv::kCrowdMaxLagMs);
+               static_cast<double>(cv::mob_detail::kMinDelayMs), cv::kMobMaxLagMs,
+               static_cast<double>(cv::mob_detail::kMaxScatterMs), cv::kMobMaxLagMs);
   return 2;
 }
 
@@ -189,10 +189,10 @@ bool parsePair(const char* s, float* hz, float* db) {
 
 bool inside(float v, float lo, float hi) { return v >= lo && v <= hi; }
 
-// The Crowd card's per-copy keys, each inside the range the engine takes.
-bool crowdCopiesInRange(const cv::CrowdTuning& t) {
-  namespace cd = cv::crowd_detail;
-  constexpr float kTopLag = static_cast<float>(cv::kCrowdMaxLagMs);
+// The Mob card's per-copy keys, each inside the range the engine takes.
+bool mobCopiesInRange(const cv::MobTuning& t) {
+  namespace cd = cv::mob_detail;
+  constexpr float kTopLag = static_cast<float>(cv::kMobMaxLagMs);
   for (size_t v = 0; v < cd::kVoices; ++v) {
     if (!inside(t.pitchSt[v], -cd::kMaxOffsetSt, cd::kMaxOffsetSt)) return false;
     if (!inside(t.formantSt[v], -cd::kMaxOffsetSt, cd::kMaxOffsetSt)) return false;
@@ -203,15 +203,15 @@ bool crowdCopiesInRange(const cv::CrowdTuning& t) {
   return true;
 }
 
-// Every Crowd key refuses a value outside the range the engine clamps to, so a typo in a key does not
+// Every Mob key refuses a value outside the range the engine clamps to, so a typo in a key does not
 // pass for a setting.
-bool crowdTuningInRange(const cv::CrowdTuning& t) {
-  namespace cd = cv::crowd_detail;
-  return crowdCopiesInRange(t) && inside(t.voiceDb, cd::kMinVoiceDb, cd::kMaxVoiceDb) &&
+bool mobTuningInRange(const cv::MobTuning& t) {
+  namespace cd = cv::mob_detail;
+  return mobCopiesInRange(t) && inside(t.voiceDb, cd::kMinVoiceDb, cd::kMaxVoiceDb) &&
          inside(t.trimDb, -cd::kMaxTrimDb, cd::kMaxTrimDb) && inside(t.trimBottomDb, -cd::kMaxTrimDb, cd::kMaxTrimDb) &&
          inside(t.shelfHz, cv::kFilterMinHz, cv::kFilterMaxHz) && inside(t.hpHz, cv::kFilterMinHz, cv::kFilterMaxHz) &&
          inside(t.lagScale, cd::kMinLagScale, cd::kMaxLagScale) &&
-         inside(t.maxLagMs, 0.0f, static_cast<float>(cv::kCrowdMaxLagMs)) &&
+         inside(t.maxLagMs, 0.0f, static_cast<float>(cv::kMobMaxLagMs)) &&
          inside(t.scatterMs, 0.0f, cd::kMaxScatterMs) && inside(t.driftCents, 0.0f, cd::kMaxDriftCents) &&
          inside(t.levelScatterDb, 0.0f, cd::kMaxLevelScatterDb) &&
          inside(t.widthKnee, cd::kMinWidthKnee, cd::kMaxWidthKnee) &&
@@ -327,13 +327,13 @@ bool applyTuning(RenderParams& rp, const char* kv) {
   cv::PitchShiftTuning& ot = rp.pitchCards.pitchShift.tuning;
   cv::AutotuneTuning& at = rp.pitchCards.autotune.tuning;
   cv::FormantTuning& ft = rp.pitchCards.formant.tuning;
-  cv::CrowdTuning& ct = rp.crowd.tuning;
+  cv::MobTuning& ct = rp.mob.tuning;
   cv::GrowlTuning& grt = rp.growl.tuning;
   cv::PolishTuning& et = rp.eq.tuning;
   cv::GateTuning& ig = rp.inGate.tuning;
   cv::GateTuning& gt = rp.gate.tuning;
   cv::LofiTuning& lt = rp.lofi.tuning;
-  cv::BloomTuning& bt = rp.bloom.tuning;
+  cv::ChatterTuning& bt = rp.chatter.tuning;
   cv::FormantFollowerTuning& fft = rp.follower.tuning;
   float springSections = static_cast<float>(spr.chirpSections);
   const TuningField fields[] = {
@@ -346,25 +346,25 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       {"octGrainWindowMs", &ot.grainWindowMs},
       {"octTrimDb", &ot.trimDb},
       {"atTrimDb", &at.trimDb}, {"atGrainDelay", &at.grainDelay}, {"fmTrimDb", &ft.offsetDb},
-      {"crowdVoiceDb", &ct.voiceDb},              {"crowdTrimDb", &ct.trimDb},
-      {"crowdTrimBottomDb", &ct.trimBottomDb},
-      {"crowdFormantSt0", &ct.formantSt[0]},      {"crowdFormantSt1", &ct.formantSt[1]},
-      {"crowdFormantSt2", &ct.formantSt[2]},      {"crowdFormantSt3", &ct.formantSt[3]},
-      {"crowdPitchSt0", &ct.pitchSt[0]},          {"crowdPitchSt1", &ct.pitchSt[1]},
-      {"crowdPitchSt2", &ct.pitchSt[2]},          {"crowdPitchSt3", &ct.pitchSt[3]},
-      {"crowdShelfDb0", &ct.shelfDb[0]},          {"crowdShelfDb1", &ct.shelfDb[1]},
-      {"crowdShelfDb2", &ct.shelfDb[2]},          {"crowdShelfDb3", &ct.shelfDb[3]},
-      {"crowdShelfHz", &ct.shelfHz},
-      {"crowdDelayMs0", &ct.delayMs[0]},          {"crowdDelayMs1", &ct.delayMs[1]},
-      {"crowdDelayMs2", &ct.delayMs[2]},          {"crowdDelayMs3", &ct.delayMs[3]},
-      {"crowdLagScale", &ct.lagScale},
-      {"crowdScatterMs", &ct.scatterMs},          {"crowdDriftCents", &ct.driftCents},
-      {"crowdHpHz", &ct.hpHz},                    {"crowdMaxLagMs", &ct.maxLagMs},
-      {"crowdWidthKnee", &ct.widthKnee},          {"crowdWidthKneeFrac", &ct.widthKneeFrac},
-      {"crowdWidthLagBottom", &ct.widthLagBottom}, {"crowdWidthLagMs", &ct.widthLagMs},
-      {"crowdLevelScatterDb", &ct.levelScatterDb},
-      {"crowdContour0", &ct.contour[0]},          {"crowdContour1", &ct.contour[1]},
-      {"crowdContour2", &ct.contour[2]},          {"crowdContour3", &ct.contour[3]},
+      {"mobVoiceDb", &ct.voiceDb},              {"mobTrimDb", &ct.trimDb},
+      {"mobTrimBottomDb", &ct.trimBottomDb},
+      {"mobFormantSt0", &ct.formantSt[0]},      {"mobFormantSt1", &ct.formantSt[1]},
+      {"mobFormantSt2", &ct.formantSt[2]},      {"mobFormantSt3", &ct.formantSt[3]},
+      {"mobPitchSt0", &ct.pitchSt[0]},          {"mobPitchSt1", &ct.pitchSt[1]},
+      {"mobPitchSt2", &ct.pitchSt[2]},          {"mobPitchSt3", &ct.pitchSt[3]},
+      {"mobShelfDb0", &ct.shelfDb[0]},          {"mobShelfDb1", &ct.shelfDb[1]},
+      {"mobShelfDb2", &ct.shelfDb[2]},          {"mobShelfDb3", &ct.shelfDb[3]},
+      {"mobShelfHz", &ct.shelfHz},
+      {"mobDelayMs0", &ct.delayMs[0]},          {"mobDelayMs1", &ct.delayMs[1]},
+      {"mobDelayMs2", &ct.delayMs[2]},          {"mobDelayMs3", &ct.delayMs[3]},
+      {"mobLagScale", &ct.lagScale},
+      {"mobScatterMs", &ct.scatterMs},          {"mobDriftCents", &ct.driftCents},
+      {"mobHpHz", &ct.hpHz},                    {"mobMaxLagMs", &ct.maxLagMs},
+      {"mobWidthKnee", &ct.widthKnee},          {"mobWidthKneeFrac", &ct.widthKneeFrac},
+      {"mobWidthLagBottom", &ct.widthLagBottom}, {"mobWidthLagMs", &ct.widthLagMs},
+      {"mobLevelScatterDb", &ct.levelScatterDb},
+      {"mobContour0", &ct.contour[0]},          {"mobContour1", &ct.contour[1]},
+      {"mobContour2", &ct.contour[2]},          {"mobContour3", &ct.contour[3]},
       {"growlPitchSt", &grt.pitchSt},             {"growlFormantSt", &grt.formantSt},
       {"growlHardTop", &grt.hardTop},             {"growlThirdTop", &grt.thirdTop},
       {"growlLowShelfHz", &grt.lowShelfHz},       {"growlLowShelfDb", &grt.lowShelfDb},
@@ -426,10 +426,10 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       {"lofiDriveDb", &lt.driveDb},           {"lofiHoldMaxHz", &lt.holdMaxHz},
       {"lofiHoldMinHz", &lt.holdMinHz},       {"lofiBitsMax", &lt.bitsMax},
       {"lofiBitsMin", &lt.bitsMin},           {"lofiTrimDb", &lt.trimDb},
-      {"bloomTrimDb", &bt.trimDb},            {"bloomFirstCaptureMs", &bt.firstCaptureMs},
-      {"bloomSkipDb", &bt.skipDb},
-      {"bloomDriveWord", &bt.driveWord},      {"bloomDriveBell", &bt.driveBell},
-      {"bloomDrift", &bt.drift},
+      {"chatterTrimDb", &bt.trimDb},            {"chatterFirstCaptureMs", &bt.firstCaptureMs},
+      {"chatterSkipDb", &bt.skipDb},
+      {"chatterDriveWord", &bt.driveWord},      {"chatterDriveBell", &bt.driveBell},
+      {"chatterDrift", &bt.drift},
   };
   const char* eq = std::strchr(kv, '=');
   if (!eq) return false;
@@ -458,7 +458,7 @@ bool applyTuning(RenderParams& rp, const char* kv) {
     if (!inside(bt.firstCaptureMs, 1.0f, 500.0f) || !inside(bt.skipDb, -60.0f, 0.0f) || !inside(bt.trimDb, -24.0f, 24.0f) ||
         !inside(bt.driveWord, 0.1f, 20.0f) || !inside(bt.driveBell, 0.0f, 20.0f) || !inside(bt.drift, 0.0f, 0.2f))
       return false;
-    if (!crowdTuningInRange(ct) || !lofiTuningInRange(lt) || !growlTuningInRange(grt)) return false;
+    if (!mobTuningInRange(ct) || !lofiTuningInRange(lt) || !growlTuningInRange(grt)) return false;
     if (!slapbackTuningInRange(st) || !distortionTuningInRange(dt)) return false;
     if (!unisonTuningInRange(t) || !gateTuningInRange(ig) || !gateTuningInRange(gt)) return false;
     if (!cv::polishParamsInRange(rp.eq)) return false;
@@ -485,7 +485,7 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
   bool haveReverb = false;
   bool haveInGate = false;
   bool haveGate = false;
-  bool haveBloom = false;
+  bool haveChatter = false;
   bool haveKnobs = false;  // --time or --mix: the reverb takes the panel's positions through applyKnobs
   float time = 0.5f, mix = 0.5f;
   int positional = 0;
@@ -537,13 +537,13 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
         return false;
       haveGate = true;
     } else if (std::strcmp(a, "--amount") == 0 && i + 1 < argc) {
-      if (!parseFloat(argv[++i], &rp.bloom.amount) || rp.bloom.amount < 0.0f || rp.bloom.amount > 1.0f) return false;
-      haveBloom = true;
+      if (!parseFloat(argv[++i], &rp.chatter.amount) || rp.chatter.amount < 0.0f || rp.chatter.amount > 1.0f) return false;
+      haveChatter = true;
     } else if (std::strcmp(a, "--length") == 0 && i + 1 < argc) {
-      if (!parseFloat(argv[++i], &rp.bloom.lengthMs) || rp.bloom.lengthMs < cv::Bloom::kLengthMinMs ||
-          rp.bloom.lengthMs > cv::Bloom::kLengthMaxMs)
+      if (!parseFloat(argv[++i], &rp.chatter.lengthMs) || rp.chatter.lengthMs < cv::Chatter::kLengthMinMs ||
+          rp.chatter.lengthMs > cv::Chatter::kLengthMaxMs)
         return false;
-      haveBloom = true;
+      haveChatter = true;
     } else if (std::strcmp(a, "--ceiling-stats") == 0) {
       rp.ceilingStats = true;
     } else if (std::strcmp(a, "--cleanup-eq") == 0 && i + 1 < argc) {
@@ -614,17 +614,17 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
       rp.drivePath = argv[++i];
     } else if (std::strcmp(a, "--follower-shift") == 0 && i + 1 < argc) {
       rp.shiftPath = argv[++i];
-    } else if (std::strcmp(a, "--crowd") == 0) {
-      rp.crowdOn = true;
+    } else if (std::strcmp(a, "--mob") == 0) {
+      rp.mobOn = true;
     } else if (std::strcmp(a, "--width") == 0 && i + 1 < argc) {
-      if (!parseFloat(argv[++i], &rp.crowd.width) || rp.crowd.width < 0.0f || rp.crowd.width > 1.0f)
+      if (!parseFloat(argv[++i], &rp.mob.width) || rp.mob.width < 0.0f || rp.mob.width > 1.0f)
         return false;
     } else if (std::strcmp(a, "--voices") == 0 && i + 1 < argc) {
       float step = 0.0f;
       if (!parseFloat(argv[++i], &step) || step < 0.0f || step > static_cast<float>(cv::kVoicesMob) ||
           step != std::floor(step))
         return false;
-      rp.crowd.voicesStep = static_cast<uint8_t>(step);
+      rp.mob.voicesStep = static_cast<uint8_t>(step);
     } else if (std::strcmp(a, "--tuning") == 0) {
       int taken = 0;
       while (i + 1 < argc && argv[i + 1][0] != '-' && std::strchr(argv[i + 1], '=')) {
@@ -646,12 +646,12 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
     cv::applyKnobs(rp.reverb);
   }
   // Each pitch card runs only when asked for, in the order autotune, formant, pitch shift, so the formant
-  // engine sits directly behind Autotune and reads its tracker. The Crowd and Growl cards read Autotune's
+  // engine sits directly behind Autotune and reads its tracker. The Mob and Growl cards read Autotune's
   // tracker when Autotune runs and run a tracker of their own otherwise. Apraxia plays the formant voice,
   // so it switches that on too.
   op.on = havePitchShift;
   fp.on = haveFormant || rp.follower.placed;
-  rp.crowd.on = rp.crowdOn;
+  rp.mob.on = rp.mobOn;
   rp.growl.on = rp.growlOn;
   rp.autotuneOn = ap.on;
   rp.formantOn = fp.on;
@@ -671,11 +671,11 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
   rp.inGate.on = haveInGate;
   rp.gateOn = haveGate;
   rp.gate.on = haveGate;
-  rp.bloomOn = haveBloom;
-  rp.bloom.on = haveBloom;
-  rp.bloom.keyFromGate = haveInGate;
-  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.crowdOn || rp.unisonOn || rp.slapOn || rp.growlOn || rp.distOn || rp.lofiOn ||
-         rp.bloomOn ||
+  rp.chatterOn = haveChatter;
+  rp.chatter.on = haveChatter;
+  rp.chatter.keyFromGate = haveInGate;
+  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.mobOn || rp.unisonOn || rp.slapOn || rp.growlOn || rp.distOn || rp.lofiOn ||
+         rp.chatterOn ||
          rp.reverbOn ||
          rp.eqOn;
 }
@@ -741,13 +741,13 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   static cv::FormantFx formant;
   static cv::PitchShiftFx pitchShift;
   static cv::FormantFollower follower;
-  static cv::Crowd crowd;
+  static cv::Mob mob;
   static cv::Unison unison;
   static cv::Slapback slapback;
   static cv::Distortion distortion;
   static cv::Growl growl;
   static cv::Lofi lofi;
-  static cv::Bloom bloom;
+  static cv::Chatter chatter;
   static cv::Reverb reverb;
   static cv::Polish polish;
   inGate.reset();
@@ -756,13 +756,13 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   formant.reset();
   pitchShift.reset();
   follower.reset();
-  crowd.reset();
+  mob.reset();
   unison.reset();
   slapback.reset();
   distortion.reset();
   growl.reset();
   lofi.reset();
-  bloom.reset();
+  chatter.reset();
   reverb.reset();
   polish.reset();
 
@@ -790,16 +790,16 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
         next ^= 1;
       }
       cv::UpstreamPitch up;  // Autotune's tracker and what the cards since have put on the pitch and the audio
-      cv::CrowdPitch crowdPitch;
+      cv::MobPitch mobPitch;
       if (rp.autotuneOn) {
         cv::TrackerNeeds need;
-        need.run = rp.crowdOn || rp.growlOn || rp.formantOn;
+        need.run = rp.mobOn || rp.growlOn || rp.formantOn;
         need.fine = rp.formantOn;
-        need.outOfRange = rp.crowdOn || rp.formantOn;
-        if (rp.crowdOn) crowd.write(src, n);
+        need.outOfRange = rp.mobOn || rp.formantOn;
+        if (rp.mobOn) mob.write(src, n);
         autotune.process(src, scratch[next], n, rp.pitchCards.autotune, need);
         up = {&autotune.pitch(), autotune.correctionSemis(), autotune.outputLatency()};
-        crowdPitch = {up.result, up.shiftSemis};
+        mobPitch = {up.result, up.shiftSemis};
         src = scratch[next];
         next ^= 1;
       }
@@ -825,8 +825,8 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
         src = scratch[next];
         next ^= 1;
       }
-      if (rp.crowdOn) {
-        crowd.process(src, scratch[next], n, rp.crowd, crowdPitch);
+      if (rp.mobOn) {
+        mob.process(src, scratch[next], n, rp.mob, mobPitch);
         src = scratch[next];
         next ^= 1;
       }
@@ -860,8 +860,8 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
         src = scratch[next];
         next ^= 1;
       }
-      if (rp.bloomOn) {
-        bloom.process(src, scratch[next], n, rp.bloom, inGate.open());
+      if (rp.chatterOn) {
+        chatter.process(src, scratch[next], n, rp.chatter, inGate.open());
         src = scratch[next];
         next ^= 1;
       }

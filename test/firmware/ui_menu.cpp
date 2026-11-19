@@ -163,7 +163,7 @@ struct MenuRig {
 // The list rows, top to bottom (specs 2026-10-24-polish-design.md and 2026-11-10-comp-removal-design.md).
 // The list shows kVisible of them at a time and scrolls.
 enum Row {
-  kInput, kPitchFormant, kUnisonCrowd, kDistortionGrowl, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
+  kInput, kPitchFormant, kUnisonMob, kDistortionGrowl, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
   kBrightness, kDebug, kUpdate, kExit, kRowCount
 };
 constexpr int kVisible = 4;
@@ -345,7 +345,7 @@ void checkMenuListGeometry() {
   const Values all[] = {
       {kInput, {"OFF", "ON"}},
       {kPitchFormant, {"PITCH", "FORMANT", "APRAXIA"}},
-      {kUnisonCrowd, {"UNISON", "MOB"}},
+      {kUnisonMob, {"UNISON", "MOB"}},
       {kDistortionGrowl, {"DISTORTION", "DEEPTHROAT"}},
       {kSlot7Card, {"GATE", "LO-FI", "CHATTER"}},
       {kReverb, {"SPRING", "CHASM"}},
@@ -480,7 +480,7 @@ bool cursorRowIs(const Canvas& canvas, int r, int item, const char* value) {
   return listRowIs(canvas, r, kLabel[item], value, true);
 }
 
-// The Unison and Crowd row and the slot 7 row swap or cycle cards instead of flipping a value, so they
+// The Unison and Mob row and the slot 7 row swap or cycle cards instead of flipping a value, so they
 // have their own checks below. What a click on each of the eight rows that flip a value asks for, what
 // applying it reports, and the value the row shows once the click is applied and once a second click
 // undoes it. The Pitch Shift and Formant Shift row cycles three cards, so its second click moves on to APRAXIA;
@@ -694,7 +694,7 @@ void checkMenuPitchFormantClick() {
   // No layout goes over a CPU line with the stress-run rows, so the swap is refused in a layout the box
   // would not load either way: two reverb cards.
   MenuRig tight;
-  tight.layout = {{Card::InputGate, Card::ReverbSpring, Card::FormantShift, Card::Crowd, Card::Slapback, Card::Distortion,
+  tight.layout = {{Card::InputGate, Card::ReverbSpring, Card::FormantShift, Card::Mob, Card::Slapback, Card::Distortion,
                    Card::Unison, Card::ReverbChasm}};
   Layout pitchShift = tight.layout;
   pitchShift.card[kPitchShiftSlot] = Card::PitchShift;
@@ -732,22 +732,22 @@ void checkMenuPitchFormantClick() {
         "menu: a click on SLOT - on the Pitch Shift and Formant Shift row changes nothing");
 }
 
-// The Unison and Crowd row reads the layout, so its label follows the slot that holds the card and
+// The Unison and Mob row reads the layout, so its label follows the slot that holds the card and
 // its value follows the card. With neither card placed it reads SLOT - and UNISON, the default.
-void checkMenuUnisonCrowdValue() {
+void checkMenuUnisonMobValue() {
   struct Case {
     const char* name;
     Layout layout;
     const char* label;
     const char* value;
   };
-  Layout crowd = defaultLayout();
-  crowd.card[kUnisonSlot] = Card::Crowd;
+  Layout mob = defaultLayout();
+  mob.card[kUnisonSlot] = Card::Mob;
   Layout moved = defaultLayout();  // Unison in slot 1, with Empty where it was
   moved.card[0] = Card::Unison;
   moved.card[kUnisonSlot] = Card::Empty;
-  Layout movedCrowd = moved;
-  movedCrowd.card[0] = Card::Crowd;
+  Layout movedMob = moved;
+  movedMob.card[0] = Card::Mob;
   Layout last = defaultLayout();  // Unison in slot 8, where the reverb card was; never valid, the row still names the slot
   last.card[kUnisonSlot] = Card::Empty;
   last.card[kReverbSlot] = Card::Unison;
@@ -755,56 +755,56 @@ void checkMenuUnisonCrowdValue() {
   none.card[kUnisonSlot] = Card::Empty;
   const Case cases[] = {
       {"Unison in slot 4", defaultLayout(), "SLOT 4", "UNISON"},
-      {"Mob in slot 4", crowd, "SLOT 4", "MOB"},
+      {"Mob in slot 4", mob, "SLOT 4", "MOB"},
       {"Unison in slot 1", moved, "SLOT 1", "UNISON"},
-      {"Mob in slot 1", movedCrowd, "SLOT 1", "MOB"},
+      {"Mob in slot 1", movedMob, "SLOT 1", "MOB"},
       {"Unison in slot 8", last, "SLOT 8", "UNISON"},
       {"a layout with neither card", none, "SLOT -", "UNISON"},
   };
   for (const Case& c : cases) {
     MenuRig m;
     m.layout = c.layout;
-    m.openListAt(kUnisonCrowd);
+    m.openListAt(kUnisonMob);
     m.draw();
-    const std::string name = std::string("menu: the Unison and Crowd row reads ") + c.label + " " + c.value + " for " + c.name;
-    check(listRowIs(m.canvas, m.row(kUnisonCrowd), c.label, c.value, true), name.c_str());
+    const std::string name = std::string("menu: the Unison and Mob row reads ") + c.label + " " + c.value + " for " + c.name;
+    check(listRowIs(m.canvas, m.row(kUnisonMob), c.label, c.value, true), name.c_str());
   }
 }
 
 // The row repaints when only its label changes, which happens when the card moves to another slot
 // and keeps its kind.
-void checkMenuUnisonCrowdRedraw() {
+void checkMenuUnisonMobRedraw() {
   MenuRig m;
-  m.openListAt(kUnisonCrowd);
+  m.openListAt(kUnisonMob);
   m.draw();
   clearAllDirty(m.canvas);
   m.draw();
-  check(pagesClean(m.canvas), "menu: an unchanged Unison and Crowd row is not redrawn");
+  check(pagesClean(m.canvas), "menu: an unchanged Unison and Mob row is not redrawn");
   std::swap(m.layout.card[kUnisonSlot], m.layout.card[kUnisonSlot + 1]);  // Unison to slot 5, Echo to slot 4
   m.draw();
-  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kUnisonCrowd), "SLOT 5", "UNISON", true),
+  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kUnisonMob), "SLOT 5", "UNISON", true),
         "menu: moving Unison to slot 5 repaints the row with the new slot and the same value");
 }
 
-// A click on the Unison and Crowd row swaps the card in the slot that holds it and leaves every other
+// A click on the Unison and Mob row swaps the card in the slot that holds it and leaves every other
 // slot alone. Whether the other card is accepted follows layoutValid, so each expected layout is
-// derived from it and the checks hold under any cost row for Crowd.
-void checkMenuUnisonCrowdClick() {
+// derived from it and the checks hold under any cost row for Mob.
+void checkMenuUnisonMobClick() {
   const Layout start = defaultLayout();
   Layout swapped = start;
-  swapped.card[kUnisonSlot] = Card::Crowd;
+  swapped.card[kUnisonSlot] = Card::Mob;
   const bool fits = layoutValid(swapped).ok();
 
   MenuRig m;
-  m.openListAt(kUnisonCrowd);
+  m.openListAt(kUnisonMob);
   const UiAction a = m.step(0, true);
-  check(a == UiAction::SwapUnisonCrowd, "menu: a click on the Unison and Crowd row asks for the swap");
+  check(a == UiAction::SwapUnisonMob, "menu: a click on the Unison and Mob row asks for the swap");
   const ui::ApplyResult result = ui::applyAction(a, m.settings, m.layout);
   check(result == (fits ? ui::ApplyResult::LayoutChanged : ui::ApplyResult::None),
         "menu: the swap changes the layout when layoutValid accepts it and reports nothing when it does not");
   check(m.layout == (fits ? swapped : start), "menu: Unison becomes Mob in its slot with the other slots as they were, or stays");
   m.draw();
-  check(cursorRowIs(m.canvas, m.row(kUnisonCrowd), kUnisonCrowd, fits ? "MOB" : "UNISON"),
+  check(cursorRowIs(m.canvas, m.row(kUnisonMob), kUnisonMob, fits ? "MOB" : "UNISON"),
         "menu: the row shows the card the layout holds after the click");
   check(sameSettings(m.settings, Settings()), "menu: the swap touches no setting");
 
@@ -815,7 +815,7 @@ void checkMenuUnisonCrowdClick() {
   // Mob placed first: the click asks for Unison, which layoutValid decides.
   MenuRig mob;
   mob.layout = swapped;
-  mob.openListAt(kUnisonCrowd);
+  mob.openListAt(kUnisonMob);
   const bool unisonFits = layoutValid(start).ok();
   check(ui::applyAction(mob.step(0, true), mob.settings, mob.layout) ==
                 (unisonFits ? ui::ApplyResult::LayoutChanged : ui::ApplyResult::None) &&
@@ -827,10 +827,10 @@ void checkMenuUnisonCrowdClick() {
   moved.layout.card[0] = Card::Unison;
   moved.layout.card[kUnisonSlot] = Card::Empty;
   Layout movedNext = moved.layout;
-  movedNext.card[0] = Card::Crowd;
+  movedNext.card[0] = Card::Mob;
   const bool movedFits = layoutValid(movedNext).ok();
   const Layout movedBefore = moved.layout;
-  moved.openListAt(kUnisonCrowd);
+  moved.openListAt(kUnisonMob);
   check(ui::applyAction(moved.step(0, true), moved.settings, moved.layout) ==
                 (movedFits ? ui::ApplyResult::LayoutChanged : ui::ApplyResult::None) &&
             moved.layout == (movedFits ? movedNext : movedBefore),
@@ -838,27 +838,27 @@ void checkMenuUnisonCrowdClick() {
 
   // Both cards placed: the finder names the first slot and the other card would repeat, so layoutValid refuses.
   MenuRig both;
-  both.layout.card[1] = Card::Crowd;
-  both.openListAt(kUnisonCrowd);
+  both.layout.card[1] = Card::Mob;
+  both.openListAt(kUnisonMob);
   const Layout bothBefore = both.layout;
   check(ui::applyAction(both.step(0, true), both.settings, both.layout) == ui::ApplyResult::None && both.layout == bothBefore,
         "menu: with Unison and Mob both placed the click changes nothing");
 }
 
 // With neither card placed the row reads SLOT - and a click asks for the swap but changes nothing.
-void checkMenuUnisonCrowdNoSlot() {
+void checkMenuUnisonMobNoSlot() {
   MenuRig m;
   m.layout.card[kUnisonSlot] = Card::Empty;
-  m.openListAt(kUnisonCrowd);
+  m.openListAt(kUnisonMob);
   m.draw();
-  check(listRowIs(m.canvas, m.row(kUnisonCrowd), "SLOT -", "UNISON", true), "menu: the row reads SLOT - with no card to swap");
+  check(listRowIs(m.canvas, m.row(kUnisonMob), "SLOT -", "UNISON", true), "menu: the row reads SLOT - with no card to swap");
   const Layout before = m.layout;
   const UiAction a = m.step(0, true);
-  check(a == UiAction::SwapUnisonCrowd && ui::applyAction(a, m.settings, m.layout) == ui::ApplyResult::None &&
+  check(a == UiAction::SwapUnisonMob && ui::applyAction(a, m.settings, m.layout) == ui::ApplyResult::None &&
             m.layout == before && sameSettings(m.settings, Settings()),
         "menu: a click on SLOT - changes nothing");
   m.draw();
-  check(listRowIs(m.canvas, m.row(kUnisonCrowd), "SLOT -", "UNISON", true), "menu: the row still reads SLOT - after the click");
+  check(listRowIs(m.canvas, m.row(kUnisonMob), "SLOT -", "UNISON", true), "menu: the row still reads SLOT - after the click");
 }
 
 // The slot 7 row reads the layout, so its label follows the slot that holds Gate, Formant Shift, Lo-fi or
@@ -876,14 +876,14 @@ void checkMenuSlot7Value() {
     return l;
   };
   Layout moved = defaultLayout();  // Chatter in slot 1, with Empty where Gate was
-  moved.card[0] = Card::Bloom;
+  moved.card[0] = Card::Chatter;
   moved.card[kSlot7Slot] = Card::Empty;
   Layout none = defaultLayout();
   none.card[kSlot7Slot] = Card::Empty;
   const Case cases[] = {
       {"Gate in slot 7", defaultLayout(), "SLOT 7", "GATE"},
       {"Lo-fi in slot 7", with(Card::Lofi), "SLOT 7", "LO-FI"},
-      {"Chatter in slot 7", with(Card::Bloom), "SLOT 7", "CHATTER"},
+      {"Chatter in slot 7", with(Card::Chatter), "SLOT 7", "CHATTER"},
       {"Chatter in slot 1", moved, "SLOT 1", "CHATTER"},
       {"Formant Shift in slot 7, which is no slot 7 card", with(Card::FormantShift), "SLOT -", "GATE"},
       {"a layout with none of the three", none, "SLOT -", "GATE"},
@@ -913,7 +913,7 @@ void checkMenuSlot7Redraw() {
   check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kSlot7Card), "SLOT 6", "GATE", true),
         "menu: moving Gate to slot 6 repaints the row with the new slot and the same value");
   clearAllDirty(m.canvas);
-  m.layout.card[kSlot7Slot - 1] = Card::Bloom;
+  m.layout.card[kSlot7Slot - 1] = Card::Chatter;
   m.draw();
   check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kSlot7Card), "SLOT 6", "CHATTER", true),
         "menu: a new card in the same slot repaints the row with the new value");
@@ -923,7 +923,7 @@ void checkMenuSlot7Redraw() {
 // with every other slot and setting as they were, and the row shows each card. The layout with each card
 // survives a save and a reload.
 void checkMenuSlot7Click() {
-  const Card order[] = {Card::Lofi, Card::Bloom, Card::Gate};
+  const Card order[] = {Card::Lofi, Card::Chatter, Card::Gate};
   const char* const values[] = {"LO-FI", "CHATTER", "GATE"};
   MenuRig m;
   m.openListAt(kSlot7Card);
@@ -949,11 +949,11 @@ void checkMenuSlot7Click() {
   // second one, and the click on Lo-fi lands on Gate. No layout goes over a CPU line with the
   // stress-run rows, so a repeat is the refusal that remains.
   MenuRig tight;
-  tight.layout = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Crowd, Card::Slapback, Card::Distortion,
-                   Card::Lofi, Card::Bloom}};
-  Layout bloom = tight.layout;
-  bloom.card[kSlot7Slot] = Card::Bloom;
-  check(layoutValid(tight.layout).ok() && !layoutValid(bloom).ok(), "menu: the layout fits with Lo-fi and refuses a second Chatter");
+  tight.layout = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Mob, Card::Slapback, Card::Distortion,
+                   Card::Lofi, Card::Chatter}};
+  Layout chatter = tight.layout;
+  chatter.card[kSlot7Slot] = Card::Chatter;
+  check(layoutValid(tight.layout).ok() && !layoutValid(chatter).ok(), "menu: the layout fits with Lo-fi and refuses a second Chatter");
   tight.openListAt(kSlot7Card);
   check(ui::applyAction(tight.step(0, true), tight.settings, tight.layout) == ui::ApplyResult::LayoutChanged &&
             tight.layout.card[kSlot7Slot] == Card::Gate,
@@ -1060,7 +1060,7 @@ void checkMenuSlotRowsInSlotOrder() {
     SwapSlot family;
   };
   const Row rows[] = {{"SLOT 3", "SPRING", UiAction::SwapReverb, kPitchShiftSlot, SwapSlot::Reverb},
-                      {"SLOT 4", "UNISON", UiAction::SwapUnisonCrowd, kUnisonSlot, SwapSlot::UnisonMob},
+                      {"SLOT 4", "UNISON", UiAction::SwapUnisonMob, kUnisonSlot, SwapSlot::UnisonMob},
                       {"SLOT 7", "GATE", UiAction::CycleSlot7Card, kSlot7Slot, SwapSlot::Slot7},
                       {"SLOT 8", "PITCH",UiAction::SwapPitchFormant, kReverbSlot, SwapSlot::PitchFormant},
                       {"SLOT -", "DISTORTION", UiAction::SwapDistortionGrowl, -1, SwapSlot::DistortionDeepthroat}};
@@ -1477,11 +1477,11 @@ void checkScreenshots() {
   check(listRows, "screens: menu rows");
   writePgm(m.canvas, "oled-menu.pgm");
 
-  // The first page with the cursor on the Unison and Crowd row, once with each card.
+  // The first page with the cursor on the Unison and Mob row, once with each card.
   MenuRig unison;
-  unison.openListAt(kUnisonCrowd);
+  unison.openListAt(kUnisonMob);
   unison.draw();
-  check(cursorRowIs(unison.canvas, kUnisonCrowd, kUnisonCrowd, "UNISON") &&
+  check(cursorRowIs(unison.canvas, kUnisonMob, kUnisonMob, "UNISON") &&
             listRowIs(unison.canvas, kInput, kLabel[kInput], kDefaultValue[kInput]) &&
             listRowIs(unison.canvas, kPitchFormant, kLabel[kPitchFormant], kDefaultValue[kPitchFormant]),
         "screens: menu rows with the cursor on SLOT 4 UNISON");
@@ -1495,20 +1495,20 @@ void checkScreenshots() {
     pitchShift.draw();
     check(cursorRowIs(pitchShift.canvas, kPitchFormant, kPitchFormant, formant ? "FORMANT" : "PITCH") &&
               listRowIs(pitchShift.canvas, kInput, kLabel[kInput], kDefaultValue[kInput]) &&
-              listRowIs(pitchShift.canvas, kUnisonCrowd, kLabel[kUnisonCrowd], kDefaultValue[kUnisonCrowd]),
+              listRowIs(pitchShift.canvas, kUnisonMob, kLabel[kUnisonMob], kDefaultValue[kUnisonMob]),
           formant ? "screens: menu rows with the cursor on SLOT 3 FORMANT" : "screens: menu rows with the cursor on SLOT 3 PITCH");
     writePgm(pitchShift.canvas, formant ? "oled-menu-formant.pgm" : "oled-menu-pitch-shift.pgm");
   }
 
   MenuRig mob;
-  mob.layout.card[kUnisonSlot] = Card::Crowd;
-  mob.openListAt(kUnisonCrowd);
+  mob.layout.card[kUnisonSlot] = Card::Mob;
+  mob.openListAt(kUnisonMob);
   mob.draw();
-  check(cursorRowIs(mob.canvas, kUnisonCrowd, kUnisonCrowd, "MOB"), "screens: menu rows with the cursor on SLOT 4 MOB");
+  check(cursorRowIs(mob.canvas, kUnisonMob, kUnisonMob, "MOB"), "screens: menu rows with the cursor on SLOT 4 MOB");
   writePgm(mob.canvas, "oled-menu-mob.pgm");
 
   // The slot 6 row with the cursor on it, once for each of its two cards. The window has scrolled one
-  // row, so the cursor sits on the last visible row and the Unison and Crowd row above it.
+  // row, so the cursor sits on the last visible row and the Unison and Mob row above it.
   for (const Card card : {Card::Distortion, Card::Growl}) {
     MenuRig slot6;
     slot6.layout.card[kSlot6Slot] = card;
@@ -1516,7 +1516,7 @@ void checkScreenshots() {
     slot6.draw();
     const char* value = card == Card::Growl ? "DEEPTHROAT" : "DISTORTION";
     check(cursorRowIs(slot6.canvas, rowOnScreen(kDistortionGrowl), kDistortionGrowl, value) &&
-              listRowIs(slot6.canvas, rowOnScreen(kDistortionGrowl) - 1, kLabel[kUnisonCrowd], kDefaultValue[kUnisonCrowd]),
+              listRowIs(slot6.canvas, rowOnScreen(kDistortionGrowl) - 1, kLabel[kUnisonMob], kDefaultValue[kUnisonMob]),
           (std::string("screens: menu rows with the cursor on SLOT 6 ") + value).c_str());
   }
 
@@ -1528,7 +1528,7 @@ void checkScreenshots() {
     const char* file;
   } slot7Shots[] = {{Card::Gate, "GATE", "oled-menu-slot7-gate.pgm"},
                     {Card::Lofi, "LO-FI", "oled-menu-slot7-lofi.pgm"},
-                    {Card::Bloom, "CHATTER", "oled-menu-slot7-chatter.pgm"}};
+                    {Card::Chatter, "CHATTER", "oled-menu-slot7-chatter.pgm"}};
   for (const auto& shot : slot7Shots) {
     MenuRig slot7;
     slot7.layout.card[kSlot7Slot] = shot.card;
@@ -1610,10 +1610,10 @@ void checkMenu() {
   checkMenuPitchFormantValue();
   checkMenuPitchFormantRedraw();
   checkMenuPitchFormantClick();
-  checkMenuUnisonCrowdValue();
-  checkMenuUnisonCrowdRedraw();
-  checkMenuUnisonCrowdClick();
-  checkMenuUnisonCrowdNoSlot();
+  checkMenuUnisonMobValue();
+  checkMenuUnisonMobRedraw();
+  checkMenuUnisonMobClick();
+  checkMenuUnisonMobNoSlot();
   checkMenuSlot7Value();
   checkMenuSlot7Redraw();
   checkMenuSlot7Click();

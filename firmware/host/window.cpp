@@ -367,9 +367,9 @@ void drawTopBand(Frame& f) {
 // has GATE and LO-FI side by side over CHATTER, the slot 4 switch UNISON and MOB side by side, the slot
 // 6 switch DISTORTION over DEEPTHROAT, and the slot 3 switch stacks PITCH, FORMANT and APRAXIA.
 constexpr std::array<GridCell, 3> kSlot7Cells = {{{"GATE", 0.0f, 0, 0.5f}, {"LO-FI", 0.5f, 0, 0.5f}, {"CHATTER", 0.0f, 1, 1.0f}}};
-constexpr std::array<Card, 3> kSlot7Cards = {Card::Gate, Card::Lofi, Card::Bloom};
+constexpr std::array<Card, 3> kSlot7Cards = {Card::Gate, Card::Lofi, Card::Chatter};
 constexpr std::array<GridCell, 2> kSlot4Cells = {{{"UNISON", 0.0f, 0, 0.5f}, {"MOB", 0.5f, 0, 0.5f}}};
-constexpr std::array<Card, 2> kSlot4Cards = {Card::Unison, Card::Crowd};
+constexpr std::array<Card, 2> kSlot4Cards = {Card::Unison, Card::Mob};
 constexpr std::array<GridCell, 2> kSlot6Cells = {{{"DISTORTION", 0.0f, 0, 1.0f}, {"DEEPTHROAT", 0.0f, 1, 1.0f}}};
 constexpr std::array<Card, 2> kSlot6Cards = {Card::Distortion, Card::Growl};
 constexpr std::array<GridCell, 2> kSlot8Cells = {{{"SPRING", 0.0f, 0, 0.5f}, {"CHASM", 0.5f, 0, 0.5f}}};
@@ -406,7 +406,7 @@ void drawSwapSwitch(Frame& f, int slot, ImVec2 topLeft) {
     const int picked =
         segmentedGrid(f, "slot6Card", stackTop, kColInnerW, kStackRowH, kSlot6Cells, activeCell(kSlot6Cards, card));
     if (picked >= 0) f.box.pickSlot6Card(kSlot6Cards[static_cast<size_t>(picked)]);
-  } else if (slot == unisonCrowdSlot(layout)) {
+  } else if (slot == unisonMobSlot(layout)) {
     const int picked =
         segmentedGrid(f, "slot4Card", topLeft, kColInnerW, kSegH, kSlot4Cells, activeCell(kSlot4Cards, card));
     if (picked >= 0) f.box.pickSlot4Card(kSlot4Cards[static_cast<size_t>(picked)]);

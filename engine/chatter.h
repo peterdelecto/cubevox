@@ -10,7 +10,7 @@
 #include "engine/fastmath.h"
 #include "engine/smooth.h"
 
-// The engine behind the Chatter card (code id bloom). While a word lasts, short slices of the voice loop
+// The engine behind the Chatter card (string id bloom). While a word lasts, short slices of the voice loop
 // under it. Each slice plays twice, then the next cut splices in at the slice boundary. When the word
 // ends, its last good slice keeps repeating and fades over LENGTH, gritty in the middle and clean at
 // the end (spec 2026-11-01-bloom-design, sections 14 to 17).
@@ -33,7 +33,7 @@
 namespace cv {
 
 // The values a bench or a listen may change. Everything else the engine fixes in constants.
-struct BloomTuning {
+struct ChatterTuning {
   // Level of the wet path alone, the slices and the tail. The dry passes at unity at every AMOUNT, and
   // AMOUNT at the bottom of its travel adds no wet. At the default setting this puts the three sample
   // clips at +0.20 to +0.33 dB RMS over the input, with the Input gate key and with the own key.
@@ -51,15 +51,15 @@ struct BloomTuning {
   float drift = 0.03f;
 };
 
-struct BloomParams {
+struct ChatterParams {
   bool on = true;
   float lengthMs = 300.0f;   // panel LENGTH, 20..3000
   float amount = 0.5f;       // panel AMOUNT, 0..1
   bool keyFromGate = false;  // false makes the engine listen to its own input
-  BloomTuning tuning;
+  ChatterTuning tuning;
 };
 
-class Bloom {
+class Chatter {
  public:
   static constexpr int kSlices = 3;                          // the loop, the capture, the fading tail
   static constexpr int kSliceMax = static_cast<int>(80.0f * kSmpPerMs);  // 80 ms, 3,840 samples
@@ -89,15 +89,15 @@ class Bloom {
   }
 
   // Cuts its slices from `in`, which is also the dry path. The chain calls this form.
-  void process(const float* in, float* out, int n, const BloomParams& p, bool keyOpen = false) {
+  void process(const float* in, float* out, int n, const ChatterParams& p, bool keyOpen = false) {
     process(in, in, out, n, p, keyOpen);
   }
 
   // `in` is the dry path and the own key's input. `src` is the signal the slices are cut from, time-aligned
-  // with `in`. Only bloom_test calls this form, to drive the dry and the slices apart.
+  // with `in`. Only chatter_test calls this form, to drive the dry and the slices apart.
   // `keyOpen` is the Input gate's detector state for this call and
   // counts only when `p.keyFromGate` is set. Any n; `out` may be `in`.
-  void process(const float* in, const float* src, float* out, int n, const BloomParams& p, bool keyOpen = false) {
+  void process(const float* in, const float* src, float* out, int n, const ChatterParams& p, bool keyOpen = false) {
     const float lengthMs = clampf(p.lengthMs, kLengthMinMs, kLengthMaxMs);
     prepare(p.tuning, lengthMs);
     const Law law = lawFor(p, lengthMs);
@@ -127,7 +127,7 @@ class Bloom {
     return false;
   }
 
-  // The accessors below report the engine's state to bloom_test and core_chain_run. The firmware
+  // The accessors below report the engine's state to chatter_test and core_chain_run. The firmware
   // does not call them.
 
   // Starts the sample clock at `clock` instead of 0, so a test can run the engine across the wrap
@@ -280,7 +280,7 @@ class Bloom {
     float prev0;
     uint32_t clock0;
     const Law* law;
-    const BloomTuning* tune;
+    const ChatterTuning* tune;
   };
 
   // Where a voice stores its wet: `base + y * gain` goes to `dst`, and `base` steps by `step` a sample.
@@ -342,7 +342,7 @@ class Bloom {
     return v.on && v.slice >= 0 ? slice_[static_cast<size_t>(v.slice)] : Slice{};
   }
 
-  Law lawFor(const BloomParams& p, float lengthMs) {
+  Law lawFor(const ChatterParams& p, float lengthMs) {
     const float amount = smooth::clamp01(p.amount);
     if (amount != wetAmount_) {
       wet_ = amount > 0.0f ? kWetHi * exp2Fast(kWetExp * log2Fast(amount > 1e-12f ? amount : 1e-12f)) : 0.0f;
@@ -365,7 +365,7 @@ class Bloom {
 
   // Coefficients that follow the tuning and LENGTH. The constants' own are set once after a reset; the
   // ones that need libm run when their inputs change.
-  void prepare(const BloomTuning& t, float lengthMs) {
+  void prepare(const ChatterTuning& t, float lengthMs) {
     if (!prepared_) {
       openLin_ = dbToGainFast(kOwnOpenDb);
       closeLin_ = dbToGainFast(kOwnOpenDb - kOwnHysteresisDb);
@@ -396,7 +396,7 @@ class Bloom {
     prepared_ = true;
   }
 
-  void runChunk(const float* in, const float* src, float* out, int m, const BloomParams& p, const Law& law, bool keyOpen) {
+  void runChunk(const float* in, const float* src, float* out, int m, const ChatterParams& p, const Law& law, bool keyOpen) {
     if (law.target == 0.0f && wl_ == 0.0f) {
       for (int i = 0; i < m; ++i) out[i] = in[i];
       if (running_) closeAll();
@@ -889,7 +889,7 @@ class Bloom {
     return v.prevOn && (v.fadeStep > 0.0f || k != kWord || v.pos >= kFadeSmp);
   }
 
-  Lane laneOf(const Voice& v, const BloomTuning& t) const {
+  Lane laneOf(const Voice& v, const ChatterTuning& t) const {
     return {data_[static_cast<size_t>(v.slice)].data(), v.len, v.pos, v.gain, v.life, v.fadeStep, driveOf(v.life, t), t.driveWord, t.driveBell, aTail_, aEnd_,
             v.prevOn ? data_[static_cast<size_t>(v.prev)].data() : nullptr, v.prevLen, v.prevPos};
   }
@@ -1193,7 +1193,7 @@ class Bloom {
   }
 
   // Overdrive scale for a voice of this life: the word's, with the bell the tail's middle adds.
-  static CV_INLINE float driveOf(float life, const BloomTuning& t) {
+  static CV_INLINE float driveOf(float life, const ChatterTuning& t) {
     const float bell = 4.0f * life * (1.0f - life);
     return t.driveWord + t.driveBell * bell;
   }

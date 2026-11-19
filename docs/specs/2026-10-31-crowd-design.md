@@ -6,7 +6,7 @@ there, with the commit that holds each thing that was built and then removed.
 
 Since 2026-11-05 Mob has a ring and a tracker of its own (`2026-11-05-pitch-split-design.md`). With an
 Autotune slot ahead, that slot writes Autotune's input into Mob's ring each block, keeps its tracker running
-for Mob, and Mob reads the tracker and Autotune's correction through `CrowdPitch`. With none ahead, Mob writes
+for Mob, and Mob reads the tracker and Autotune's correction through `MobPitch`. With none ahead, Mob writes
 its own input and runs its own tracker. `PitchFx`, `PitchFxParams::crowdOn` and the pitch stage's `ring()` and
 `head()` named below are gone. Mob is the one card exempt from the chain-order rule.
 
@@ -19,7 +19,7 @@ a rename pass. The menu row after REVERB swaps the slot that holds Unison or Mob
 slot carried the tracker at 47.5k; zero late, overrun or dry blocks. The stress run of the same
 day (`2026-11-01-stress-bench-design.md`, all slots forced on, knobs at top then WIDTH and VOICES
 swept) put the lowest run worst at 15.6 % in the default layout with Mob for Unison and 15.9 %
-with Chasm as well, so the row is `kCrowd{13, 16, true}` from v2.00.83: mean from knobs at top,
+with Chasm as well, so the row is `kMob{13, 16, true}` from v2.00.83: mean from knobs at top,
 worst from the sweeps. That layout sums to 72 % mean and 84 % worst against the 75 / 95 lines,
 and the menu's swap to Mob goes through.
 
@@ -81,7 +81,7 @@ The engine clamps every tuning value to its range, and the render tool refuses a
    copy carries the four-copy gain over √2 (`kCopyGain`), so the crowd's power at each VOICES
    position is the four-copy card's. With the listed offsets the raised copy of copy 0 (−1.75 st)
    sits on the lead's pitch and the raised copy of copy 3 (+1 st) sits on copy 1's (+2.75 st); the
-   owner heard both and kept 1.75 st. The ring grows to 225 ms (`kCrowdMaxLagMs`), 51,024 B, for
+   owner heard both and kept 1.75 st. The ring grows to 225 ms (`kMobMaxLagMs`), 51,024 B, for
    a raised copy 75 ms behind a tuned copy at the 150 ms ceiling.
 6. The defaults are the owner's working set, tuned by ear in the emulator on 2026-10-31 (Interface
    below). The firmware never sets the tuning; the box runs the struct's defaults.
@@ -134,7 +134,7 @@ knob with no decimals. VOICES is a stepped knob with named positions, as Autotun
    Octave and the reverb MIX do. A copy whose ramped gain sits at 0 is reset and does not tick, so one
    pair costs a quarter of eight plus the fixed part. The live copies render first and mix four at
    a time, the crowd sum and both shelf sums held in registers.
-6. Solo, `CrowdParams::solo`, a bit per copy, is an emulator tuning hook. A soloed copy sits fully
+6. Solo, `MobParams::solo`, a bit per copy, is an emulator tuning hook. A soloed copy sits fully
    faded in and the others are silent whatever VOICES says; the lead follows from the soloed power.
    The firmware never sets it.
 
@@ -149,7 +149,7 @@ little bit more time spread between voices, maybe adding 20 ms to the max."
 WIDTH scales the pitch offset, the formant offset, the drift and the contour of every copy, and it
 stretches the lags. One shape f(w) is linear between three points. The formant offsets take f(w)
 whole. The pitch offsets, the drift and the contour deviation take fp(w) = f(w) × 2/3, the constant
-`kWidthPitchTop` in `engine/crowd.h`. Per copy and per block, copy v's pitch offset in semitones is
+`kWidthPitchTop` in `engine/mob.h`. Per copy and per block, copy v's pitch offset in semitones is
 pitchSt[v] × fp(w) and its formant offset is formantSt[v] × f(w).
 
 | Point | f (formant factor) | fp (pitch, drift and contour factor) |
@@ -190,7 +190,7 @@ knob and each copy takes the new lag at its next gap (Lag law below). `widthLagB
 Tuned copy v's lag target is delayMs[v] × `lagScale` (1.2) × m(w), capped at `maxLagMs` (150 ms)
 and floored at the voice's own minimum (1.5 periods plus 4 samples, 21.5 ms at the lowest period).
 Raised copy v + 4's target is tuned copy v's target plus 75 ms (`kRaisedLagMs`), before scatter,
-capped at `kCrowdMaxLagMs` (225 ms), the lag the ring was sized for. Only WIDTH moves them.
+capped at `kMobMaxLagMs` (225 ms), the lag the ring was sized for. Only WIDTH moves them.
 
 A copy changes its lag only in a gap. Each block it measures the mean square of the ring at its read
 point (the block's samples `lag` behind the head). While a new target is pending (a tuning move, a
@@ -222,13 +222,13 @@ term 2^(drift / 1200) through exp2Fast. With `driftCents` at 0 the term is exact
 
 Filter coefficients update per block at most, and only when the tuning moves.
 
-## Engine `engine/crowd.h`
+## Engine `engine/mob.h`
 
 ### Interface
 
 ```
 namespace cv {
-struct CrowdTuning {
+struct MobTuning {
   std::array<float, 4> pitchSt   = {-1.75f, 2.75f, -2.5f, 1.0f};    // offset before the WIDTH pitch top (2/3 sounds at WIDTH 1)
   std::array<float, 4> formantSt = {-1.75f, -1.0f, -1.0f, -1.5f};   // grain playback rate 2^(st / 12) at WIDTH 1
   std::array<float, 4> shelfDb   = {-3.0f, -4.0f, 3.0f, 5.0f};      // high shelf gain above shelfHz
@@ -241,7 +241,7 @@ struct CrowdTuning {
   float leadFadeFrom = 0.8f;      // VOICES position where the lead starts to leave
   float holdFrom     = 0.75f;     // part of each copy's fifth spent fading; the rest holds
   float hpHz         = 120.0f;    // low cut on the crowd sum
-  float maxLagMs     = 150.0f;    // ceiling on a copy's lag before scatter, up to kCrowdMaxLagMs
+  float maxLagMs     = 150.0f;    // ceiling on a copy's lag before scatter, up to kMobMaxLagMs
   float gapFloorDb   = -50.0f;    // the gap floor never sits under this
   float scatterMs    = 12.0f;     // peak random lag offset taken at each gap, 0..30
   float driftCents   = 15.0f;     // peak of each copy's slow random pitch walk, 0..50
@@ -253,11 +253,11 @@ struct CrowdTuning {
   float levelScatterDb = 2.0f;    // each copy takes a new loudness at every gap, uniform in +- this, 0..4 dB
   std::array<float, 4> contour = {0.8f, 1.2f, 0.7f, 1.1f};  // share of Adam's pitch deviation a copy follows, 0.6..1.4
 };
-struct CrowdParams {
+struct MobParams {
   bool on = false;
   float width  = 1.0f;   // knob A, 0..1
   float voices = 0.5f;   // knob B, 0..1
-  CrowdTuning tuning;
+  MobTuning tuning;
   uint8_t solo = 0;      // a bit per copy; an emulator tuning hook, never set by the firmware
 };
 class Crowd {
@@ -265,19 +265,19 @@ class Crowd {
   void reset();
   // in is this slot's input, the lead. pitch has already run this block, so the block's
   // samples sit at ring index head() - n + i.
-  void process(const float* in, float* out, int n, const CrowdParams& p, const PitchFx& pitch);
+  void process(const float* in, float* out, int n, const MobParams& p, const PitchFx& pitch);
 };
 }
 ```
 
 Off: out equals in bit for bit. The engine's clamps and the render tool's checks share one set of
-constants in `crowd_detail`: offsets ±12 st (`kMaxOffsetSt`), shelf ±12 dB (`kMaxShelfDb`), delays
-5..150 ms, scatter 0..12 ms (`kMaxScatterMs`, the ring's allowance `kCrowdScatterMs`, so the longest
+constants in `mob_detail`: offsets ±12 st (`kMaxOffsetSt`), shelf ±12 dB (`kMaxShelfDb`), delays
+5..150 ms, scatter 0..12 ms (`kMaxScatterMs`, the ring's allowance `kMobScatterMs`, so the longest
 lag never shortens at the ring's ceiling; a `static_assert` holds the shipped scatter inside it),
 drift 0..50 cents (`kMaxDriftCents`), voiceDb −24..0,
 both trims ±12 dB, lagScale 0.5..2, shelfHz and hpHz 20..21,600 Hz.
 
-Constants in `crowd_detail`: `kVoices` 4 (the tuned copies, one per entry of the tuning's arrays),
+Constants in `mob_detail`: `kVoices` 4 (the tuned copies, one per entry of the tuning's arrays),
 `kCopies` 8 (the tuned copies, then the raised copies; copy v + 4 reads tuned copy v's entries),
 `kRaisedSt` 1.75 (added to pitchSt[v] before the WIDTH pitch scaling), `kRaisedLagMs` 75 (added to
 the tuned copy's lag target before scatter), `kCopyGain` 1/√2.
@@ -287,7 +287,7 @@ the tuned copy's lag target before scatter), `kCopyGain` 1/√2.
 ring → voice (PSOLA grains at playback rate f_v, pitch ratio r_v, read delay D_v) → × g w_v → crowd
 sum, with the four tone shelves as one shared filter on weighted sums.
 
-1. Voice. A PSOLA voice with a grain playback rate, in crowd.h. Grain length 2p, Hann from a
+1. Voice. A PSOLA voice with a grain playback rate, in mob.h. Grain length 2p, Hann from a
    1,025-entry table of 1 − cos(2πk/1024) built at compile time and read through a 32-bit turn
    counter with interpolation between entries, launch interval p / r_v, grain duration 2p / f_v, a
    per-sample read at a fractional delay that moves by (1 − f_v) per sample, grain gain
@@ -360,13 +360,13 @@ fifth can still swing by up to 2 dB.
 
 ## Wiring
 
-1. `Card::Crowd` and `Engine::Crowd` sit before `Count`; kEngineCount is 8 and kFadeHoldBlocks
+1. `Card::Mob` and `Engine::Mob` sit before `Count`; kEngineCount is 8 and kFadeHoldBlocks
    follows (core/layout_fade.h). The switch statements with a Crowd case: registry.cpp applyKnob and
    applyToggle, chain_run.cpp resetEngine and runStage, test/knob_step_test.cpp runCard,
    test/firmware/core_registry.cpp engineValue.
 2. Registry row: card Crowd, id "crowd", name "Crowd", Engine Crowd, two knobs kPercent("WIDTH") and
-   kPercent("VOICES"), Group Pitch, costs::kCrowd. applyCrowdKnob maps knob 0 to width and knob 1 to
-   voices. applyToggle sets `params.crowd.on` and `params.pitch.crowdOn` together; the card holds its
+   kPercent("VOICES"), Group Pitch, costs::kMob. applyMobKnob maps knob 0 to width and knob 1 to
+   voices. applyToggle sets `params.mob.on` and `params.pitch.crowdOn` together; the card holds its
    last period through the ramp, so the coupling does not click (Per-voice chain, item 4).
 3. `PitchFxParams::crowdOn` (default false). The tracker runs when Autotune is on, when crowdOn is
    set, or while Autotune's fade is still up. Its fine pass (the 48 kHz refine, nine lags over 1,024
@@ -377,12 +377,12 @@ fifth can still swing by up to 2 dB.
 4. chain_run: PitchFx runs at the first slot whose card is in Group Pitch (Autotune, Octave, Crowd),
    with that slot's input, when any Group Pitch toggle is on, so a Crowd card placed ahead of both
    pitch cards, or alone, still gets a written ring and a running tracker. runStage's Crowd case
-   calls `engines.crowd.process(in, out, n, params.crowd, engines.pitch)`. The Crowd card's own slot
+   calls `engines.mob.process(in, out, n, params.mob, engines.pitch)`. The Crowd card's own slot
    is where the crowd joins the chain, so Slapback, Distortion, Gate and the reverb act on it.
 5. ChainEngines holds `Crowd crowd` as a plain global in D1 SRAM, not DTCM; only PitchFx and its ring
    sit in DTCM. chain_params holds `crowd` with on = false. defaultLayout is unchanged.
    core_registry.cpp amountCards holds Crowd (knob B is the amount) and the pitch group count is 3.
-6. costs.h: `kCrowd{19, 21, false}` from the eight-copy host figure (2.40 µs at WIDTH 50 %, 2.47 µs
+6. costs.h: `kMob{19, 21, false}` from the eight-copy host figure (2.40 µs at WIDTH 50 %, 2.47 µs
    at WIDTH 100 %) at 50.4k board cycles per host µs, a board bench still owed; `kTracker` for the
    tracker's history fill and coarse analysis, added once to a layout's sum by `layoutCost()` when
    Autotune or Crowd is placed, and `kAutotune` for the rest of Autotune, both set by the pitch
@@ -400,16 +400,16 @@ fifth can still swing by up to 2 dB.
 
 1. cubevox-proto: a CROWD block (checkbox, WIDTH and VOICES percent sliders, a Tuning header with
    tuning nodes) in whichever column the layout probe accepts; state keys `crowd.on`, `crowd.width`,
-   `crowd.voices`; a `gCrowd` global reset with the others; chain position after the pitch stage and
+   `crowd.voices`; a `gMob` global reset with the others; chain position after the pitch stage and
    before Unison, with gPitchFx passed in. `--layout` must print ok. The tuning nodes are Formants
    (4 sliders, −4..+4 st), Pitch (4, −12..+12 st, Width knee, Offsets at knee), Delay (4, 5..150 ms,
    Lag scale 0.5..2, Lag at bottom 0.2..1, Lag at top 0..60 ms), Tone (4 shelfDb, Tone shelf at
    500..8,000 Hz), Scatter (Timing scatter 0..30 ms, Pitch drift 0..50 cents, Level scatter 0..4 dB),
    Contour (4, 0.6..1.4) and Solo (4 checkboxes). Every slider but Formant and Tone shelf at is
    drawn from the engine's constants; those two keep a finer stretch inside the clamps. Print tuning
-   lists every CrowdTuning field in struct order. The Crowd tuning has no state keys.
-2. cubevox-render: `--crowd`, `--width <0..1>`, `--voices <0..1>`; tuning keys prefixed `crowd`
-   (`crowdVoiceDb`, `crowdTrimDb`, `crowdTrimBottomDb`, `crowdFormantSt0..3`, `crowdPitchSt0..3`,
+   lists every MobTuning field in struct order. The Crowd tuning has no state keys.
+2. cubevox-render: `--mob`, `--width <0..1>`, `--voices <0..1>`; tuning keys prefixed `crowd`
+   (`crowdVoiceDb`, `crowdTrimDb`, `crowdTrimBottomDb`, `crowdFormantSt0..3`, `mobPitchSt0..3`,
    `crowdShelfDb0..3`, `crowdShelfHz`, `crowdDelayMs0..3`, `crowdLagScale`, `crowdScatterMs`,
    `crowdDriftCents`, `crowdHpHz`, `crowdMaxLagMs`, `crowdWidthKnee`, `crowdWidthKneeFrac`,
    `crowdWidthLagBottom`, `crowdWidthLagMs`, `crowdLevelScatterDb`, `crowdContour0..3`). Every value
@@ -418,7 +418,7 @@ fifth can still swing by up to 2 dB.
 
 ## Tests
 
-1. `test/crowd_test.cpp` (CMake line `cubevox_engine_test(crowd)`), on a PitchFx fed the test signal
+1. `test/mob_test.cpp` (CMake line `cubevox_engine_test(mob)`), on a PitchFx fed the test signal
    through its pass-through path so the ring and tracker are live. Every test but the working-set
    and pinned ones starts from a neutral tuning (no scatter, no drift, no level scatter, contour 1)
    and turns on only what it measures.
@@ -454,7 +454,7 @@ fifth can still swing by up to 2 dB.
        releases to 0 within 200 ms of its switch-off.
    12. pinned: four runs hash to fixed values, three from the neutral tuning (the 180 Hz program at
        VOICES 70 %, WIDTH 50 %; the burst program at 80 %, 50 %; the burst program at 60 %, 80 % with
-       scatter 12 and drift 20) and one on `CrowdTuning{}` unchanged. Pinned at v2.00.79 for the
+       scatter 12 and drift 20) and one on `MobTuning{}` unchanged. Pinned at v2.00.79 for the
        eight-copy card: 9d220333937cb62b, d50d29e677f4651f, 1b6fd85bd0ca88e1, bd5aac8433058c41. Run 3
        was re-pinned at 8d7fc1ce41837fb8 on 2026-11-01 (v2.00.81) because its scatter moved from 15
        to 12 ms when the tuning range became the ring's allowance, not for an engine change. They
@@ -512,14 +512,14 @@ fifth can still swing by up to 2 dB.
    a Crowd ahead of Autotune still gets a ring; bit-exact pass when off; a Crowd card with no tracker
    period passes at unity), core_layout (the tracker cost added once for Autotune, Crowd and both;
    the measured rule), parity_test sweepCrowd with a `static_assert` that the firmware uses
-   `CrowdTuning{}`, knob_step runCard case, fastmath_test pinning `sinCosFast`.
+   `MobTuning{}`, knob_step runCard case, fastmath_test pinning `sinCosFast`.
 4. Gates: ctest `100% tests passed`; `cubevox-proto --layout` ok with `default macros match engine
    defaults: ok`; `cd firmware && ./build.sh` ends `[warn-gate] ... ok`.
 
 ## CPU and memory
 
 Host figures are per 64-sample block at VOICES 80 %, WIDTH 50 %, default tuning, Autotune off, on the
-crowd_test program, medians of 33 runs of 10 s with binaries interleaved. The board converts at 50.4k
+mob_test program, medians of 33 runs of 10 s with binaries interleaved. The board converts at 50.4k
 cycles per host µs in costs.h, which is 7.9 % of the 640k-cycle block per µs; the CPU audit's
 comparison against board-measured pitch slots gave 28k for code like Crowd's, 4.4 % per µs. The
 board bench of 2026-11-01 (INDEX.md) settled the ratio.
@@ -532,7 +532,7 @@ board bench of 2026-11-01 (INDEX.md) settled the ratio.
 | tracker history fill and coarse analysis, Crowd on, Autotune off, after the pitch slot's CPU pass | 0.70 µs | 5.5 % / 3.1 % |
 | input ring, shared, in DTCM, 265.75 ms | 12,756 floats, 51,024 B | |
 | DTCM, firmware build v2.00.79 | 75,648 of 130,816 B, 57.8 %, 55,168 B free | |
-| cost row | `kCrowd{19, 21, false}` | |
+| cost row | `kMob{19, 21, false}` | |
 
 Eight copies cost half again as much as four, not twice, because the live copies render first and
 the mix runs four copies at a time with the crowd sum and both shelf sums in registers (bit-exact,
@@ -628,7 +628,7 @@ the day; the sections above hold the present values.
     record. Cost +0.036 µs. Hashes re-pinned.
 11. **Clean-up pass** (v2.00.77). The tone shelf is `shelf` everywhere (tilt was the removed per-copy
     control); Gang- and Doubler-era aliases gone; stale comments corrected; `kTracker` split out of
-    `kAutotune` and `kCrowd` set from the measured host figure; the tracker's period bounds and the
+    `kAutotune` and `kMob` set from the measured host figure; the tracker's period bounds and the
     ratio and read-delay bounds live once; the copies-differ test compares throat and shelf at equal
     pitch; the tuning parity compare is a `static_assert`; test functions under 40 lines; the INDEX
     row rewritten without tuning numbers. No behaviour change: the four hashes pass unchanged.
@@ -641,7 +641,7 @@ the day; the sections above hold the present values.
     (51,024 B); each copy goes plain after its own reach. The live copies render first and mix four
     at a time (bit-exact, −0.29 µs). Host at VOICES 80 %, WIDTH 50 %: 1.57 µs for four copies,
     2.40 µs for eight. `trimDb` 1.7 → 2.1, `trimBottomDb` 1.0 → 0.7; the level rows read +0.07,
-    +0.16, +0.15 dB. `kCrowd{13, 15}` → `{19, 21}`, still an estimate. The merged tree matched the
+    +0.16, +0.15 dB. `kMob{13, 15}` → `{19, 21}`, still an estimate. The merged tree matched the
     card's own build on the four pinned runs at −91.7 / −96.1 / −98.0 / −93.7 dB; hashes re-pinned.
     The raised copy of copy 0 sits on the lead's pitch and the raised copy of copy 3 on copy 1's; the
     owner heard both and kept 1.75 st. On a steady tone at low VOICES the level reads −0.74 dB.

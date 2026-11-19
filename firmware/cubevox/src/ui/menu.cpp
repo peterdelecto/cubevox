@@ -39,7 +39,7 @@ constexpr int kHaveTagCols = kDisplayCols - static_cast<int>(sizeof(kHavePrefix)
 enum class Item : uint8_t {
   InputJack,
   PitchFormant,
-  UnisonCrowd,
+  UnisonMob,
   DistortionGrowl,
   Slot7Card,
   Reverb,
@@ -85,7 +85,7 @@ const char* slotLabel(int slot, char* buf, size_t size) {
 SwapSlot swapSlotOfItem(Item it) {
   switch (it) {
     case Item::PitchFormant: return SwapSlot::PitchFormant;
-    case Item::UnisonCrowd: return SwapSlot::UnisonMob;
+    case Item::UnisonMob: return SwapSlot::UnisonMob;
     case Item::DistortionGrowl: return SwapSlot::DistortionDeepthroat;
     case Item::Slot7Card: return SwapSlot::Slot7;
     default: return SwapSlot::Reverb;
@@ -132,7 +132,7 @@ const char* itemLabel(Item it, const Layout& layout, char* buf, size_t size) {
     case Item::Brightness: return "OLED BRIGHT";
     case Item::Reverb:
     case Item::PitchFormant:
-    case Item::UnisonCrowd:
+    case Item::UnisonMob:
     case Item::DistortionGrowl:
     case Item::Slot7Card: return slotLabel(swapSlotOf(layout, swapSlotOfItem(it)), buf, size);
     case Item::CleanupEq: return "CLEANUP EQ";
@@ -163,7 +163,7 @@ const char* itemValue(Item it, const UiContext& ctx) {
     case Item::Brightness: return brightnessLevel(s.brightness).name;
     case Item::Reverb:
     case Item::PitchFormant:
-    case Item::UnisonCrowd:
+    case Item::UnisonMob:
     case Item::DistortionGrowl:
     case Item::Slot7Card: return swapWord(ctx.layout, swapSlotOfItem(it));
     case Item::CleanupEq: return cleanupEqValue(s.cleanupEq);
@@ -248,7 +248,7 @@ UiAction Menu::onClick(const Layout& layout) {
         case Item::Brightness: return UiAction::CycleBrightness;
         case Item::Reverb: return UiAction::SwapReverb;
         case Item::PitchFormant: return UiAction::SwapPitchFormant;
-        case Item::UnisonCrowd: return UiAction::SwapUnisonCrowd;
+        case Item::UnisonMob: return UiAction::SwapUnisonMob;
         case Item::DistortionGrowl: return UiAction::SwapDistortionGrowl;
         case Item::Slot7Card: return UiAction::CycleSlot7Card;
         case Item::CleanupEq: return UiAction::CycleCleanupEq;

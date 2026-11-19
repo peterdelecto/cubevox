@@ -18,10 +18,10 @@ namespace cv {
 // that lag, and the reach of its longest grain (two periods at the tracker's longest, and a pad)
 // behind both. The longest lag is a raised copy's, 75 ms behind a tuned copy at the tuned copies'
 // 150 ms ceiling. 12,756 samples, 265.75 ms.
-constexpr int kCrowdMaxLagMs = 225;
-constexpr int kCrowdScatterMs = 12;
-constexpr int kCrowdGrainReach = 2 * PitchTracker::kMaxPeriod + 8;
-constexpr int kVoiceRingLen = static_cast<int>((kCrowdMaxLagMs + kCrowdScatterMs) * kSmpPerMs) + kCrowdGrainReach;
+constexpr int kMobMaxLagMs = 225;
+constexpr int kMobScatterMs = 12;
+constexpr int kMobGrainReach = 2 * PitchTracker::kMaxPeriod + 8;
+constexpr int kVoiceRingLen = static_cast<int>((kMobMaxLagMs + kMobScatterMs) * kSmpPerMs) + kMobGrainReach;
 using VoiceRing = std::array<float, kVoiceRingLen>;
 
 // The pitch ratio a PSOLA voice clamps to, and the delays a grain reads at. A grain never reads

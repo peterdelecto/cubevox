@@ -13,14 +13,14 @@
 #include "engine/psola.h"
 #include "engine/smooth.h"
 
-// The Crowd card adds up to eight copies of the voice, each a different person saying the same line
+// The Mob card adds up to eight copies of the voice, each a different person saying the same line
 // a little after Adam. Each copy sits a few semitones off the lead, has its own throat (a grain
-// playback rate) and its own tone shelf, and lags the lead by its own delay. The crowd as a whole
+// playback rate) and its own tone shelf, and lags the lead by its own delay. The Mob as a whole
 // has a fixed low cut. The copies never read a key. They read the pitch period and Autotune's
 // correction and cut their grains from the card's input ring.
 //
 // With an Autotune card ahead, the ring holds Autotune's input: the chain calls write() at Autotune's slot,
-// and the copies read Autotune's tracker and correction (CrowdPitch). The card is exempt from the chain
+// and the copies read Autotune's tracker and correction (MobPitch). The card is exempt from the chain
 // order for this. With no Autotune ahead, the card writes its own input into the ring and runs a tracker of
 // its own (coarse search only), and the correction is 0.
 //
@@ -54,7 +54,7 @@
 
 namespace cv {
 
-struct CrowdTuning {
+struct MobTuning {
   std::array<float, 4> pitchSt = {-1.75f, 2.75f, -2.5f, 1.0f};     // offset before the DIVERGE pitch top (2/3 sounds at DIVERGE 1)
   std::array<float, 4> formantSt = {-1.75f, -1.0f, -1.0f, -1.5f};  // grain playback rate 2^(st / 12) at DIVERGE 1
   std::array<float, 4> shelfDb = {-3.0f, -4.0f, 3.0f, 5.0f};       // high shelf gain above shelfHz
@@ -64,8 +64,8 @@ struct CrowdTuning {
   float voiceDb = -9.0f;       // a tuned copy and its raised copy together against the lead at unity
   float trimDb = 2.1f;         // level rule residue at DIVERGE 1
   float trimBottomDb = 0.7f;   // the same at DIVERGE 0; between, the trim follows the formant factor
-  float hpHz = 120.0f;         // low cut on the crowd sum
-  float maxLagMs = 150.0f;     // ceiling on a copy's lag before scatter, up to kCrowdMaxLagMs
+  float hpHz = 120.0f;         // low cut on the Mob sum
+  float maxLagMs = 150.0f;     // ceiling on a copy's lag before scatter, up to kMobMaxLagMs
   float gapFloorDb = -50.0f;   // a copy's read point under this level counts as a gap
   float scatterMs = 12.0f;     // peak random lag offset a copy takes at each gap
   float driftCents = 15.0f;    // peak of each copy's slow random pitch walk
@@ -101,11 +101,11 @@ constexpr uint8_t kVoicesMob = 9;
 constexpr std::array<const char*, kVoicesSteps> kVoicesName = {"0", "1", "2", "3", "4",
                                                                "5", "6", "7", "8", "MOB"};
 
-struct CrowdParams {
+struct MobParams {
   bool on = false;
   float width = 1.0f;         // knob A (DIVERGE), 0..1
   uint8_t voicesStep = 4;     // knob B (VOICES), 0..9: that many copies and the lead, 9 is MOB
-  CrowdTuning tuning;
+  MobTuning tuning;
 
   // A bit per copy (bit 0 is copy 0, bits 4 to 7 the raised copies), 0 for no solo. A soloed copy
   // plays and the others are silent, whatever the VOICES position. The lead gain follows from the
@@ -114,7 +114,7 @@ struct CrowdParams {
   uint8_t solo = 0;
 };
 
-namespace crowd_detail {
+namespace mob_detail {
 
 constexpr size_t kVoices = 4;               // the tuned copies, one per entry of the tuning's arrays
 constexpr size_t kCopies = 2 * kVoices;     // the tuned copies, then the raised copies
@@ -141,15 +141,15 @@ constexpr float kMaxContour = 1.4f;
 // clamps of 0.5..2 stop them at an octave either way.
 constexpr float kMaxOffsetSt = 12.0f;
 constexpr float kMaxShelfDb = 12.0f;
-constexpr float kMinDelayMs = 5.0f;  // up to kCrowdMaxLagMs
+constexpr float kMinDelayMs = 5.0f;  // up to kMobMaxLagMs
 constexpr float kMinLagScale = 0.5f;
 constexpr float kMaxLagScale = 2.0f;
 constexpr float kMinVoiceDb = -24.0f;
 constexpr float kMaxVoiceDb = 0.0f;
 constexpr float kMaxTrimDb = 12.0f;
-constexpr float kMaxScatterMs = static_cast<float>(kCrowdScatterMs);  // the scatter the ring holds
+constexpr float kMaxScatterMs = static_cast<float>(kMobScatterMs);  // the scatter the ring holds
 constexpr float kMaxDriftCents = 50.0f;
-static_assert(CrowdTuning{}.scatterMs <= kMaxScatterMs, "the shipped scatter exceeds what the ring holds");
+static_assert(MobTuning{}.scatterMs <= kMaxScatterMs, "the shipped scatter exceeds what the ring holds");
 
 // The gap floor sits this far under the recent phrase level, and never under gapFloorDb. The phrase
 // level is the loudest mean square the copies read for the gap rule, through a one-pole that rises
@@ -158,17 +158,17 @@ static_assert(CrowdTuning{}.scatterMs <= kMaxScatterMs, "the shipped scatter exc
 constexpr float kGapUnderPhraseDb = 20.0f;
 constexpr float kPhraseRiseS = 0.05f;
 constexpr float kPhraseFallS = 1.0f;
-constexpr float kGapUnderPhraseSq = 0.0100000007f;  // dbToGainFast(-2 * kGapUnderPhraseDb), pinned by crowd_test
+constexpr float kGapUnderPhraseSq = 0.0100000007f;  // dbToGainFast(-2 * kGapUnderPhraseDb), pinned by mob_test
 
 // A gap ends once the copy's read point sounds 6 dB over the floor, so noise wandering about the
 // floor inside one pause counts as one gap and draws once.
 constexpr float kGapRearm = 4.0f;
 
 // The ceiling on a tuned copy's lag before scatter, from the tuning, and on its raised copy's, 75 ms
-// further back. Both stop at kCrowdMaxLagMs, the lag the ring was sized for.
-constexpr float kRingLagMs = static_cast<float>(kCrowdMaxLagMs);
+// further back. Both stop at kMobMaxLagMs, the lag the ring was sized for.
+constexpr float kRingLagMs = static_cast<float>(kMobMaxLagMs);
 
-inline float tunedCapMs(const CrowdTuning& t) { return clampf(t.maxLagMs, 0.0f, kRingLagMs); }
+inline float tunedCapMs(const MobTuning& t) { return clampf(t.maxLagMs, 0.0f, kRingLagMs); }
 
 inline float raisedCapMs(float tunedCap) {
   const float cap = tunedCap + kRaisedLagMs;
@@ -178,11 +178,11 @@ inline float raisedCapMs(float tunedCap) {
 // After an unvoiced run as long as a copy's lag cap plus the scatter the ring holds, the copy has read
 // past the last voiced sample, so it goes plain without bending a word. The run counter stops at the
 // longest run any copy waits for.
-constexpr int kPlainAfterMax = static_cast<int>(static_cast<float>(kCrowdMaxLagMs + kCrowdScatterMs) * kSmpPerMs);
+constexpr int kPlainAfterMax = static_cast<int>(static_cast<float>(kMobMaxLagMs + kMobScatterMs) * kSmpPerMs);
 
-inline int plainAfter(float capMs) { return static_cast<int>((capMs + static_cast<float>(kCrowdScatterMs)) * kSmpPerMs); }
+inline int plainAfter(float capMs) { return static_cast<int>((capMs + static_cast<float>(kMobScatterMs)) * kSmpPerMs); }
 
-static_assert(static_cast<float>(kCrowdMaxLagMs + kCrowdScatterMs) * kSmpPerMs <= formant_detail::kDelayCeil,
+static_assert(static_cast<float>(kMobMaxLagMs + kMobScatterMs) * kSmpPerMs <= formant_detail::kDelayCeil,
               "the longest lag, its scatter and the longest grain do not fit the ring");
 
 // The factor DIVERGE puts on a copy's pitch and formant offsets. It is linear from (0, 0) to
@@ -211,12 +211,12 @@ constexpr float kMaxLagBottom = 1.0f;
 constexpr float kMaxWidthLagMs = 60.0f;
 
 // Copy v's lag before DIVERGE and the ceiling, delayMs times lagScale, each inside its range.
-inline float baseLagMs(const CrowdTuning& t, size_t v) {
-  return clampf(t.delayMs[v], kMinDelayMs, static_cast<float>(kCrowdMaxLagMs)) *
+inline float baseLagMs(const MobTuning& t, size_t v) {
+  return clampf(t.delayMs[v], kMinDelayMs, static_cast<float>(kMobMaxLagMs)) *
          clampf(t.lagScale, kMinLagScale, kMaxLagScale);
 }
 
-inline float lagMultiplier(const CrowdTuning& t, float width) {
+inline float lagMultiplier(const MobTuning& t, float width) {
   float longest = 0.0f;
   for (size_t v = 0; v < kVoices; ++v) {
     const float lag = baseLagMs(t, v);
@@ -419,7 +419,7 @@ class CopyLag {
 };
 
 // The VOICES law at one position. weight[c] is copy c's fixed gain when it plays and 0 when it does
-// not, lead the lead's gain, mul the crowd multiplier that carries MOB.
+// not, lead the lead's gain, mul the Mob multiplier that carries MOB.
 struct VoicesLaw {
   std::array<float, kCopies> weight{};
   float lead = 1.0f;
@@ -436,13 +436,13 @@ inline uint8_t playingCopies(uint8_t step) {
 }
 
 // solo is a bit per copy. When a bit is set, the soloed copies play at every position and the others
-// stay silent, and the rest of the law runs on that crowd. The lead and the crowd multiplier then
+// stay silent, and the rest of the law runs on that Mob. The lead and the Mob multiplier then
 // follow from the soloed power, so a single copy at MOB stands alone at unity.
 //
 // A playing copy holds the gain g from the tuning, and the lead takes what unity leaves,
 // sqrt(1 - the copies' power), never below 0. MOB drops the lead and scales the copies together to
 // unity power.
-inline VoicesLaw voicesLaw(uint8_t step, const CrowdTuning& t, uint8_t solo = 0) {
+inline VoicesLaw voicesLaw(uint8_t step, const MobTuning& t, uint8_t solo = 0) {
   VoicesLaw law;
   const float g = dbToGainFast(clampf(t.voiceDb, kMinVoiceDb, kMaxVoiceDb)) * kCopyGain;
   const uint8_t mask = solo == 0 ? playingCopies(step) : solo;
@@ -547,19 +547,19 @@ inline ShelfWeights fitShelf(const ShelfBasis& b, float hz, float db) {
   return {(du * ww - dw * uw) / det, (dw * uu - du * uw) / det};
 }
 
-}  // namespace crowd_detail
+}  // namespace mob_detail
 
 // What the card reads of the pitch. `result` is Autotune's tracker result when an Autotune card sits
 // ahead, with the correction it puts on the pitch; null when none does.
-struct CrowdPitch {
+struct MobPitch {
   const PitchResult* result = nullptr;
   float correctionSemis = 0.0f;
 };
 
-class Crowd {
+class Mob {
  public:
   // The constructor runs reset(), so the non-zero defaults below land in .bss with the rest.
-  Crowd() { reset(); }
+  Mob() { reset(); }
 
   // Leaves the ring and the tracker clear as well as the voices. A card that rested since it last ran
   // (see rest) has cleared most of the ring already, and this clears what is left.
@@ -605,7 +605,7 @@ class Crowd {
   // in is this slot's input, the lead. With `pitch.result` set, write() has already put the block's n
   // samples into the ring. Without it the card writes `in` and runs its own tracker. Off and settled, out
   // equals in bit for bit.
-  void process(const float* in, float* out, int n, const CrowdParams& p, const CrowdPitch& pitch) {
+  void process(const float* in, float* out, int n, const MobParams& p, const MobPitch& pitch) {
     const PitchResult& pr = pitch.result != nullptr ? *pitch.result : ownPitch(in, n, !settledOff(p));
     written_ = false;
     if (settledOff(p)) {
@@ -674,30 +674,30 @@ class Crowd {
     idle_ = true;
   }
 
-  static constexpr size_t kVoices = crowd_detail::kVoices;  // the tuned copies
-  static constexpr size_t kCopies = crowd_detail::kCopies;  // copy v + kVoices is tuned copy v raised
+  static constexpr size_t kVoices = mob_detail::kVoices;  // the tuned copies
+  static constexpr size_t kCopies = mob_detail::kCopies;  // copy v + kVoices is tuned copy v raised
   static constexpr float kShelfFloor = 1e-20f;  // a shared shelf state under this is silence, 400 dB down
 
   // Block-end targets for everything the knobs and the tuning set.
   struct Plan {
     std::array<float, kCopies> voice{};  // each copy's gain, 0 for a copy not playing
     float lead = 1.0f;
-    float wet = 0.0f;    // crowd multiplier times the trim
+    float wet = 0.0f;    // Mob multiplier times the trim
     float width = 0.0f;  // DIVERGE's factor on the formant offsets, from the smoothed knob
   };
 
   // Until the tracker has a period the copies cannot play, so the plan holds the lead at 1 and the
   // copies at 0. A switch-on then keeps the lead until the copies can take over. The DIVERGE smoother
   // steps on every block either way.
-  Plan makePlan(const CrowdParams& p, bool havePeriod) {
+  Plan makePlan(const MobParams& p, bool havePeriod) {
     Plan plan;
-    const CrowdTuning& t = p.tuning;
-    plan.width = crowd_detail::widthFactor(smoothedWidth(p.width), t.widthKnee, t.widthKneeFrac);
+    const MobTuning& t = p.tuning;
+    plan.width = mob_detail::widthFactor(smoothedWidth(p.width), t.widthKnee, t.widthKneeFrac);
     if (!p.on || !havePeriod) {
       glideSet_ = false;
       return plan;
     }
-    const crowd_detail::VoicesLaw& law = voicesLaw(p);
+    const mob_detail::VoicesLaw& law = voicesLaw(p);
     float mul = 1.0f;
     glideLaw(law, plan.voice, plan.lead, mul);
     const float trim = trimAt(t, plan.width);
@@ -725,7 +725,7 @@ class Crowd {
     }
   };
 
-  void glideLaw(const crowd_detail::VoicesLaw& law, std::array<float, kCopies>& voice, float& lead, float& mul) {
+  void glideLaw(const mob_detail::VoicesLaw& law, std::array<float, kCopies>& voice, float& lead, float& mul) {
     if (!glideSet_) {
       for (size_t c = 0; c < kCopies; ++c) weightGlide_[c].set(law.weight[c]);
       leadGlide_.set(law.lead);
@@ -739,9 +739,9 @@ class Crowd {
 
   // A copy loses level as DIVERGE moves its pitch and formant, so the trim moves from trimBottomDb at
   // DIVERGE 0 to trimDb at DIVERGE 1 along the formant factor, and each end is exact.
-  static float trimAt(const CrowdTuning& t, float width) {
-    const float top = clampf(t.trimDb, -crowd_detail::kMaxTrimDb, crowd_detail::kMaxTrimDb);
-    const float bottom = clampf(t.trimBottomDb, -crowd_detail::kMaxTrimDb, crowd_detail::kMaxTrimDb);
+  static float trimAt(const MobTuning& t, float width) {
+    const float top = clampf(t.trimDb, -mob_detail::kMaxTrimDb, mob_detail::kMaxTrimDb);
+    const float bottom = clampf(t.trimBottomDb, -mob_detail::kMaxTrimDb, mob_detail::kMaxTrimDb);
     return top * width + bottom * (1.0f - width);
   }
 
@@ -764,10 +764,10 @@ class Crowd {
     }
   };
 
-  const crowd_detail::VoicesLaw& voicesLaw(const CrowdParams& p) {
+  const mob_detail::VoicesLaw& voicesLaw(const MobParams& p) {
     const LawKey key{p.voicesStep < kVoicesMob ? p.voicesStep : kVoicesMob, p.tuning.voiceDb, p.solo, true};
     if (!(key == lawKey_)) {
-      law_ = crowd_detail::voicesLaw(key.step, p.tuning, p.solo);
+      law_ = mob_detail::voicesLaw(key.step, p.tuning, p.solo);
       lawKey_ = key;
     }
     return law_;
@@ -778,14 +778,14 @@ class Crowd {
   void setCoefs(int n) {
     if (n == coefN_) return;
     smoothCoef_ = smooth::blockCoef(smooth::kSmoothSec, n);
-    slewCoef_ = smooth::blockCoef(crowd_detail::kDriftSlewS, n);
-    riseCoef_ = smooth::blockCoef(crowd_detail::kPhraseRiseS, n);
-    fallCoef_ = smooth::blockCoef(crowd_detail::kPhraseFallS, n);
+    slewCoef_ = smooth::blockCoef(mob_detail::kDriftSlewS, n);
+    riseCoef_ = smooth::blockCoef(mob_detail::kPhraseRiseS, n);
+    fallCoef_ = smooth::blockCoef(mob_detail::kPhraseFallS, n);
     perSample_ = 1.0f / static_cast<float>(n);
     coefN_ = n;
   }
 
-  bool settledOff(const CrowdParams& p) const {
+  bool settledOff(const MobParams& p) const {
     if (p.on || lead_ != 1.0f || wet_ != 0.0f) return false;
     for (float g : gain_) {
       if (g != 0.0f) return false;
@@ -825,9 +825,9 @@ class Crowd {
     live_[v] = false;
   }
 
-  // The low cut on the crowd sum. The setter runs on the first block and when the tuning moved. A
+  // The low cut on the Mob sum. The setter runs on the first block and when the tuning moved. A
   // reset keeps the coefficients, since they depend on the tuning alone.
-  void setLowCut(const CrowdTuning& t) {
+  void setLowCut(const MobTuning& t) {
     if (hpSet_ && t.hpHz == hpHz_) return;
     hp_.setHighPass(t.hpHz, kButterworthQ);
     hpHz_ = t.hpHz;
@@ -836,13 +836,13 @@ class Crowd {
 
   // The shared shelf's poles and each copy's weights. The setter runs on the first block and when
   // the tuning moved. A reset keeps them, since they depend on the tuning alone.
-  void setShelves(const CrowdTuning& t) {
+  void setShelves(const MobTuning& t) {
     const bool hzMoved = !shelfSet_ || t.shelfHz != shelfHz_;
-    if (hzMoved) shelf_ = crowd_detail::shelfBasis(t.shelfHz);
+    if (hzMoved) shelf_ = mob_detail::shelfBasis(t.shelfHz);
     for (size_t v = 0; v < kVoices; ++v) {
       if (!hzMoved && t.shelfDb[v] == shelfDb_[v]) continue;
-      const float db = clampf(t.shelfDb[v], -crowd_detail::kMaxShelfDb, crowd_detail::kMaxShelfDb);
-      shelfWeights_[v] = crowd_detail::fitShelf(shelf_, t.shelfHz, db);
+      const float db = clampf(t.shelfDb[v], -mob_detail::kMaxShelfDb, mob_detail::kMaxShelfDb);
+      shelfWeights_[v] = mob_detail::fitShelf(shelf_, t.shelfHz, db);
       shelfDb_[v] = t.shelfDb[v];
     }
     shelfHz_ = t.shelfHz;
@@ -852,20 +852,20 @@ class Crowd {
   // Copy v's lag target in samples. The scale and the DIVERGE multiplier stretch the tuned copy's
   // delay and the tuning's ceiling caps it. A raised copy lags kRaisedLagMs past that, capped at the
   // ring's ceiling.
-  static float lagTarget(const CrowdTuning& t, size_t v, float widthMul) {
-    const float lagMs = crowd_detail::baseLagMs(t, v % kVoices) * widthMul;
-    const float top = crowd_detail::tunedCapMs(t);
+  static float lagTarget(const MobTuning& t, size_t v, float widthMul) {
+    const float lagMs = mob_detail::baseLagMs(t, v % kVoices) * widthMul;
+    const float top = mob_detail::tunedCapMs(t);
     const float tuned = lagMs < top ? lagMs : top;
     if (v < kVoices) return tuned * kSmpPerMs;
-    const float raised = tuned + crowd_detail::kRaisedLagMs;
-    const float ceiling = crowd_detail::kRingLagMs;
+    const float raised = tuned + mob_detail::kRaisedLagMs;
+    const float ceiling = mob_detail::kRingLagMs;
     return (raised < ceiling ? raised : ceiling) * kSmpPerMs;
   }
 
   // What every voice of one block reads.
   struct Block {
-    const CrowdTuning& t;
-    crowd_detail::BlockView view;
+    const MobTuning& t;
+    mob_detail::BlockView view;
     float period;
     float corr;        // Autotune's correction in octaves
     float width;       // factor on the formant offsets, 0 at DIVERGE 0
@@ -892,12 +892,12 @@ class Crowd {
   // The gap floor for this block, kGapUnderPhraseDb under the phrase level and never under
   // gapFloorDb, so lags land between phrases over a stage's noise floor as well as over silence.
   // gapFloorDb as a mean square is worked out again only when it moves.
-  float gapFloor(const CrowdTuning& t) {
+  float gapFloor(const MobTuning& t) {
     if (t.gapFloorDb != floorDb_) {
       floorSq_ = dbToGainFast(2.0f * t.gapFloorDb);
       floorDb_ = t.gapFloorDb;
     }
-    const float under = phraseSq_ * crowd_detail::kGapUnderPhraseSq;
+    const float under = phraseSq_ * mob_detail::kGapUnderPhraseSq;
     return under > floorSq_ ? under : floorSq_;
   }
 
@@ -918,12 +918,12 @@ class Crowd {
   // scatter, or while the tracker reads a note outside its range, so a copy then plays a plain
   // delayed double, exact at any period. Each takes its target outright on the first block with a
   // period.
-  std::array<float, 2> keepShare(const CrowdTuning& t, const PitchResult& pr, int n) {
-    unvoiced_ = pr.voiced ? 0 : (unvoiced_ < crowd_detail::kPlainAfterMax ? unvoiced_ + n : unvoiced_);
-    const float tunedCap = crowd_detail::tunedCapMs(t);
-    const std::array<float, 2> capMs = {tunedCap, crowd_detail::raisedCapMs(tunedCap)};
+  std::array<float, 2> keepShare(const MobTuning& t, const PitchResult& pr, int n) {
+    unvoiced_ = pr.voiced ? 0 : (unvoiced_ < mob_detail::kPlainAfterMax ? unvoiced_ + n : unvoiced_);
+    const float tunedCap = mob_detail::tunedCapMs(t);
+    const std::array<float, 2> capMs = {tunedCap, mob_detail::raisedCapMs(tunedCap)};
     for (size_t k = 0; k < 2; ++k) {
-      const bool plain = unvoiced_ >= crowd_detail::plainAfter(capMs[k]) || pr.outOfRange;
+      const bool plain = unvoiced_ >= mob_detail::plainAfter(capMs[k]) || pr.outOfRange;
       const float target = plain ? 0.0f : 1.0f;
       keep_[k] = keepSet_ ? smooth::step(keep_[k], target, smoothCoef_) : target;
     }
@@ -933,23 +933,23 @@ class Crowd {
 
   // Per block: filters and the contour track, then each live voice, then the phrase level. first is
   // the ring index of the block's first sample, and period the tracker's or the one held.
-  void prepareBlock(const CrowdParams& p, const PitchResult& pr, float correctionSemis, const Plan& plan, float period,
+  void prepareBlock(const MobParams& p, const PitchResult& pr, float correctionSemis, const Plan& plan, float period,
                     int first, int n) {
-    const CrowdTuning& t = p.tuning;
+    const MobTuning& t = p.tuning;
     setLowCut(t);
     setShelves(t);
     contour_.step(period, pr.voiced, slewCoef_);
-    const float pitchWidth = plan.width * crowd_detail::kWidthPitchTop;
+    const float pitchWidth = plan.width * mob_detail::kWidthPitchTop;
     const Block b{t,
                   {ring_.data(), first, n, gapFloor(t)},
                   period,
                   correctionSemis * (1.0f / 12.0f),
                   plan.width,
                   pitchWidth,
-                  crowd_detail::lagMultiplier(t, smooth::clamp01(p.width)),
-                  clampf(t.scatterMs, 0.0f, crowd_detail::kMaxScatterMs) * kSmpPerMs,
-                  clampf(t.levelScatterDb, 0.0f, crowd_detail::kMaxLevelScatterDb),
-                  clampf(t.driftCents, 0.0f, crowd_detail::kMaxDriftCents) * pitchWidth,
+                  mob_detail::lagMultiplier(t, smooth::clamp01(p.width)),
+                  clampf(t.scatterMs, 0.0f, mob_detail::kMaxScatterMs) * kSmpPerMs,
+                  clampf(t.levelScatterDb, 0.0f, mob_detail::kMaxLevelScatterDb),
+                  clampf(t.driftCents, 0.0f, mob_detail::kMaxDriftCents) * pitchWidth,
                   period > 0.0f ? keepShare(t, pr, n) : std::array<float, 2>{1.0f, 1.0f},
                   slewCoef_,
                   n};
@@ -966,7 +966,7 @@ class Crowd {
       if (live_[v]) retire(v);
       return;
     }
-    const CrowdTuning& t = b.t;
+    const MobTuning& t = b.t;
     const size_t src = v % kVoices;
     const bool raised = v >= kVoices;
     const float keep = b.keep[raised ? 1 : 0];
@@ -983,7 +983,7 @@ class Crowd {
       levelDb_[v] = b.levelDb;
     }
     const float drift = drift_[v].step(driftRng_[v], b.driftPeak, t.driftHoldS, b.slew, b.n);
-    const float offset = raised ? t.pitchSt[src] + crowd_detail::kRaisedSt : t.pitchSt[src];
+    const float offset = raised ? t.pitchSt[src] + mob_detail::kRaisedSt : t.pitchSt[src];
     const float oct = offset * b.pitchWidth * (1.0f / 12.0f) + drift * (1.0f / 1200.0f) + b.corr;
     voice_[v].prepare(b.period, exp2Fast((oct + contourOctaves(src, t, b.pitchWidth)) * keep),
                       exp2Fast(t.formantSt[src] * b.width * (1.0f / 12.0f) * keep), lag_[v].samples(), b.n);
@@ -993,8 +993,8 @@ class Crowd {
   // The copy then sits contour times as far from his mean as he does. Contour 1 adds exactly 0. The
   // DIVERGE factor pulls the contour toward 1, so it is exactly 1 at the bottom of DIVERGE and
   // 1 + (contour - 1) * kWidthPitchTop at DIVERGE 1.
-  float contourOctaves(size_t v, const CrowdTuning& t, float factor) const {
-    const float c = clampf(t.contour[v], crowd_detail::kMinContour, crowd_detail::kMaxContour);
+  float contourOctaves(size_t v, const MobTuning& t, float factor) const {
+    const float c = clampf(t.contour[v], mob_detail::kMinContour, mob_detail::kMaxContour);
     return c == 1.0f ? 0.0f : (c - 1.0f) * factor * contour_.deviation();
   }
 
@@ -1021,19 +1021,19 @@ class Crowd {
     std::array<float, kBlock>& raw = raw_[v];
     raw.fill(0.0f);
     voice_[v].render(k.ring, k.first, k.n, raw.data());
-    const crowd_detail::ShelfWeights& w = shelfWeights_[v % kVoices];
+    const mob_detail::ShelfWeights& w = shelfWeights_[v % kVoices];
     return {raw.data(), gain_[v], (target - gain_[v]) / static_cast<float>(k.n), w.high, w.band};
   }
 
-  // Adds K copies into crowd and into the two sums the shared shelf filters, in one pass that takes
+  // Adds K copies into mob and into the two sums the shared shelf filters, in one pass that takes
   // the copies in lane order at each sample, so every sum adds its terms in copy order. The three
   // sums stay in registers across the K copies instead of a load and a store per copy.
   template <size_t K>
-  void mixLanes(const MixLane* from, float* crowd, int n) {
+  void mixLanes(const MixLane* from, float* mob, int n) {
     std::array<MixLane, K> lanes;
     for (size_t j = 0; j < K; ++j) lanes[j] = from[j];
     for (size_t i = 0; i < static_cast<size_t>(n); ++i) {
-      float c = crowd[i];
+      float c = mob[i];
       float h = high_[i];
       float b = band_[i];
       for (MixLane& l : lanes) {
@@ -1043,14 +1043,14 @@ class Crowd {
         h += l.wh * y;
         b += l.wb * y;
       }
-      crowd[i] = c;
+      mob[i] = c;
       high_[i] = h;
       band_[i] = b;
     }
   }
 
   // Renders each live copy and mixes them in copy order, kLanes at a time. True when any copy is live.
-  bool mixCopies(const Plan& plan, const Chunk& k, float* crowd) {
+  bool mixCopies(const Plan& plan, const Chunk& k, float* mob) {
     std::array<MixLane, kLanes> group{};
     size_t count = 0;
     bool live = false;
@@ -1059,22 +1059,22 @@ class Crowd {
       live = true;
       group[count++] = renderLane(v, k, plan.voice[v] * levelMul_[v]);
       if (count < kLanes) continue;
-      mixLanes<kLanes>(group.data(), crowd, k.n);
+      mixLanes<kLanes>(group.data(), mob, k.n);
       count = 0;
     }
-    if (count == 1) mixLanes<1>(group.data(), crowd, k.n);
-    if (count == 2) mixLanes<2>(group.data(), crowd, k.n);
-    if (count == 3) mixLanes<3>(group.data(), crowd, k.n);
+    if (count == 1) mixLanes<1>(group.data(), mob, k.n);
+    if (count == 2) mixLanes<2>(group.data(), mob, k.n);
+    if (count == 3) mixLanes<3>(group.data(), mob, k.n);
     return live;
   }
 
-  // The shared shelf: one two-input biquad on the weighted sums, added into the crowd sum. With no
+  // The shared shelf: one two-input biquad on the weighted sums, added into the Mob sum. With no
   // copy live and the state at 0 it has nothing to add. Its tail on silence would settle into a
   // limit cycle of a few subnormals and never reach 0, so with no copy live a state under
   // kShelfFloor goes to 0.
-  void shelfCrowd(float* crowd, int n, bool live) {
+  void shelfMob(float* mob, int n, bool live) {
     if (!live && shelfZ1_ == 0.0f && shelfZ2_ == 0.0f) return;
-    const crowd_detail::ShelfBasis b = shelf_;
+    const mob_detail::ShelfBasis b = shelf_;
     float z1 = shelfZ1_;
     float z2 = shelfZ2_;
     for (size_t i = 0; i < static_cast<size_t>(n); ++i) {
@@ -1083,34 +1083,34 @@ class Crowd {
       const float y = b.h0 * xh + b.q0 * xb + z1;
       z1 = b.h1 * xh - b.a1 * y + z2;
       z2 = b.h0 * xh - b.q0 * xb - b.a2 * y;
-      crowd[i] += y;
+      mob[i] += y;
     }
     const bool settled = !live && fabsf(z1) < kShelfFloor && fabsf(z2) < kShelfFloor;
     shelfZ1_ = settled ? 0.0f : z1;
     shelfZ2_ = settled ? 0.0f : z2;
   }
 
-  // The low cut on the crowd sum, in place. The filter runs on a local copy so its state stays in
+  // The low cut on the Mob sum, in place. The filter runs on a local copy so its state stays in
   // registers. Its numerator sums to exactly 0, a double zero at DC, so the sum needs no DC blocker.
-  void filterCrowd(float* crowd, int n) {
+  void filterMob(float* mob, int n) {
     Biquad hp = hp_;
-    for (int i = 0; i < n; ++i) crowd[i] = hp.run(crowd[i]);
+    for (int i = 0; i < n; ++i) mob[i] = hp.run(mob[i]);
     hp_ = hp;
   }
 
-  // Lead and crowd ramp linearly from the last chunk's values to the plan. A voice's gain target is
+  // Lead and Mob ramp linearly from the last chunk's values to the plan. A voice's gain target is
   // its plan gain times the loudness its last gap drew, which is exactly 1 with level scatter off.
   void renderChunk(const float* in, float* out, const Plan& plan, const Chunk& k) {
-    std::array<float, kBlock> crowd{};
+    std::array<float, kBlock> mob{};
     high_.fill(0.0f);
     band_.fill(0.0f);
-    const bool live = mixCopies(plan, k, crowd.data());
-    shelfCrowd(crowd.data(), k.n, live);
-    filterCrowd(crowd.data(), k.n);
+    const bool live = mixCopies(plan, k, mob.data());
+    shelfMob(mob.data(), k.n, live);
+    filterMob(mob.data(), k.n);
     const float inv = 1.0f / static_cast<float>(k.n);
     for (int i = 0; i < k.n; ++i) {
       const float f = static_cast<float>(i + 1) * inv;
-      const float wet = crowd[static_cast<size_t>(i)];
+      const float wet = mob[static_cast<size_t>(i)];
       out[i] = (lead_ + (plan.lead - lead_) * f) * in[i] + (wet_ + (plan.wet - wet_) * f) * wet;
     }
     for (size_t v = 0; v < kCopies; ++v) gain_[v] = plan.voice[v] * levelMul_[v];
@@ -1124,8 +1124,8 @@ class Crowd {
   bool rested_ = false;            // the card sat stopped since the ring was last written
   std::array<FormantPsolaVoice, kCopies> voice_{};
   Biquad hp_;
-  crowd_detail::ShelfBasis shelf_;
-  std::array<crowd_detail::ShelfWeights, kVoices> shelfWeights_{};  // per tuned copy; its raised copy shares them
+  mob_detail::ShelfBasis shelf_;
+  std::array<mob_detail::ShelfWeights, kVoices> shelfWeights_{};  // per tuned copy; its raised copy shares them
   std::array<std::array<float, kBlock>, kCopies> raw_{};  // each copy's voice for the chunk being mixed
   std::array<float, kBlock> high_{};  // the copies weighted by wh, for the shared shelf's high-pass
   std::array<float, kBlock> band_{};  // the copies weighted by wb, for its band-pass
@@ -1134,18 +1134,18 @@ class Crowd {
   std::array<float, kVoices> shelfDb_{};
   std::array<float, kCopies> gain_{};
   std::array<bool, kCopies> live_{};
-  std::array<crowd_detail::CopyLag, kCopies> lag_{};
-  std::array<crowd_detail::PitchDrift, kCopies> drift_{};
-  std::array<crowd_detail::XorShift, kCopies> driftRng_{};
+  std::array<mob_detail::CopyLag, kCopies> lag_{};
+  std::array<mob_detail::PitchDrift, kCopies> drift_{};
+  std::array<mob_detail::XorShift, kCopies> driftRng_{};
   std::array<float, kCopies> levelMul_ = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
   std::array<float, kCopies> levelDb_{};  // the level scatter levelMul_ was worked out at
-  crowd_detail::ContourTrack contour_;
+  mob_detail::ContourTrack contour_;
   float lead_ = 1.0f;
   float wet_ = 0.0f;
   float hpHz_ = 0.0f;
   float shelfHz_ = 0.0f;
   float widthSm_ = 1.0f;
-  crowd_detail::VoicesLaw law_;
+  mob_detail::VoicesLaw law_;
   LawKey lawKey_;
   std::array<Glide, kCopies> weightGlide_{};
   Glide leadGlide_;

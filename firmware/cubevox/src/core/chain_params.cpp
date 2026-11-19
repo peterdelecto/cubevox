@@ -18,13 +18,13 @@ ChainParams::ChainParams() {
   pitchCards.pitchShift.on = false;
   pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;  // until composeSnapshot reads its pot
   pitchCards.formant.on = false;
-  crowd.on = false;
+  mob.on = false;
   growl.on = false;
   unison.on = false;
   slapback.on = false;
   distortion.on = false;
   lofi.on = false;
-  bloom.on = false;
+  chatter.on = false;
   reverb.on = false;
   applyPlacement(Card::ReverbSpring, *this);
   eq.on = true;

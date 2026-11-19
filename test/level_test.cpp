@@ -23,8 +23,8 @@
 
 #include "core/chain_params.h"
 #include "core/registry.h"
-#include "engine/bloom.h"
-#include "engine/crowd.h"
+#include "engine/chatter.h"
+#include "engine/mob.h"
 #include "engine/distortion.h"
 #include "engine/gate.h"
 #include "engine/lofi.h"
@@ -196,35 +196,35 @@ bool midRow(const char* name, const Signal& in, const P& p) {
   return verdict(name, db, kMidLoDb, kMidHiDb);
 }
 
-// The Crowd card at VOICES 4 and DIVERGE `width`, behind the Autotune slot that fills its ring and runs the
+// The Mob card at VOICES 4 and DIVERGE `width`, behind the Autotune slot that fills its ring and runs the
 // tracker, as the chain runs them.
-bool crowdRow(const Signal& in, float width) {
+bool mobRow(const Signal& in, float width) {
   auto pitch = std::make_unique<Stage<PitchSeries>>();
-  auto crowd = std::make_unique<Stage<cv::Crowd>>();
+  auto mob = std::make_unique<Stage<cv::Mob>>();
   const cv::PitchCardParams pp = pitchOff();
-  cv::CrowdParams params;
+  cv::MobParams params;
   params.on = true;
   params.voicesStep = 4;
   params.width = width;
   char name[40];
-  std::snprintf(name, sizeof name, "crowd VOICES 4 DIVERGE %g", static_cast<double>(width));
+  std::snprintf(name, sizeof name, "mob VOICES 4 DIVERGE %g", static_cast<double>(width));
   return verdict(name, gainDb(in, run(in, [&](const float* i, float* o, int n) {
                    float tmp[cv::kBlock];
-                   crowd->fx.write(i, n);
+                   mob->fx.write(i, n);
                    pitch->fx.process(i, tmp, n, pp, true);
-                   crowd->fx.process(i, o, n, params, pitch->fx.crowdPitch());
+                   mob->fx.process(i, o, n, params, pitch->fx.mobPitch());
                  })));
 }
 
-// The Crowd card's copies at the bottom of DIVERGE are exact doubles of the lead, a comb whose level on a
+// The Mob card's copies at the bottom of DIVERGE are exact doubles of the lead, a comb whose level on a
 // steady tone hangs on each lag times f0. The gap rule redraws the lags twice a second on the program,
 // so its rows run 30 s of it, 60 gaps, for the comb to average out. DIVERGE 1 is the engine default.
-constexpr int kCrowdSeconds = 30;
+constexpr int kMobSeconds = 30;
 
-bool crowdRows() {
-  const Signal in = program(kCrowdSeconds);
+bool mobRows() {
+  const Signal in = program(kMobSeconds);
   bool ok = true;
-  for (float width : {0.0f, 0.5f, 1.0f}) ok &= crowdRow(in, width);
+  for (float width : {0.0f, 0.5f, 1.0f}) ok &= mobRow(in, width);
   return ok;
 }
 
@@ -262,7 +262,7 @@ struct Through {
 };
 using ClipFn = std::function<Through(const Signal& padded)>;
 
-// Runs `through` over each of Adam's clips, as lofi_test and bloom's level check do. 0.4 s of silence
+// Runs `through` over each of Adam's clips, as lofi_test and chatter's level check do. 0.4 s of silence
 // ahead of a clip lets an enable fade settle and the stage's engines start clear, and the RMS runs over
 // the clip alone, the stage's output against its own input. Each clip is a row held to [lo, hi].
 // Returns false when a row fails; `mean` takes the mean of the rows that ran, in dB, and `count` how
@@ -636,27 +636,27 @@ bool lofiRows() {
 // to its own input and once keyed by the Input gate at the registry's mid-travel setting (-55 dBFS), with
 // the gate ahead of it as the box runs them. The synthetic program carries a -40 dBFS noise floor that
 // holds the card's word open for the whole run, which the trim is not set for, so it has no row there.
-bool bloomRows() {
+bool chatterRows() {
   ChainParams chain;
-  applyPlacement(Card::Bloom, chain);
-  applyToggle(Card::Bloom, true, chain);
-  applyKnob(Card::Bloom, 1, 0.5f, chain);
+  applyPlacement(Card::Chatter, chain);
+  applyToggle(Card::Chatter, true, chain);
+  applyKnob(Card::Chatter, 1, 0.5f, chain);
   const cv::GateParams gate = inputGate();
   double mean = 0.0;
   int count = 0;
   bool ok = clipRows(
-      "bloom own key",
+      "chatter own key",
       [&](const Signal& padded) {
-        auto s = std::make_unique<Stage<cv::Bloom>>();
-        return Through{padded, run(padded, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, chain.bloom); })};
+        auto s = std::make_unique<Stage<cv::Chatter>>();
+        return Through{padded, run(padded, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, chain.chatter); })};
       },
       kLoDb, kHiDb, mean, count);
   ok &= clipRows(
-      "bloom gate key",
+      "chatter gate key",
       [&](const Signal& padded) {
         auto g = std::make_unique<Stage<cv::Gate>>();
-        auto s = std::make_unique<Stage<cv::Bloom>>();
-        cv::BloomParams keyed = chain.bloom;
+        auto s = std::make_unique<Stage<cv::Chatter>>();
+        cv::ChatterParams keyed = chain.chatter;
         keyed.keyFromGate = true;
         Through t{Signal(padded.size()), Signal(padded.size())};
         for (size_t i = 0; i < padded.size(); i += cv::kBlock) {
@@ -851,11 +851,11 @@ bool slotRows(const Signal& in) {
 
   ok &= unisonRows();
   ok &= unisonSwitchOnRows();
-  ok &= crowdRows();
+  ok &= mobRows();
   ok &= formantRows(in);
   ok &= formantBehindAutotuneRows();
   ok &= lofiRows();
-  ok &= bloomRows();
+  ok &= chatterRows();
 
   ok &= echoRows();
 

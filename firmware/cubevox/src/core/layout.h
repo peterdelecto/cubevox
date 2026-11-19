@@ -28,7 +28,7 @@ Layout defaultLayout();
 int reverbSlot(const Layout& layout);
 
 // The slot that holds Unison or Mob, the first one when both are placed; -1 when neither is.
-int unisonCrowdSlot(const Layout& layout);
+int unisonMobSlot(const Layout& layout);
 
 // The slot that holds Pitch Shift, Formant Shift or the Formant follower, the first one when several are placed;
 // -1 when none is. The menu's slot 3 row cycles the card in it.

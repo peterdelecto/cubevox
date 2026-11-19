@@ -11,7 +11,7 @@ to the panel and sweeps SEMITONES (Pitch Shift's upper knob), SHIFT (Formant Shi
 knobs and both Gate knobs (Threshold across the whole knob, then Decay), both Unison knobs (Rate, then
 Depth), both Distortion knobs (TONE again with DRIVE pinned at 100 %, and TONE stepped inside a DRIVE
 glide, the costliest moving block), both Chatter knobs, both Lo-fi knobs, both Apraxia knobs (SENSITIVITY,
-RANGE), both Deepthroat knobs (GROWL, MIX) and, when Crowd is placed, both Crowd
+RANGE), both Deepthroat knobs (GROWL, MIX) and, when Mob is placed, both Mob
 knobs from 0 % to 100 % of travel in steps of 10 %, 1 s each, reading the counters after each sweep.
 It then flips the toggle of every Echo, Input gate, Gate, Unison, Chatter, Apraxia and Deepthroat
 slot ten times, 0.3 s apart, so the engine starts from reset five times, and reads the counters again. The last step flips BYPASS
@@ -39,11 +39,11 @@ A layout the box refuses is a result row ("refused: <reason>") and is not measur
 --dry-run prints the layouts, the CLEANUP EQ setting step, the sweeps, the toggle flips and the fixed-stage
 flips planned for each, with the time they take, and opens no port.
 
-Layouts, by name: default, crowd (Crowd in Unison's slot), chasm (the reverb slot runs Chasm),
-crowd-chasm, pitch-shift-alone (the default with Autotune's slot empty), formant-shift (Formant Shift in Pitch Shift's slot),
+Layouts, by name: default, mob (Mob in Unison's slot), chasm (the reverb slot runs Chasm),
+mob-chasm, pitch-shift-alone (the default with Autotune's slot empty), formant-shift (Formant Shift in Pitch Shift's slot),
 formant-shift-alone (Formant Shift with Autotune's slot empty), chatter (Chatter in Gate's slot), lofi (Lo-fi in Gate's
 slot), apraxia (Apraxia in Pitch Shift's slot), throat (Deepthroat in Distortion's slot) and heaviest (Input gate, Formant Shift, Unison and
-Crowd, Gate, Distortion, Chatter and the default reverb, with the reverb on Chasm) and costliest (the
+Mob, Gate, Distortion, Chatter and the default reverb, with the reverb on Chasm) and costliest (the
 default with Apraxia, Mob, Deepthroat and Lo-fi swapped in, the dearest card of each SLOT row). The saved layout and CLEANUP EQ setting are read first and put back at the end,
 together with slots_live,
 knobs_live, clip off and the reverb engine, even when the run fails.
@@ -52,7 +52,7 @@ Output: a summary on stdout and a table per layout appended to build/bench/<YYYY
 Progress goes to stderr. One percent of a block is 6,400 cycles.
 
   ./stress.py --flash --runs 2          # build the clip bench image, install it, then run
-  ./stress.py --layouts default,crowd --seconds 10
+  ./stress.py --layouts default,mob --seconds 10
 """
 
 import argparse
@@ -101,7 +101,7 @@ SETTLE_S = 1.5       # the 50 ms fade out and in of a layout change, and the eng
 REPLY_WAIT_S = 5.0
 PORT_WAIT_S = 30.0
 TAIL_LINES = 20
-LAYOUT_NAMES = ("default", "crowd", "chasm", "crowd-chasm", "pitch-shift-alone", "formant-shift", "formant-shift-alone",
+LAYOUT_NAMES = ("default", "mob", "chasm", "mob-chasm", "pitch-shift-alone", "formant-shift", "formant-shift-alone",
                 "chatter", "lofi", "apraxia", "throat", "heaviest", "costliest")
 PORT_ERRORS = (cubevox_port.PortError, cubevox_port.PortGone)
 
@@ -109,8 +109,8 @@ PORT_ERRORS = (cubevox_port.PortError, cubevox_port.PortGone)
 ROW_OF = {
     "input_gate": "kInputGate", "autotune": "kAutotune", "octave": "kPitchShift", "unison": "kUnison",
     "slapback": "kSlapback", "distortion": "kDistortion", "gate": "kGate",
-    "reverb_spring": "kReverbSpring", "reverb_chasm": "kReverbChasm", "crowd": "kCrowd",
-    "formant": "kFormantShift", "bloom": "kBloom", "lofi": "kLofi",
+    "reverb_spring": "kReverbSpring", "reverb_chasm": "kReverbChasm", "crowd": "kMob",
+    "formant": "kFormantShift", "bloom": "kChatter", "lofi": "kLofi",
     "formant_follow": "kFormantFollower", "growl": "kGrowl",
 }
 TRACKER_ROW = "kTracker"
@@ -193,7 +193,7 @@ def layout_table():
     """{name: (card ids, reverb slot runs Chasm)} for the layouts."""
     base = default_layout()
     if "unison" not in base:
-        raise StressError("the default layout has no unison slot for the crowd layout to replace")
+        raise StressError("the default layout has no unison slot for the mob layout to replace")
     if "autotune" not in base or "octave" not in base:
         raise StressError("the default layout has no Autotune or Pitch Shift slot for the pitch layouts to change")
     if "gate" not in base:
@@ -203,7 +203,7 @@ def layout_table():
     reverbs = [c for c in base if c.startswith("reverb_")]
     if not reverbs:
         raise StressError("the default layout has no reverb slot for the heaviest layout to keep")
-    crowd = ["crowd" if c == "unison" else c for c in base]
+    mob = ["crowd" if c == "unison" else c for c in base]
     # Pitch Shift and Formant Shift alone leave the stage's tracker idle, so their rows show without Autotune's.
     pitch_shift_alone = ["empty" if c == "autotune" else c for c in base]
     formant_shift = ["formant" if c == "octave" else c for c in base]
@@ -216,7 +216,7 @@ def layout_table():
     # The costliest worst block the menu's SLOT rows can build: every swappable slot on its dearest card.
     swaps = {"octave": "formant_follow", "unison": "crowd", "distortion": "growl", "gate": "lofi"}
     costliest = [swaps.get(c, c) for c in base]
-    return {"costliest": (costliest, False),"default": (base, False), "crowd": (crowd, False), "chasm": (base, True), "crowd-chasm": (crowd, True),
+    return {"costliest": (costliest, False),"default": (base, False), "mob": (mob, False), "chasm": (base, True), "mob-chasm": (mob, True),
             "pitch-shift-alone": (pitch_shift_alone, False), "formant-shift": (formant_shift, False),
             "formant-shift-alone": (formant_shift_alone, False),
             "chatter": (chatter, False), "lofi": (lofi, False), "apraxia": (apraxia, False), "throat": (throat, False),
@@ -443,8 +443,8 @@ def sweeps(slots):
             found.append(Sweep(i, 1, "Lo-fi TONE"))
             found.append(Sweep(i, 2, "Lo-fi AMOUNT"))
         if card == "crowd":
-            found.append(Sweep(i, 1, "Crowd DIVERGE"))
-            found.append(Sweep(i, 2, "Crowd VOICES"))
+            found.append(Sweep(i, 1, "Mob DIVERGE"))
+            found.append(Sweep(i, 2, "Mob VOICES"))
         if card == "formant_follow":
             found.append(Sweep(i, 1, "Apraxia SENSITIVITY"))
             found.append(Sweep(i, 2, "Apraxia RANGE"))
