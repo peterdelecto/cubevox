@@ -335,8 +335,8 @@ scope can still be seen", "scope and vu meter". This supersedes the full-screen 
 
 ### 12.1 Adam's walk
 
-1. The top switch is set to BYPASS in the menu. Adam flips it on. The voice screen stays, and a lit
-   bar with the word BYPASS comes in across the top of the scope through the usual dissolve.
+1. The top switch is set to BYPASS in the menu. Adam flips it on. The voice screen stays, and a dark
+   bar with the word BYPASS in lit letters comes in across the top of the scope through the usual dissolve.
 2. He sings. The meter shows his input, the clip mark still lights on a clip, and the trace draws
    his dry voice, which is what the output plays.
 3. He turns a knob. The readout covers the screen as always and falls back to the voice screen with
@@ -352,8 +352,8 @@ scope can still be seen", "scope and vu meter". This supersedes the full-screen 
 
 | Item | Value |
 |---|---|
-| Bar | lit, columns 24 to 126 (the scope's columns), 14 rows |
-| Word | `BYPASS`, Myrtle 7X12, dark, centred in the bar, 1 row of bar above and below it |
+| Bar | dark, columns 24 to 126 (the scope's columns), 14 rows (owner 2026-11-19, "invert the bypass bar and text within it", v2.02.11) |
+| Word | `BYPASS`, Myrtle 7X12, lit, centred in the bar, 1 row of bar above and below it |
 | Rows | bar on rows 1 to 14, one dark row on row 15 (`kBannerTopY`) |
 | Rows with the OVERLOAD row showing | bar on rows 9 to 22, dark row 23, row 8 blank under the OVERLOAD row (`kBannerLoweredTopY`) |
 | Draw order | trace, banner, OVERLOAD row, DEBUG load figure |
