@@ -824,13 +824,23 @@ def ask_ok(port, cmd, wait_s=5.0, **fields):
 
 def get_layout(port):
     layout = ask_ok(port, "get_layout").get("layout")
-    if not (isinstance(layout, dict) and "name" in layout and "slots" in layout):
+    if not (isinstance(layout, dict) and "slots" in layout):
         raise DrillError(f"get_layout: no layout in the reply: {str(layout)[:120]}")
     return layout
 
 
 def layout_key(layout):
-    return layout["name"], tuple(layout["slots"])
+    return tuple(layout["slots"])
+
+
+def reach(port, slots, cleanup_eq):
+    """Clicks the menu's rows until the box holds the layout and CLEANUP EQ setting (bench_ops.reach_layout)."""
+    try:
+        clicks = bench_ops.reach_layout(port, slots, cleanup_eq)
+    except bench_ops.ReachError as e:
+        raise DrillError(str(e)) from e
+    if clicks:
+        time.sleep(stress.SETTLE_S)
 
 
 def note_hello(ctx, hello):
@@ -1219,17 +1229,20 @@ def drill_failed_starts(ctx):
 # -- drill 9: the layout
 
 def drill_layout(ctx):
-    before = get_layout(ctx.app())
-    name = "drill9b" if before["name"] == "drill9" else "drill9"
-    new = {"name": name, "slots": [before["slots"][1], before["slots"][0], *before["slots"][2:]]}
-    ask_ok(ctx.port, "set_layout", **new)
-    if layout_key(get_layout(ctx.port)) != layout_key(new):
-        return FAIL, "get_layout differs from the layout set, before any update", ""
+    port = ctx.app()
+    found, settings = layout_state(port)
+    before = layout_key(found)
+    cleanup_eq = settings["cleanup_eq"]
+    bench_ask(port, "menu_click", row="slot7")
+    bench_ask(port, "record_save")
+    new = layout_key(get_layout(ctx.port))
+    if new == before:
+        return FAIL, "a SLOT 7 click changed nothing, before any update", ""
     enter_update_mode(ctx, UPDATE_WAIT_S)
     r = install(ctx, ctx.files["bench"], COPY_NAME)
-    kept = layout_key(get_layout(ctx.port)) == layout_key(new)
-    ask_ok(ctx.port, "set_layout", name=before["name"], slots=before["slots"])  # leaves the box as found
-    return ((PASS if kept else FAIL), f"layout '{name}' with slots 1 and 2 swapped "
+    kept = layout_key(get_layout(ctx.port)) == new
+    reach(ctx.port, list(before), cleanup_eq)  # leaves the box as found
+    return ((PASS if kept else FAIL), f"SLOT 7 clicked once ({before[6]} to {new[6]}), the slots "
             f"{'survived' if kept else 'did NOT survive'} the update ({r.back_s:.1f} s); original layout set again", "")
 
 
@@ -2043,7 +2056,7 @@ SURVIVAL_DRILLS = (
 
 def survival_slots():
     try:
-        return stress.layout_table()[SURVIVAL_LAYOUT][0]
+        return stress.layout_table()[SURVIVAL_LAYOUT][0]  # (slots, chasm, off)
     except stress.StressError as e:
         raise DrillError(str(e)) from e
 
@@ -2053,8 +2066,7 @@ def survival_setup(ctx):
     and settings it found."""
     port = ctx.app()
     found = layout_state(port)
-    ask_ok(port, "set_layout", name=f"survival {SURVIVAL_LAYOUT}", slots=ctx.slots,
-           settings={"cleanup_eq": SURVIVAL_CLEANUP_EQ})
+    reach(port, ctx.slots, SURVIVAL_CLEANUP_EQ)
     bench_ask(port, "all_on")
     time.sleep(stress.SETTLE_S)
     return found
@@ -2064,8 +2076,7 @@ def survival_restore(ctx, found):
     layout, settings = found
     port = ctx.app()
     bench_ask(port, "burn", cycles=0)
-    ask_ok(port, "set_layout", name=layout["name"], slots=layout["slots"],
-           settings={"cleanup_eq": settings["cleanup_eq"]})
+    reach(port, layout["slots"], settings["cleanup_eq"])
     bench_ask(port, "slots_live")
 
 

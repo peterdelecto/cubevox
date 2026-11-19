@@ -122,14 +122,11 @@ void checkProtocolCommands() {
   check(parses("{\"id\":1,\"cmd\":\"hello\",\"x\":[1,{\"a\":[true,null,\"s\\\"\"]},-2.5e3],\"y\":{}}", r, err),
         "proto: unknown keys with nested values are skipped");
 
-  const char* set =
-      "{\"id\":3,\"cmd\":\"set_layout\",\"name\":\"Stage \\u0041\\\"x\",\"slots\":[\"input_gate\",\"autotune\","
-      "\"octave\",\"unison\",\"slapback\",\"distortion\",\"gate\",\"reverb_chasm\"]}";
-  check(parses(set, r, err) && r.cmd == protocol::Command::SetLayout && r.slotCount == kSlotCount, "proto: set_layout parses");
-  check(std::strcmp(r.name, "Stage A\"x") == 0, "proto: escapes in the name decode");
-  Layout l;
-  check(protocol::resolveLayout(r, l, nullptr, 0) && l.card[7] == Card::ReverbChasm && l.card[0] == Card::InputGate,
-        "proto: set_layout resolves to cards");
+  check(!parses("{\"id\":3,\"cmd\":\"set_layout\",\"name\":\"n\",\"slots\":[]}", r, err) &&
+            err == "unknown cmd \"set_layout\"" && r.id == 3,
+        "proto: set_layout is an unknown cmd");
+  check(parses("{\"id\":3,\"cmd\":\"hello\",\"name\":3,\"slots\":\"x\",\"settings\":true}", r, err),
+        "proto: the retired layout fields are skipped like any unknown key");
 }
 
 void checkRequestErrors() {
@@ -166,217 +163,20 @@ void checkJsonNumbers() {
   check(!parses("{\"id\":1e2,\"cmd\":\"hello\"}", r, err) && err == "id must be a non-negative integer", "proto: an exponent id is not an integer");
 }
 
-void checkSetLayoutNameRules() {
+// A line cut anywhere is refused and read no further than its end (the sanitizers watch the reads).
+void checkCutLines() {
   protocol::Request r;
   std::string err;
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"slots\":[]}", r, err) && err == "missing name", "proto: set_layout needs a name");
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"name\":\"a\"}", r, err) && err == "missing slots", "proto: set_layout needs slots");
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"name\":3,\"slots\":[]}", r, err) && err == "name must be a string",
-        "proto: numeric name");
-  const std::string nameRule = "name must be 1 to " + std::to_string(kLayoutNameBytes - 1) + " printable ASCII characters";
-  const std::string head = "{\"id\":2,\"cmd\":\"set_layout\",\"name\":\"";
-  const std::string tailSlots = "\",\"slots\":[]}";
-  const std::string slotsRule = "slots needs " + std::to_string(kSlotCount) + " card ids";
-  check(!parses((head + "0123456789012345678901234567890" + "1" + tailSlots).c_str(), r, err) && err == nameRule,
-        "proto: name of 32 characters is rejected");
-  check(!parses((head + "0123456789012345678901234567890" + tailSlots).c_str(), r, err) && err == slotsRule,
-        "proto: name of 31 characters passes the name rule");
-  check(!parses((head + tailSlots).c_str(), r, err) && err == nameRule, "proto: empty name is rejected");
-  check(!parses((head + "a\\nb" + tailSlots).c_str(), r, err) && err == nameRule, "proto: control character in the name");
-  check(!parses((head + "caf\\u00e9" + tailSlots).c_str(), r, err) && err == nameRule, "proto: non-ASCII name is rejected");
-  check(!parses((head + "caf\xC3\xA9" + tailSlots).c_str(), r, err) && err == nameRule, "proto: raw UTF-8 name is rejected");
-  check(nameRule == "name must be 1 to 31 printable ASCII characters" && slotsRule == "slots needs 8 card ids",
-        "proto: the messages follow the constants");
-}
-
-void checkSetLayoutSlotRules() {
-  protocol::Request r;
-  std::string err;
-  const std::string slotsRule = "slots needs " + std::to_string(kSlotCount) + " card ids";
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"name\":\"a\",\"slots\":\"x\"}", r, err) &&
-            err == "slots must be an array of card ids", "proto: slots not an array");
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"name\":\"a\",\"slots\":[1,2,3,4,5,6,7,8]}", r, err) &&
-            err == "slots must be an array of card ids", "proto: slot ids must be strings");
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"name\":\"a\",\"slots\":[\"gate\"]}", r, err) && err == slotsRule,
-        "proto: too few slots");
-  check(!parses("{\"id\":2,\"cmd\":\"set_layout\",\"name\":\"a\",\"slots\":[\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\",\"a\"]}",
-                r, err) && err == slotsRule, "proto: too many slots");
-}
-
-// Resolves a set_layout line made from `ids`; returns the resolveLayout result and its message.
-bool resolveIds(const char* ids, Layout& l, char* why, size_t whySize) {
-  std::string line = std::string("{\"id\":1,\"cmd\":\"set_layout\",\"name\":\"n\",\"slots\":[") + ids + "]}";
-  protocol::Request q;
-  char e[protocol::kErrorBytes];
-  check(protocol::parseRequest(line.c_str(), q, e, sizeof e, true), "proto: layout line parses");
-  why[0] = '\0';
-  return protocol::resolveLayout(q, l, why, whySize);
-}
-
-void checkResolveErrors() {
-  Layout l;
-  char why[protocol::kErrorBytes];
-  const char* tail = "\"gate\",\"slapback\",\"unison\",\"octave\",\"autotune\",\"distortion\"";
-  check(!resolveIds((std::string("\"input_gate\",\"foo\",") + tail).c_str(), l, why, sizeof why) &&
-            std::strcmp(why, "unknown card \"foo\" in slot 2") == 0, "proto: unknown card names the id and slot");
-  check(!resolveIds((std::string("\"reverb_spring\",\"reverb_chasm\",") + tail).c_str(), l, why, sizeof why) &&
-            std::strcmp(why, "two reverb cards") == 0, "proto: two reverbs");
-  check(!resolveIds((std::string("\"slapback\",\"input_gate\",") + tail).c_str(), l, why, sizeof why) &&
-            std::strcmp(why, "same card twice: slapback") == 0, "proto: duplicate card");
-  check(!resolveIds("\"empty\",\"empty\",\"empty\",\"empty\",\"empty\",\"empty\",\"empty\",\"empty\"", l, why, sizeof why) &&
-            std::strcmp(why, "no reverb card") == 0, "proto: all-empty layout has no reverb card");
-  check(!resolveIds((std::string("\"input_gate\",") + tail + ",\"empty\"").c_str(), l, why, sizeof why) &&
-            std::strcmp(why, "no reverb card") == 0, "proto: a layout without a reverb card is rejected");
-  check(resolveIds("\"empty\",\"empty\",\"empty\",\"empty\",\"empty\",\"empty\",\"empty\",\"reverb_spring\"", l, why, sizeof why) &&
-            l.card[3] == Card::Empty && l.card[7] == Card::ReverbSpring, "proto: one reverb card among Empty slots is accepted");
-}
-
-// An id longer than the clip width is cut short, and the cut text never matches a real card.
-void checkIdClipping() {
-  Layout l;
-  char why[protocol::kErrorBytes];
-  const std::string tail = "\"gate\",\"slapback\",\"unison\",\"octave\",\"autotune\",\"distortion\",\"input_gate\"";
-  const std::string longId(40, 'x');
-  check(!resolveIds(("\"" + longId + "\"," + tail).c_str(), l, why, sizeof why) &&
-            std::string(why) == "unknown card \"" + longId.substr(0, protocol::kIdBytes - 1) + "\" in slot 1",
-        "proto: an over-long id is clipped in the unknown-card reply");
-  check(!resolveIds(("\"reverb_spring_and_then_some_more\"," + tail).c_str(), l, why, sizeof why) &&
-            std::strncmp(why, "unknown card \"", 14) == 0, "proto: a real id with a long tail is not a match");
-  check(protocol::kIdBytes == kCardIdBytes, "proto: the id buffer is the card id width");
+  const std::string whole = "{\"id\":5,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":\"slot3\"}";
+  bool everyCutRefused = true;
+  for (size_t cut = 0; cut < whole.size(); ++cut) everyCutRefused = everyCutRefused && !parses(whole.substr(0, cut).c_str(), r, err);
+  check(everyCutRefused && parses(whole.c_str(), r, err), "proto: every cut of a menu_click request is refused, the whole line parses");
 }
 
 void checkProtocolErrors() {
   checkRequestErrors();
   checkJsonNumbers();
-  checkSetLayoutNameRules();
-  checkSetLayoutSlotRules();
-  checkResolveErrors();
-  checkIdClipping();
-}
-
-// A set_layout request with `extra` (a comma and more fields, or nothing) before the closing brace.
-std::string setLayoutWith(const std::string& extra) {
-  return std::string("{\"id\":5,\"cmd\":\"set_layout\",\"name\":\"n\",\"slots\":[\"input_gate\",\"autotune\",\"octave\","
-                     "\"unison\",\"slapback\",\"distortion\",\"gate\",\"reverb_spring\"]") + extra + "}";
-}
-
-bool settingsAre(const Settings& s, CleanupEq eq, TopSwitch top) {
-  return s.cleanupEq == eq && s.topSwitch == top;
-}
-
-// The settings after a set_layout request carrying `extra` is applied to `start`. `given` gets the
-// request's settingsGiven bits.
-Settings appliedTo(const Settings& start, const std::string& extra, uint8_t& given) {
-  protocol::Request r;
-  std::string err;
-  check(parses(setLayoutWith(extra).c_str(), r, err), extra.c_str());
-  Settings s = start;
-  protocol::applySettings(r, s);
-  given = r.settingsGiven;
-  return s;
-}
-
-// The "settings" object: each field optional, and a field the request leaves out stays as the box has it.
-void checkSettingsRequest() {
-  protocol::Request r;
-  std::string err;
-  Settings usual;  // CLEANUP EQ off, MUTE
-  Settings flipped;
-  flipped.cleanupEq = CleanupEq::Strong;
-  flipped.topSwitch = TopSwitch::Bypass;
-  Settings mixed;
-  mixed.cleanupEq = CleanupEq::Light;
-  uint8_t given = 0xFF;
-
-  check(settingsAre(appliedTo(flipped, "", given), CleanupEq::Strong, TopSwitch::Bypass) && given == 0,
-        "settings: absent leaves every current value");
-  check(settingsAre(appliedTo(usual, "", given), CleanupEq::Off, TopSwitch::Mute) && given == 0,
-        "settings: absent leaves the defaults too");
-  check(settingsAre(appliedTo(flipped, ",\"settings\":{}", given), CleanupEq::Strong, TopSwitch::Bypass) && given == 0,
-        "settings: an empty object leaves every current value");
-  check(settingsAre(appliedTo(usual, ",\"settings\":{\"cleanup_eq\":\"strong\",\"top_switch\":\"bypass\"}", given),
-                    CleanupEq::Strong, TopSwitch::Bypass) &&
-            given == (protocol::kGivenCleanupEq | protocol::kGivenTopSwitch),
-        "settings: both fields in");
-  check(settingsAre(appliedTo(mixed, ",\"settings\":{\"top_switch\":\"bypass\"}", given), CleanupEq::Light, TopSwitch::Bypass) &&
-            given == protocol::kGivenTopSwitch,
-        "settings: top_switch alone changes only the switch");
-  check(settingsAre(appliedTo(usual, ",\"settings\":{\"cleanup_eq\":\"light\"}", given), CleanupEq::Light, TopSwitch::Mute) &&
-            given == protocol::kGivenCleanupEq,
-        "settings: cleanup_eq alone changes only CLEANUP EQ");
-  check(settingsAre(appliedTo(flipped, ",\"settings\":{\"cleanup_eq\":\"off\"}", given), CleanupEq::Off, TopSwitch::Bypass) &&
-            given == protocol::kGivenCleanupEq,
-        "settings: cleanup_eq off applies, and the other fields stay");
-  struct EqWord {
-    const char* word;
-    CleanupEq setting;
-  };
-  for (const EqWord w : {EqWord{"off", CleanupEq::Off}, EqWord{"light", CleanupEq::Light}, EqWord{"strong", CleanupEq::Strong}}) {
-    const std::string extra = std::string(",\"settings\":{\"cleanup_eq\":\"") + w.word + "\"}";
-    check(settingsAre(appliedTo(mixed, extra, given), w.setting, TopSwitch::Mute) && given == protocol::kGivenCleanupEq,
-          ("settings: cleanup_eq \"" + std::string(w.word) + "\" applies").c_str());
-  }
-  check(settingsAre(appliedTo(flipped, ",\"settings\":{\"top_switch\":\"mute\"}", given), CleanupEq::Strong, TopSwitch::Mute) &&
-            given == protocol::kGivenTopSwitch,
-        "settings: a value equal to the default still applies, and the field left out stays");
-  check(settingsAre(appliedTo(usual, " , \"settings\" : { \"x\" : [1,{\"a\":null}] , \"cleanup_eq\":\"light\" } ", given),
-                    CleanupEq::Light, TopSwitch::Mute) &&
-            given == protocol::kGivenCleanupEq,
-        "settings: whitespace is free and unknown keys with nested values are skipped");
-  check(settingsAre(appliedTo(usual, ",\"settings\":{\"polish_eq\":false}", given), CleanupEq::Off, TopSwitch::Mute) && given == 0,
-        "settings: the retired polish_eq key is skipped");
-  // The retired keys, built in two parts so the text search for the old names finds no live code. A
-  // request that carries one is skipped like any unknown key, whatever its value.
-  const std::string retiredComp = std::string("\"polish") + "_comp\":";
-  const std::string retiredEq = std::string("\"vox") + "_eq\":";
-  const std::string retired[] = {
-      retiredComp + "false", retiredComp + "true",     retiredComp + "1",
-      retiredComp + "\"off\"", retiredEq + "\"off\"",   retiredEq + "\"on\"",
-      retiredEq + "\"cuts\"",  retiredEq + "\"light\"", retiredEq + "\"strong\"",
-  };
-  for (const std::string& field : retired) {
-    const std::string old = ",\"settings\":{" + field + "}";
-    uint8_t usualGiven = 0xFF;
-    check(settingsAre(appliedTo(flipped, old, given), CleanupEq::Strong, TopSwitch::Bypass) && given == 0 &&
-              settingsAre(appliedTo(usual, old, usualGiven), CleanupEq::Off, TopSwitch::Mute) && usualGiven == 0,
-          ("settings: the retired key " + old + " changes nothing").c_str());
-  }
-  check(parses("{\"id\":6,\"cmd\":\"hello\",\"settings\":{\"cleanup_eq\":\"light\"}}", r, err) && r.cmd == protocol::Command::Hello,
-        "settings: any command may carry the object");
-
-  struct Bad {
-    const char* extra;
-    const char* why;
-  };
-  const Bad bad[] = {
-      {",\"settings\":{\"cleanup_eq\":null}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"cleanup_eq\":true}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"cleanup_eq\":\"loud\"}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"cleanup_eq\":\"strongX\"}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"cleanup_eq\":\"\"}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"cleanup_eq\":\"on\"}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"cleanup_eq\":\"cuts\"}", "cleanup_eq must be \"off\", \"light\" or \"strong\""},
-      {",\"settings\":{\"top_switch\":\"loud\"}", "top_switch must be \"mute\" or \"bypass\""},
-      {",\"settings\":{\"top_switch\":\"bypassX\"}", "top_switch must be \"mute\" or \"bypass\""},
-      {",\"settings\":{\"top_switch\":\"\"}", "top_switch must be \"mute\" or \"bypass\""},
-      {",\"settings\":{\"top_switch\":true}", "top_switch must be \"mute\" or \"bypass\""},
-      {",\"settings\":true", "settings must be an object"},
-      {",\"settings\":null", "settings must be an object"},
-      {",\"settings\":[{\"cleanup_eq\":\"off\"}]", "settings must be an object"},
-  };
-  for (const Bad& b : bad) {
-    check(!parses(setLayoutWith(b.extra).c_str(), r, err) && err == b.why, b.extra);
-  }
-  for (const char* torn : {",\"settings\":{\"x\":tru}", ",\"settings\":{\"cleanup_eq\":\"off\"", ",\"settings\":{\"top_switch\"}",
-                           ",\"settings\":{\"cleanup_eq\":\"light\",}"}) {
-    check(!parses(setLayoutWith(torn).c_str(), r, err) && err == "malformed json", torn);
-  }
-
-  // A line cut anywhere is refused and read no further than its end (the sanitizers watch the reads).
-  const std::string whole = setLayoutWith(",\"settings\":{\"cleanup_eq\":\"strong\",\"top_switch\":\"bypass\"}");
-  bool everyCutRefused = true;
-  for (size_t cut = 0; cut < whole.size(); ++cut) everyCutRefused = everyCutRefused && !parses(whole.substr(0, cut).c_str(), r, err);
-  check(everyCutRefused && parses(whole.c_str(), r, err), "settings: every cut of a settings request is refused, the whole line parses");
+  checkCutLines();
 }
 
 void checkSimpleReplies() {
@@ -389,8 +189,8 @@ void checkSimpleReplies() {
   check(w.out == "{\"id\":13,\"ok\":true}\n", "proto: ok reply");
 
   w = StringWriter();
-  protocol::replyLayout(w, 14, "Rig \"A\"", defaultLayout(), Settings());
-  check(JsonReader(w.out).valid() && has(w.out, "\"layout\":{\"name\":\"Rig \\\"A\\\"\",\"slots\":[\"input_gate\",\"autotune\"") &&
+  protocol::replyLayout(w, 14, defaultLayout(), Settings());
+  check(JsonReader(w.out).valid() && has(w.out, "\"layout\":{\"slots\":[\"input_gate\",\"autotune\"") &&
             has(w.out, "\"reverb_spring\"]}"), "proto: layout reply");
 }
 
@@ -504,7 +304,7 @@ void checkGateFloorLevel() {
 
 void checkHelloReply() {
   StringWriter w;
-  protocol::replyHello(w, 16, "v2.00.04", "Default", defaultLayout(), false);
+  protocol::replyHello(w, 16, "v2.00.04", defaultLayout(), false);
   check(JsonReader(w.out).valid(), "proto: hello parses as JSON");
   check(w.calls > 20 && w.overflows() == 0, "proto: hello streams in pieces without overflow");
   check(has(w.out, "\"proto\":1,\"fw\":\"v2.00.04\""), "proto: hello carries proto and fw");
@@ -524,35 +324,38 @@ void checkHelloReply() {
             has(w.out, "\"min\":-12,\"max\":12,\"unit\":\"st\",\"curve\":\"zero_at_noon\""),
         "proto: hello carries curves");
   check(has(w.out, "\"group\":\"pitch\"") && has(w.out, "\"group\":\"reverb\""), "proto: hello carries groups");
-  check(has(w.out, "\"layout\":{\"name\":\"Default\""), "proto: hello carries the layout");
+  check(has(w.out, "\"layout\":{\"slots\":[\"input_gate\"") && !has(w.out, "\"name\":\"Default\""), "proto: hello carries the layout");
 }
 
 void checkHelloSerial() {
   StringWriter w;
-  protocol::replyHello(w, 3, "v2.00.10", "Default", defaultLayout(), false, "0123456789ABCDEF01234567");
+  protocol::replyHello(w, 3, "v2.00.10", defaultLayout(), false, "0123456789ABCDEF01234567");
   check(JsonReader(w.out).valid() && w.overflows() == 0, "proto: hello with a serial parses as JSON");
   check(has(w.out, "\"fw\":\"v2.00.10\",\"serial\":\"0123456789ABCDEF01234567\",\"build\":\"release\""),
         "proto: hello carries the serial between fw and build");
 
   StringWriter none;
-  protocol::replyHello(none, 3, "v2.00.10", "Default", defaultLayout(), false);
+  protocol::replyHello(none, 3, "v2.00.10", defaultLayout(), false);
   check(!has(none.out, "serial"), "proto: hello leaves the serial out when the caller has none");
 }
 
-void checkReplyEscapes() {
+void checkReplyHasNoName() {
   StringWriter w;
-  protocol::replyLayout(w, 1, "caf\xC3\xA9\x01\x7F", defaultLayout(), Settings());
-  check(JsonReader(w.out).valid() && has(w.out, "\"name\":\"caf\\u00c3\\u00a9\\u0001\\u007f\""),
-        "proto: non-ASCII and control bytes in a reply string are escaped");
+  protocol::replyLayout(w, 1, defaultLayout(), Settings());
+  check(JsonReader(w.out).valid() && !has(w.out, "\"name\"") && has(w.out, "\"layout\":{\"slots\":[\"input_gate\""),
+        "proto: the layout reply carries slots and no name");
+  StringWriter h;
+  protocol::replyHello(h, 1, "v", defaultLayout(), false);
+  check(has(h.out, "\"layout\":{\"slots\":[") && !has(h.out, "\"layout\":{\"name\""),
+        "proto: the hello layout carries no name");
 }
 
 const char* kDefaultSettingsText = "\"settings\":{\"cleanup_eq\":\"off\",\"top_switch\":\"mute\"}";
 
-// The settings object leaves the box in every reply that carries the layout, and its text is
-// what a set_layout request takes back.
+// The settings object leaves the box in every reply that carries the layout.
 void checkSettingsReplies() {
   StringWriter w;
-  protocol::replyLayout(w, 2, "Default", defaultLayout(), Settings());
+  protocol::replyLayout(w, 2, defaultLayout(), Settings());
   check(JsonReader(w.out).valid() && w.overflows() == 0 && has(w.out, std::string("\"reverb_spring\"]},") + kDefaultSettingsText + "}\n"),
         "settings: the layout reply ends with the default settings");
   check(!has(w.out, "_comp"), "settings: the layout reply carries no retired compressor key");
@@ -562,35 +365,28 @@ void checkSettingsReplies() {
   changed.cleanupEq = CleanupEq::Strong;
   changed.topSwitch = TopSwitch::Bypass;
   StringWriter c;
-  protocol::replyLayout(c, 3, "Default", defaultLayout(), changed);
+  protocol::replyLayout(c, 3, defaultLayout(), changed);
   const std::string text = "\"settings\":{\"cleanup_eq\":\"strong\",\"top_switch\":\"bypass\"}";
   Settings lightOnly;
   lightOnly.cleanupEq = CleanupEq::Light;
   StringWriter o;
-  protocol::replyLayout(o, 3, "Default", defaultLayout(), lightOnly);
+  protocol::replyLayout(o, 3, defaultLayout(), lightOnly);
   check(JsonReader(o.out).valid() && has(o.out, "\"cleanup_eq\":\"light\""),
         "settings: the layout reply writes CLEANUP EQ LIGHT as \"light\"");
   check(JsonReader(c.out).valid() && has(c.out, text + "}\n"), "settings: the layout reply carries the changed settings");
 
-  const size_t at = c.out.find("\"settings\":");
-  const std::string back = c.out.substr(at, c.out.size() - 2 - at);  // the field, without the reply's closing brace and newline
-  uint8_t given = 0;
-  check(settingsAre(appliedTo(Settings(), "," + back, given), CleanupEq::Strong, TopSwitch::Bypass) &&
-            given == (protocol::kGivenCleanupEq | protocol::kGivenTopSwitch),
-        "settings: a set_layout request takes the reply's settings text back");
-
   StringWriter hello;
-  protocol::replyHello(hello, 4, "v", "Default", defaultLayout(), false, nullptr, &changed);
+  protocol::replyHello(hello, 4, "v", defaultLayout(), false, nullptr, &changed);
   check(JsonReader(hello.out).valid() && hello.overflows() == 0 && has(hello.out, text + "}\n") &&
             has(hello.out, "\"reverb_spring\"]},\"settings\""),
         "settings: hello carries the settings after the layout");
   StringWriter withSerial;
-  protocol::replyHello(withSerial, 4, "v", "Default", defaultLayout(), false, "0123456789ABCDEF01234567", &changed);
+  protocol::replyHello(withSerial, 4, "v", defaultLayout(), false, "0123456789ABCDEF01234567", &changed);
   check(JsonReader(withSerial.out).valid() && has(withSerial.out, "\"serial\":\"0123456789ABCDEF01234567\"") &&
             has(withSerial.out, text + "}\n"),
         "settings: hello carries both the serial and the settings");
   StringWriter none;
-  protocol::replyHello(none, 4, "v", "Default", defaultLayout(), false);
+  protocol::replyHello(none, 4, "v", defaultLayout(), false);
   check(!has(none.out, "settings"), "settings: hello leaves the settings out when the caller has none");
 }
 
@@ -613,7 +409,7 @@ void checkProtocolReplies() {
   checkGateFloorLevel();
   checkHelloReply();
   checkHelloSerial();
-  checkReplyEscapes();
+  checkReplyHasNoName();
   checkSettingsReplies();
   checkWriterFormat();
 }
@@ -779,7 +575,8 @@ void checkOpTable() {
     const std::string line = std::string("{\"id\":4,\"cmd\":\"bench\",\"op\":\"") + opName(op) + "\"" +
                              (opTakesSlot(op) ? ",\"slot\":3" : "") +
                              (opTakesKnob(op) ? ",\"knob\":2,\"value\":40" : "") +
-                             (opTakesCycles(op) ? ",\"cycles\":1000" : "") + "}";
+                             (opTakesCycles(op) ? ",\"cycles\":1000" : "") +
+                             (opTakesRow(op) ? ",\"row\":\"slot3\"" : "") + "}";
     check(parses(line.c_str(), r, err, true) && r.cmd == protocol::Command::Bench && r.op == op, "ops: every op round-trips in a bench build");
     const bool inRelease = opClass(op) != OpClass::Bench;
     queries += opClass(op) == OpClass::Query ? 1 : 0;
@@ -790,7 +587,7 @@ void checkOpTable() {
               (inRelease || err == std::string("op not in this build: ") + opName(op)),
           "ops: release build parse follows the class");
   }
-  check(kBenchOpCount == 32, "ops: thirty-two ops");
+  check(kBenchOpCount == 33, "ops: thirty-three ops");
   check(queries == 3 && services == 1, "ops: three query ops and one service op");
   check(opClass(BenchOp::DiagClear) == OpClass::Service && opAllowed(BenchOp::DiagClear, false) &&
             opAllowed(BenchOp::DiagClear, true),
@@ -876,6 +673,30 @@ void checkOpBurnParsing() {
   check(!parses(burnLine(",\"slot\":4").c_str(), r, err) && err == "missing cycles", "burn: a slot alone still needs cycles");
 }
 
+void checkMenuClickParsing() {
+  protocol::Request r;
+  std::string err;
+  const char* words[] = {"slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq"};
+  for (int i = 0; i < kMenuRowCount; ++i) {
+    const std::string line = std::string("{\"id\":1,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":\"") + words[i] + "\"}";
+    check(parses(line.c_str(), r, err) && r.op == BenchOp::MenuClick && static_cast<int>(r.benchRow) == i &&
+              std::strcmp(menuRowName(r.benchRow), words[i]) == 0,
+          words[i]);
+  }
+  check(!parses("{\"id\":1,\"cmd\":\"bench\",\"op\":\"menu_click\"}", r, err) && err == "missing row",
+        "menu_click: a missing row is an error naming the field");
+  check(!parses("{\"id\":1,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":\"slot5\"}", r, err) &&
+            err == std::string("row must be one of ") + kMenuRowList,
+        "menu_click: an unknown row is an error naming the field");
+  check(!parses("{\"id\":1,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":\"slot3x\"}", r, err) && !err.empty(),
+        "menu_click: a row word with a tail is no match");
+  check(!parses("{\"id\":1,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":3}", r, err) && err == "row must be a string",
+        "menu_click: a numeric row is a type error");
+  check(!parses("{\"id\":1,\"cmd\":\"bench\",\"op\":\"menu_click\",\"row\":\"slot3\"}", r, err, false) &&
+            err == "op not in this build: menu_click",
+        "menu_click: a release build turns it down");
+}
+
 void checkOpSetKnobParsing() {
   protocol::Request r;
   std::string err;
@@ -935,12 +756,12 @@ void checkOpLeversRefusedInRelease() {
 void checkHelloOps() {
   for (const bool bench : {false, true}) {
     StringWriter w;
-    protocol::replyHello(w, 1, "v", "Default", defaultLayout(), bench);
+    protocol::replyHello(w, 1, "v", defaultLayout(), bench);
     check(has(w.out, std::string("\"build\":\"") + (bench ? "bench" : "release") + "\""), "ops: hello names the build");
     check(has(w.out, "\"bench_ops\":" + allOps(bench) + ","), "ops: hello lists exactly the allowed ops");
   }
   StringWriter rel;
-  protocol::replyHello(rel, 1, "v", "Default", defaultLayout(), false);
+  protocol::replyHello(rel, 1, "v", defaultLayout(), false);
   check(has(rel.out, "\"bench_ops\":[\"report\",\"stats\",\"record_status\",\"diag_clear\"],") && !has(rel.out, "\"fault\""),
         "ops: release hello lists the three queries only");
 }
@@ -951,6 +772,7 @@ void checkBenchOps() {
   checkOpSlotParsing();
   checkOpSetKnobParsing();
   checkOpBurnParsing();
+  checkMenuClickParsing();
   checkOpLeversRefusedInRelease();
   checkHelloOps();
 }
@@ -960,7 +782,6 @@ void checkBenchOps() {
 void checkProtocol() {
   checkProtocolCommands();
   checkProtocolErrors();
-  checkSettingsRequest();
   checkBenchOps();
   checkProtocolReplies();
   checkFramer();

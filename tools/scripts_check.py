@@ -443,37 +443,72 @@ def stress_failures():
 
 
 class FakeLink:
-    """Answers stress.py's set_layout and get_layout from a settings dict, and records the requests."""
+    """Answers get_layout and bench menu_click like the box's menu rows do, and records the requests."""
 
-    def __init__(self, cleanup_eq):
+    def __init__(self, slots, cleanup_eq):
         self.sent = []
+        self.slots = list(slots)
         self.cleanup_eq = cleanup_eq
 
     def take_id(self):
         return len(self.sent) + 1
 
+    def click(self, row):
+        words = bench_ops.CLEANUP_EQ_CYCLE
+        if row == "cleanup_eq":
+            self.cleanup_eq = words[(words.index(self.cleanup_eq) + 1) % len(words)]
+            return
+        slot, cards = bench_ops.SLOT_ROWS[row]
+        self.slots[slot] = cards[(cards.index(self.slots[slot]) + 1) % len(cards)]
+
     def ask(self, cmd, wait_s, note, **fields):
         self.sent.append((cmd, fields))
-        if cmd == "set_layout":
-            self.cleanup_eq = fields.get("settings", {}).get("cleanup_eq", self.cleanup_eq)
+        if cmd == "bench" and fields.get("op") == "menu_click":
+            self.click(fields["row"])
             return {"ok": True}
-        return {"ok": True, "layout": {"name": "saved", "slots": ["empty"] * 8}, "settings": {"cleanup_eq": self.cleanup_eq}}
+        if cmd == "get_layout":
+            return {"ok": True, "layout": {"slots": list(self.slots)}, "settings": {"cleanup_eq": self.cleanup_eq}}
+        return {"ok": False, "error": f'unknown cmd "{cmd}"'}
 
 
 def stress_cleanup_eq_failures(stress):
-    """A run sets CLEANUP EQ to STRONG with each layout, and the restore puts the box's own word back."""
+    """A run reaches each layout with CLEANUP EQ at STRONG by menu clicks, and the restore puts the box's own
+    layout and word back."""
     failed = []
-    link = FakeLink("off")
+    default = stress.default_layout()
+    link = FakeLink(default, "off")
     box = stress.Box(link)
     box.wait = lambda seconds: None
     saved = box.get_layout()
-    if saved != ("saved", ["empty"] * 8, "off"):
+    if saved != (default, "off"):
         failed.append(f"stress.py get_layout() reads {saved}")
-    if box.set_layout("stress default", ["empty"] * 8, stress.STRESS_CLEANUP_EQ) is not None or link.cleanup_eq != "strong":
-        failed.append(f"stress.py set_layout() leaves CLEANUP EQ at {link.cleanup_eq}, wanted strong")
-    stress.restore_layout(box, *saved)
-    if link.cleanup_eq != "off":
-        failed.append(f"stress.py restore_layout() leaves CLEANUP EQ at {link.cleanup_eq}, wanted off")
+    table = stress.layout_table()
+    costliest = table["costliest"][0]
+    box.reach_layout(costliest, stress.STRESS_CLEANUP_EQ)
+    if link.slots != costliest or link.cleanup_eq != "strong":
+        failed.append(f"stress.py reach_layout() leaves {link.slots} at {link.cleanup_eq}, wanted costliest at strong")
+    if any(cmd == "set_layout" for cmd, _ in link.sent):
+        failed.append("stress.py sent set_layout, which the box no longer takes")
+    box.reach_layout(*saved)
+    if link.slots != default or link.cleanup_eq != "off":
+        failed.append(f"stress.py reach_layout() back to the saved state leaves {link.slots} at {link.cleanup_eq}")
+    clicks = len(link.sent)
+    box.reach_layout(*saved)
+    if any(cmd == "bench" for cmd, _ in link.sent[clicks:]):
+        failed.append("stress.py reach_layout() clicked a row of a layout the box already holds")
+    for name, (slots, _, _) in table.items():
+        try:
+            bench_ops.reach_layout(FakeLink(default, "off"), slots, "strong")
+        except bench_ops.ReachError as e:
+            failed.append(f"stress.py layout {name} is not reachable by the menu rows: {e}")
+    unreachable = list(default)
+    unreachable[1] = "empty"
+    try:
+        box.reach_layout(unreachable, "strong")
+        failed.append("stress.py reach_layout() took a layout with Autotune's slot empty")
+    except stress.StressError as e:
+        if "slot 2" not in str(e) or "empty" not in str(e):
+            failed.append(f"stress.py reach_layout() error does not name slot 2 and empty: {e}")
     return failed
 
 

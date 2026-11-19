@@ -78,8 +78,6 @@ int distortionGrowlSlot(const Layout& layout) { return swapSlotOf(layout, SwapSl
 
 int slot7CardSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Slot7); }
 
-const char* layoutDisplayName(const char* stored) { return stored != nullptr && stored[0] != '\0' ? stored : "Default"; }
-
 namespace {
 
 LayoutCheck fail(LayoutError error, int slot, Card card, int percent) {

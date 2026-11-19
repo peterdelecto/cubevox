@@ -28,9 +28,6 @@
 
 namespace host {
 
-// The layout this box holds is the default one, under this name.
-constexpr const char* kLayoutName = "default";
-
 // Every knob starts at mid travel.
 constexpr float kMidTravel = 0.5f;
 
@@ -97,7 +94,6 @@ class Box {
   const Pixels& pixels() const { return display_.pixels(); }
   uint8_t contrast() const { return display_.contrast(); }
   const Layout& layout() const { return layout_; }
-  const char* layoutName() const { return kLayoutName; }
   LayoutCost cost() const { return layoutCost(layout_); }
   // The user LED's level, 0 to 1, from the cost table's mean. The host never marks a block late, so
   // the trouble flash never fires here.

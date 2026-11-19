@@ -152,10 +152,6 @@ bool recordBusy() { return gStore.status().busy; }
 
 bool recordLogSectorReadable() { return !gLogEraseFailed; }
 
-void recordSetName(const char* name) { gStore.setName(name); }
-
-const char* recordName() { return gStore.current().name; }
-
 uint32_t recordSequence() { return gStore.status().sequence; }
 
 uint32_t recordErrors() { return gStore.status().errors; }
@@ -196,9 +192,7 @@ void recordReportStatus(Print& out) {
   out.print(" errors ");
   out.println(st.errors);
   const RecordData& cur = gStore.current();
-  out.print("[record] name \"");
-  out.print(cur.name);
-  out.print("\"");
+  out.print("[record] settings");
   printSettings(out, cur.settings);
   out.println();
 }

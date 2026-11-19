@@ -33,10 +33,6 @@ bool recordBusy();
 // sector would fault again, so the log stays closed.
 bool recordLogSectorReadable();
 
-// The layout name the next save writes, and the one in force (loaded or set). Empty when never named.
-void recordSetName(const char* name);
-const char* recordName();
-
 // Sequence of the newest record written to flash; it rises when a save finishes.
 uint32_t recordSequence();
 

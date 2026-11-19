@@ -10,9 +10,6 @@
 #include "core/registry.h"
 #include "core/slots.h"
 
-// Bytes of a layout name including the NUL; a name holds 1 to kLayoutNameBytes - 1 printable ASCII characters.
-constexpr size_t kLayoutNameBytes = 32;
-
 struct Layout {
   std::array<Card, kSlotCount> card;
 };
@@ -66,9 +63,6 @@ const char* swapWord(const Layout& layout, SwapSlot which);
 // length. A card of a swappable slot gives the menu's word for it (SPRING, PITCH). Any other card
 // gives its name in capitals.
 size_t cardWord(Card c, char* out, size_t size);
-
-// The name to show for a stored layout name: the name itself, or "Default" when it is empty.
-const char* layoutDisplayName(const char* stored);
 
 enum class LayoutError : uint8_t { None, BadCard, SameCardTwice, TwoReverbs, NoReverb, OverAvg, OverWorst };
 

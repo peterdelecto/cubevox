@@ -87,12 +87,11 @@ class CountingWriter : public protocol::Writer {
   size_t bytes = 0;
 };
 
-// The longest hello: a bench build, a 31-character layout name, the serial and the settings.
+// The longest hello: a bench build, the serial and the settings.
 size_t largestHelloBytes() {
   CountingWriter w;
   const Settings settings;
-  const std::string name(protocol::kNameBytes, 'n');
-  protocol::replyHello(w, UINT32_MAX, "v99.99.99", name.c_str(), defaultLayout(), true, "0123456789ABCDEF01234567",
+  protocol::replyHello(w, UINT32_MAX, "v99.99.99", defaultLayout(), true, "0123456789ABCDEF01234567",
                        &settings);
   return w.bytes;
 }

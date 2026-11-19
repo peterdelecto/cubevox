@@ -55,7 +55,6 @@ RecordBytes encodeRecord(const RecordData& rec) {
   memcpy(b.data() + kOffMagic, kMagic.data(), kMagic.size());
   put16(b.data() + kOffSchema, kRecordSchema);
   put32(b.data() + kOffSequence, rec.sequence);
-  memcpy(b.data() + kOffName, rec.name, kLayoutNameBytes);  // name[] is zero-padded
   for (int s = 0; s < kSlotCount; ++s) {
     const char* id = cardDesc(rec.layout.card[s]).id;
     strncpy(reinterpret_cast<char*>(b.data() + kOffSlots + s * kRecordCardFieldBytes), id, kCardIdBytes);
@@ -79,7 +78,6 @@ bool decodeRecord(const uint8_t* b, RecordData& out) {
   RecordData rec;
   if (!decodeSettings(b, schema, rec.settings)) return false;
   rec.sequence = get32(b + kOffSequence);
-  memcpy(rec.name, b + kOffName, kLayoutNameBytes);
   for (int s = 0; s < kSlotCount; ++s) {
     bool known = false;
     rec.layout.card[s] = cardFromField(b + kOffSlots + s * kRecordCardFieldBytes, known);

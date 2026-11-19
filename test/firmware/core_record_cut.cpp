@@ -117,7 +117,7 @@ class CutFlash : public FlashIo {
   void put(int sector, int entry, uint32_t sequence) {
     RecordData rec;
     rec.sequence = sequence;
-    std::snprintf(rec.name, sizeof rec.name, "seq %u", static_cast<unsigned>(sequence));
+    rec.settings.brightness = static_cast<Brightness>(sequence % kBrightnessLevels.size());  // each entry differs
     const RecordBytes b = encodeRecord(rec);
     std::memcpy(&mem[sector][static_cast<size_t>(entry) * kRecordBytes], b.data(), kRecordBytes);
     committed = std::max(committed, sequence);
@@ -264,11 +264,10 @@ End powerOn(Box& box) {
 
 // A menu change and its save, run to the end. False when the power cut hits it.
 bool save(Box& box) {
-  char name[kLayoutNameBytes + 1];
-  std::snprintf(name, sizeof name, "save %d", ++box.saves);
+  ++box.saves;
+  box.settings.debug = !box.settings.debug;  // a change from what the start loaded, so the save writes
   return guarded(box.flash, [&] {
            RecordStore& store = *box.store;
-           store.setName(name);
            store.request(box.layout, box.settings, box.nowMs);
            box.nowMs += kSaveDebounceMs;
            for (int i = 0; i < 64 && store.status().busy; ++i) store.poll(box.nowMs++);

@@ -42,8 +42,26 @@ enum class BenchOp : uint8_t {
   FailAudioStart,
   Burn,
   DiagClear,
+  MenuClick,
   Count,
 };
+
+// The rows menu_click can click, in the order of the wire words.
+enum class MenuRow : uint8_t { Slot3, Slot4, Slot6, Slot7, Slot8, CleanupEq, Count };
+
+constexpr int kMenuRowCount = static_cast<int>(MenuRow::Count);
+
+// Bytes of a row word including the NUL; a longer word is clipped, so it cannot equal a real one.
+constexpr size_t kMenuRowNameBytes = 16;
+
+// The wire words, for an error message.
+constexpr const char* kMenuRowList = "slot3, slot4, slot6, slot7, slot8, cleanup_eq";
+
+// Looks up a row by its wire word.
+bool menuRowFromName(const char* name, MenuRow& out);
+
+// "" for MenuRow::Count.
+const char* menuRowName(MenuRow row);
 
 constexpr int kBenchOpCount = static_cast<int>(BenchOp::Count);
 
@@ -77,12 +95,14 @@ struct BenchArgs {
   int value = 0;   // set_knob: 0 to kMaxBenchKnobValue
   int cycles = 0;  // burn: 0 to kMaxBenchBurnCycles
   int blocks = 0;  // burn: 1 to kMaxBenchBurnBlocks, 0 when left out (the burn lasts until burn 0)
+  MenuRow row = MenuRow::Slot3;  // menu_click
 };
 
 // Which arguments an op needs. The parser requires and range-checks exactly these.
 bool opTakesSlot(BenchOp op);
 bool opTakesKnob(BenchOp op);    // knob and value
 bool opTakesCycles(BenchOp op);  // cycles, and blocks when given
+bool opTakesRow(BenchOp op);
 
 // The op at table index `index`; BenchOp::Count when the index is out of range.
 BenchOp benchOp(int index);
