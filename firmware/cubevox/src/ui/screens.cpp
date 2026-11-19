@@ -233,14 +233,14 @@ void overloadText(const Layout& layout, uint8_t held, char* out, size_t size) {
   snprintf(out, size, "OVERLOAD: %s", word);
 }
 
-void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk) {
+void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk, int top) {
   char text[kDisplayCols + 1];
   overloadText(layout, held, text, sizeof(text));
   if (text[0] == '\0') return;
   const FontDesc& font = font5x7();
   const int width = Canvas::textWidth(font, text);
   const int x = kScreenPad + walk.x;
-  const int y = kScreenPad + walk.y;
+  const int y = top + walk.y;
   canvas.fillRect(x, y, width, font.height, false);
   canvas.drawText(x, y, font, text);
 }

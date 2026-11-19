@@ -123,12 +123,20 @@ const char* topSwitchWord(TopSwitch role);
 // The word centred on the panel, nothing else.
 void renderMuted(Canvas& canvas, const char* word);
 
-// The OVERLOAD row on the voice screen, in 5x7 on text row 0. One held card reads `OVERLOAD: ` and its
-// word (the menu's SLOT word, or the card's name in capitals when it has none), for example
-// `OVERLOAD: DEEPTHROAT`. More than one reads `OVERLOAD: 3 CARDS`. It draws over the canvas without
-// clearing it, and moves with `walk`. `held` is the load rule's mask, bit s for slot s; an empty mask
-// draws nothing.
-void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk);
+// The OVERLOAD row's top row in 5x7. Text rows sit 8 px apart. The row is on text row 0 at
+// kOverloadY, and on text row 2 at kOverloadBannerY while the BYPASS banner is up. Row 2 starts on
+// the row right under the banner's dark row at every walk offset.
+constexpr int kOverloadY = kScreenPad;
+constexpr int kOverloadBannerY = 2 * 8;
+static_assert(kOverloadBannerY > kBannerTopY + kBannerBarRows + kBannerGapRows - 1,
+              "the OVERLOAD row on text row 2 starts under the banner's dark row");
+
+// The OVERLOAD row on the voice screen, in 5x7 with its top at `y`. One held card reads `OVERLOAD: ` and
+// its word (the menu's SLOT word, or the card's name in capitals when it has none), for example
+// `OVERLOAD: DEEPTHROAT`. More than one reads `OVERLOAD: 3 CARDS`. It clears its own text box, draws
+// over the canvas, and moves with `walk`. `held` is the load rule's mask, bit s for slot s; an empty
+// mask draws nothing.
+void drawOverload(Canvas& canvas, const Layout& layout, uint8_t held, Walk walk, int y = kOverloadY);
 
 // The text of the OVERLOAD row for `held` and `layout`, "" when nothing is held.
 void overloadText(const Layout& layout, uint8_t held, char* out, size_t size);

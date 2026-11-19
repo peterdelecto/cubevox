@@ -1875,6 +1875,37 @@ void checkOverloadRow() {
   renderVoice(several, silent, 0, false, Walk{0, 0});
   drawOverload(several, layout, slotBit(2) | slotBit(3) | slotBit(5), Walk{0, 0});
   writePgm(several, "oled-overload-3-several-cards.pgm");
+
+  // With the banner up the row sits on text row 2, y 16, under the banner's dark row, and every
+  // banner pixel stays as it was.
+  check(kOverloadY == 1 && kOverloadBannerY == 16, "overload: the row is at y 1 and, with the banner, at y 16");
+  const ScopeFrame f = sampleFrame(5);
+  bool bannerIntact = true;
+  bool lowerRow = true;
+  for (uint32_t step = 0; step < 9; ++step) {
+    const Walk w = walkAt(step);
+    Canvas banner;
+    renderVoice(banner, f, 9, true, w);
+    drawBypassBanner(banner, w);
+    Canvas both = banner;
+    drawOverload(both, layout, slotBit(7), w, kOverloadBannerY);
+    Canvas want = banner;
+    want.fillRect(1 + w.x, 16 + w.y, Canvas::textWidth(font5x7(), "OVERLOAD: SPRING"), 7, false);
+    want.drawText(1 + w.x, 16 + w.y, font5x7(), "OVERLOAD: SPRING");
+    lowerRow = lowerRow && sameRows(both, want, 0, kCanvasHeight);
+    for (int y = kBannerTopY + w.y; y <= kBannerTopY + kBannerBarRows + w.y; ++y) {
+      for (int x = kScopeLeftX + w.x; x < kScopeLeftX + w.x + kScopeColumns; ++x) bannerIntact = bannerIntact && lit(both, x, y) == lit(banner, x, y);
+    }
+  }
+  check(bannerIntact, "overload: with the banner up every banner pixel stays intact at every walk step");
+  check(lowerRow, "overload: with the banner up the text draws from y 16, shifted by the walk");
+
+  Canvas golden;
+  renderVoice(golden, f, 9, true, Walk{0, 0});
+  drawBypassBanner(golden, Walk{0, 0});
+  drawOverload(golden, layout, slotBit(7), Walk{0, 0}, kOverloadBannerY);
+  check(matchesGolden(golden, "voice-bypass-overload"), "overload: the voice screen with the banner and the row matches the proof frame");
+  writePgm(golden, "oled-voice-bypass-overload.pgm");
 }
 
 }  // namespace

@@ -445,6 +445,25 @@ void checkBannerUnderReadout() {
   }
   check(band && lit(r.live, kScopeLeftX, kBannerTopY), "banner: after the readout the voice screen returns with the banner");
 
+  // OVERLOAD under the banner draws on text row 2, and without it stays on text row 0.
+  FaceRig held;
+  driveBannerRig(held, true, kBannerSettleTicks);
+  held.heldMask = 1u << 7;
+  held.ticks(4, dbToLinear(-12.0f), dbToLinear(-23.0f));
+  bool bandSame = true;
+  for (int y = kBannerTopY; y <= kBannerTopY + kBannerBarRows; ++y) {
+    for (int x = kScopeLeftX; x <= kScopeRightX; ++x) bandSame = bandSame && lit(held.live, x, y) == lit(want.live, x, y);
+  }
+  check(bandSame, "banner: with an OVERLOAD held the banner stays intact");
+  Canvas rowCheck = held.live;
+  Canvas textOnly;
+  textOnly.drawText(1, kOverloadBannerY, font5x7(), "OVERLOAD: SPRING");
+  bool textShows = true;
+  for (int y = kOverloadBannerY; y < kOverloadBannerY + 7; ++y) {
+    for (int x = 1; x < 1 + Canvas::textWidth(font5x7(), "OVERLOAD: SPRING"); ++x) textShows = textShows && lit(rowCheck, x, y) == lit(textOnly, x, y);
+  }
+  check(textShows, "banner: with an OVERLOAD held the text sits on text row 2 under the banner");
+
   FaceRig mute;
   mute.switchOn = true;
   mute.ticks(5);
