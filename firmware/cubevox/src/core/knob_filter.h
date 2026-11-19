@@ -44,7 +44,9 @@ enum class KnobEvent : uint8_t {
 // Smooths one pot and reports when it moved. `steps` is the knob's step count, 0 for a
 // continuous knob. A continuous knob waits for a touch, then reports every change of its smoothed
 // value until it rests, and then reports once more with the mean of its resting reads. A resting
-// value within kKnobEndSnap of an end is that end, so a knob at its stop reads exactly 0 or 1.
+// value within kKnobEndSnap of an end is that end, so a knob at its stop reads exactly 0 or 1. A
+// touch is travel from where the knob rests, not from the snapped value, so a knob resting inside
+// the snap stays silent.
 class KnobFilter {
  public:
   // `nowMs` times the rest that ends a touch.
@@ -65,6 +67,7 @@ class KnobFilter {
   KnobEvent settle();
 
   float smoothed_ = 0.0f;
+  float rest_ = 0.0f;        // where the knob rests, unsnapped; a touch is travel from here
   float reported_ = 0.0f;    // value at the last Moved event
   float restAnchor_ = 0.0f;  // raw read that opened the current rest window
   float restSum_ = 0.0f;     // raw reads inside the rest window

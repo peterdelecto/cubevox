@@ -41,9 +41,9 @@ int steppedPosition(float norm, int positions, int current, float hysteresis) {
 // The knob is taken as resting where it is, so its value starts at the end it sits near.
 void KnobFilter::reseed(int steps) {
   stepsSeeded_ = steps;
-  smoothed_ = snapToEnds(smoothed_);
-  step_ = steps > 0 ? steppedPosition(smoothed_, steps, 0, 0.0f) : 0;
-  reported_ = smoothed_;
+  rest_ = smoothed_;
+  reported_ = snapToEnds(smoothed_);
+  step_ = steps > 0 ? steppedPosition(reported_, steps, 0, 0.0f) : 0;
   tracking_ = false;
 }
 
@@ -60,18 +60,21 @@ void KnobFilter::restartRest(float norm, uint32_t nowMs) {
   restSinceMs_ = nowMs;
 }
 
-// Ends the touch with the mean of the resting reads, which the one-pole would only approach.
+// Ends the touch with the mean of the resting reads, which the one-pole would only approach. The
+// mean is where the knob rests, and the value reported from it is snapped to an end.
 KnobEvent KnobFilter::settle() {
   tracking_ = false;
-  smoothed_ = snapToEnds(restSum_ / static_cast<float>(restReads_));
-  if (smoothed_ == reported_) return KnobEvent::None;
-  reported_ = smoothed_;
+  smoothed_ = restSum_ / static_cast<float>(restReads_);
+  rest_ = smoothed_;
+  const float value = snapToEnds(smoothed_);
+  if (value == reported_) return KnobEvent::None;
+  reported_ = value;
   return KnobEvent::Moved;
 }
 
 KnobEvent KnobFilter::updateContinuous(float norm, uint32_t nowMs) {
   if (!tracking_) {
-    if (fabsf(smoothed_ - reported_) <= kKnobMoveThreshold) return KnobEvent::None;
+    if (fabsf(smoothed_ - rest_) <= kKnobMoveThreshold) return KnobEvent::None;
     tracking_ = true;
     restartRest(norm, nowMs);
   } else if (fabsf(norm - restAnchor_) > kKnobRestBand) {

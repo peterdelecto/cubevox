@@ -243,6 +243,58 @@ void checkKnobFineNudge() {
   check(moves == 0 && g.value() == before, "nudge: 0.3 % noise at rest raises no move");
 }
 
+// Feeds `reads` reads of `norm` 40 ms apart with a deterministic +/-0.0005 of noise. Returns how
+// many reported a move.
+int feedNoisy(KnobFilter& f, float norm, uint32_t& nowMs, int reads) {
+  constexpr std::array<float, 4> kNoise = {0.0005f, -0.0003f, -0.0005f, 0.0003f};
+  int moves = 0;
+  for (int i = 0; i < reads; ++i) {
+    nowMs += 40;
+    const float pos = norm + kNoise[static_cast<size_t>(i) % kNoise.size()];
+    if (f.update(pos, 0, nowMs) == KnobEvent::Moved) ++moves;
+  }
+  return moves;
+}
+
+// A knob resting between 0.3 % and 1 % of travel from an end reads that end and then stays
+// silent, whether it is turned there or seeded there at boot.
+void checkKnobRestsInsideEndSnap() {
+  for (const float off : {0.003f, 0.0053f, 0.007f, 0.0099f}) {
+    for (const bool high : {false, true}) {
+      const float rest = high ? 1.0f - off : off;
+      const float end = high ? 1.0f : 0.0f;
+
+      KnobFilter f;
+      uint32_t t = 0;
+      f.update(0.5f, 0, t);
+      feedNoisy(f, rest, t, 20);  // 800 ms, well past the first settle
+      check(f.value() == end, "snap rest: the knob reports its end after the first settle");
+      check(feedNoisy(f, rest, t, 250) == 0, "snap rest: 10 s at rest inside the snap raises no move");
+      check(f.value() == end, "snap rest: and the value stays exactly at the end");
+
+      KnobFilter b;
+      t = 0;
+      b.update(rest, 0, t);
+      check(feedNoisy(b, rest, t, 250) == 0, "snap rest: a knob seeded inside the snap raises no move");
+      check(b.value() == end, "snap rest: and it reports the end");
+    }
+  }
+}
+
+// From a rest inside the snap, a 0.62 % nudge is a touch that settles where the knob went, and
+// returning settles on the end again.
+void checkKnobNudgeOutOfEndSnap() {
+  KnobFilter f;
+  uint32_t t = 0;
+  f.update(0.5f, 0, t);
+  feedNoisy(f, 0.0053f, t, 20);
+  check(feedNoisy(f, 0.0115f, t, 20) > 0, "snap nudge: a 0.62 % nudge raises a move");
+  check(std::fabs(f.value() - 0.0115f) < 0.002f, "snap nudge: the value settles where the knob went");
+  check(feedNoisy(f, 0.0115f, t, 100) == 0, "snap nudge: and stays silent there");
+  feedNoisy(f, 0.0053f, t, 20);
+  check(f.value() == 0.0f, "snap nudge: back inside the snap settles to exactly 0");
+}
+
 void checkKnobPosition() {
   check(knobPosition(0.0f) == 0.0f && knobPosition(kKnobEndMargin) == 0.0f, "knob position: low dead band reads 0");
   check(knobPosition(1.0f) == 1.0f && knobPosition(1.0f - kKnobEndMargin) > 0.999f, "knob position: high dead band reads 1");
@@ -359,6 +411,8 @@ void checkKnobFilter() {
   checkKnobTracksEveryChange();
   checkKnobNoisyRest();
   checkKnobFineNudge();
+  checkKnobRestsInsideEndSnap();
+  checkKnobNudgeOutOfEndSnap();
   checkKnobPosition();
   checkKnobRestep();
   checkKnobBankSeeding();
