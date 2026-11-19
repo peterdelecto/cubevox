@@ -165,8 +165,9 @@ int meterSegments(float level) {
   return static_cast<int>(lroundf(held * static_cast<float>(kMeterSegments)));
 }
 
-void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, Walk walk) {
+void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool clip, Walk walk) {
   canvas.clear();
+  if (clip) canvas.fillRect(kMeterX + walk.x, kClipMarkTopY + walk.y, kMeterWidth, kClipMarkRows, true);
   drawMeterBox(canvas, walk);
   drawMeterSegments(canvas, segments < kMeterSegments ? segments : kMeterSegments, walk);
   const int centre = kScopeHorizonY + walk.y;

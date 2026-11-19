@@ -23,10 +23,12 @@ namespace host {
 class EnergyTally {
  public:
   void add(float sumSquares, uint32_t samples);
+  void addClip() { clipped_.store(true, std::memory_order_release); }
   level::InputEnergy take();
 
  private:
   std::atomic<uint64_t> packed_{0};
+  std::atomic<bool> clipped_{false};
 };
 
 class AudioBlock {
@@ -89,6 +91,7 @@ class AudioBlock {
   std::atomic<float> gatePeak_{0.0f};
 
   EnergyTally input_;
+  level::ClipDetector clipDetector_;
 };
 
 }  // namespace host

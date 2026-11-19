@@ -45,7 +45,7 @@ bool Face::due(uint32_t nowMs, const Canvas& live) { return live.dirtyPages() ==
 
 void Face::render(const GuiFrame& frame, const UiContext& ctx, Menu& menu) {
   switch (frame.screen) {
-    case Screen::Voice: renderVoice(target_, scope_, meterSegments_, frame.walk); break;
+    case Screen::Voice: renderVoice(target_, scope_, meterSegments_, clipLit_, frame.walk); break;
     case Screen::Readout: renderReadout(target_, readoutView(frame, ctx)); break;
     case Screen::Muted: renderMuted(target_, topSwitchWord(ctx.settings.topSwitch)); break;
     case Screen::Menu:
@@ -71,6 +71,7 @@ void Face::tick(uint32_t nowMs, const UiContext& ctx, const level::InputEnergy& 
   }
   const float dtMs = static_cast<float>(sinceMs);
   meterSegments_ = meterSegments(inputMeter_.update(input, dtMs));
+  clipLit_ = clipHold_.update(input.clipped, sinceMs);
   const GuiFrame frame = gui_.tick(nowMs, ctx.topSwitchOn, menu.open());
   if (frame.screen != Screen::Voice) {
     scope_ = ScopeFrame{};

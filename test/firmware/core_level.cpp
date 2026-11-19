@@ -142,9 +142,77 @@ void checkMeterTickLength() {
   check(a > b && std::fabs(b - std::exp(-80.0f / level::kReleaseMs)) < 1e-4f, "meter: a longer tick falls further");
 }
 
+// A block of `n` samples at 0.1 with the given indices set to `value`.
+void blockWith(float* out, int n, std::initializer_list<int> at, float value) {
+  for (int i = 0; i < n; ++i) out[i] = 0.1f;
+  for (int i : at) out[i] = value;
+}
+
+// Three full-scale samples in a row are a clip, two are not, in either sign, and the run may span
+// two blocks. NaN and a sample one code more than 1 under full scale are not a clip.
+void checkClipDetector() {
+  constexpr float kTop = 1.0f - 1.0f / 8388608.0f;  // the largest positive 24 bit code
+  float block[cv::kBlock];
+
+  level::ClipDetector two;
+  blockWith(block, cv::kBlock, {10, 11}, kTop);
+  check(!two.scan(block, cv::kBlock), "clip: two samples in a row at full scale are not a clip");
+
+  level::ClipDetector three;
+  blockWith(block, cv::kBlock, {10, 11, 12}, kTop);
+  check(three.scan(block, cv::kBlock), "clip: three samples in a row at full scale are a clip");
+
+  level::ClipDetector negative;
+  blockWith(block, cv::kBlock, {5, 6, 7}, -1.0f);
+  check(negative.scan(block, cv::kBlock), "clip: three samples in a row at negative full scale are a clip");
+
+  level::ClipDetector apart;
+  blockWith(block, cv::kBlock, {10, 11, 13, 14}, kTop);
+  check(!apart.scan(block, cv::kBlock), "clip: two runs of two with a gap between are not a clip");
+
+  level::ClipDetector split;
+  blockWith(block, cv::kBlock, {cv::kBlock - 2, cv::kBlock - 1}, kTop);
+  const bool first = split.scan(block, cv::kBlock);
+  blockWith(block, cv::kBlock, {0}, kTop);
+  check(!first && split.scan(block, cv::kBlock), "clip: a run split across two blocks is a clip");
+
+  level::ClipDetector rest;
+  blockWith(block, cv::kBlock, {cv::kBlock - 1}, kTop);
+  rest.scan(block, cv::kBlock);
+  blockWith(block, cv::kBlock, {1, 2}, kTop);
+  check(!rest.scan(block, cv::kBlock), "clip: a quiet sample between blocks ends the run");
+
+  level::ClipDetector nan;
+  blockWith(block, cv::kBlock, {3, 4, 5, 6}, std::numeric_limits<float>::quiet_NaN());
+  check(!nan.scan(block, cv::kBlock), "clip: NaN is not a clip");
+
+  level::ClipDetector shy;
+  blockWith(block, cv::kBlock, {3, 4, 5}, kTop - 3.0f / 8388608.0f);
+  check(!shy.scan(block, cv::kBlock), "clip: samples 3 codes under full scale are not a clip");
+}
+
+// The mark is lit from the first clipped tick until kClipHoldMs after the last one.
+void checkClipHold() {
+  level::ClipHold hold;
+  check(!hold.update(false, 40), "clip hold: starts out");
+  check(hold.update(true, 40), "clip hold: lit at once on a clipped tick");
+  check(hold.update(false, 1999), "clip hold: still lit 1999 ms after the clip");
+  check(!hold.update(false, 1), "clip hold: out 2000 ms after the clip");
+  check(!hold.update(false, 40), "clip hold: stays out");
+
+  level::ClipHold again;
+  again.update(true, 40);
+  again.update(false, 1500);
+  check(again.update(true, 40), "clip hold: a new clip lights it");
+  check(again.update(false, 1999), "clip hold: a new clip restarts the hold, lit 1999 ms after it");
+  check(!again.update(false, 1), "clip hold: out 2000 ms after the new clip");
+}
+
 }  // namespace
 
 void checkLevel() {
+  checkClipDetector();
+  checkClipHold();
   checkEnergy();
   checkDbfs();
   checkMapping();

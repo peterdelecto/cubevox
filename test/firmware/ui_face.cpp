@@ -785,8 +785,8 @@ void checkVoiceLevels() {
     const char* pgm;
   };
   const Case cases[] = {
-      {-40.0f, -40.0f, 3, "oled-voice-quiet.pgm"},
-      {-36.0f, -30.0f, 6, "oled-voice-mid.pgm"},
+      {-26.0f, -40.0f, 3, "oled-voice-quiet.pgm"},
+      {-20.0f, -30.0f, 6, "oled-voice-mid.pgm"},
       {-8.0f, -6.0f, 14, "oled-voice-loud.pgm"},
   };
   for (const Case& c : cases) {
@@ -831,7 +831,7 @@ void checkEachOwnsItsSource() {
         "face: an output with a silent input draws the trace and leaves the meter an empty box");
 }
 
-// An output whose peak is under -54 dBFS draws no trace. A tone at -70 dBFS RMS leaves the screen as
+// An output whose peak is under -46 dBFS draws no trace. A tone at -70 dBFS RMS leaves the screen as
 // it is in silence.
 void checkOutputHissIsSilence() {
   FaceRig r;
@@ -839,8 +839,26 @@ void checkOutputHissIsSilence() {
   check(sameCanvas(r.live, lineScreen()), "face: an output hiss at -70 dBFS draws the horizon line and nothing else");
 }
 
+// A clipped tick lights the clip mark and it stays lit, unchanged, for 2 s of ticks (50 ticks of
+// 40 ms) after the last clip.
+void checkClipMarkHold() {
+  FaceRig r;
+  r.ticks(20);
+  check(!lit(r.live, 10, 5), "face: the clip mark is dark before a clip");
+  level::InputEnergy clipped = energyOfRms(0.5f);
+  clipped.clipped = true;
+  r.now += kUiTickMs;
+  r.writeTick(0.0f);
+  r.face.tick(r.now, r.ctx(), clipped, r.ring, r.menu, r.live);
+  check(lit(r.live, 10, 5), "face: a clipped tick lights the clip mark at once");
+  r.ticks(49, 0.0f, 0.5f);
+  check(lit(r.live, 10, 5), "face: the clip mark is still lit 1960 ms after the clip");
+  r.tick(0.0f, 0.5f);
+  check(!lit(r.live, 10, 5), "face: the clip mark is out 2000 ms after the clip");
+}
+
 // The scope reads the ring only while the voice screen shows, and its scale restarts when the voice
-// returns. After a loud tone and a readout, a tone at -40 dBFS fills the height at once, where a scale
+// returns. After a loud tone and a readout, a tone at -26 dBFS fills the height at once, where a scale
 // carried from the loud tone would draw it a few rows tall. The trace is fresh when the voice returns,
 // with nothing of the tone from before the readout.
 void checkScopeUnderReadout() {
@@ -850,10 +868,10 @@ void checkScopeUnderReadout() {
   r.turn(4, 0, kTime160);
   r.ticks(62);
   check(sameCanvas(r.live, lineScreen()), "face: after the readout the voice returns on the line, with none of the earlier trace");
-  r.tick(dbToLinear(-40.0f));
+  r.tick(dbToLinear(-26.0f));
   const Reach reach = traceReach(r.live);
-  check(expectedRows(-40.0f, peakDb(-8.0f) - 3.0f) < kScopeHalfRows && reach.up == kScopeHalfRows && reach.down == kScopeHalfRows,
-        "face: the scale restarted under the readout, so a tone at -40 dBFS reaches 22 rows");
+  check(expectedRows(-26.0f, peakDb(-8.0f) - 3.0f) < kScopeHalfRows && reach.up == kScopeHalfRows && reach.down == kScopeHalfRows,
+        "face: the scale restarted under the readout, so a tone at -26 dBFS reaches 22 rows");
 }
 
 // The scripted drive of proof scene 12 in tools/oled-proof/oled_motion.cpp. The input holds
@@ -953,6 +971,7 @@ void checkFace() {
   checkVoiceLevels();
   checkEachOwnsItsSource();
   checkOutputHissIsSilence();
+  checkClipMarkHold();
   checkScopeUnderReadout();
   checkScopeAgainstProof();
   checkNoBarOffTheVoice();
