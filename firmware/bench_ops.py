@@ -63,7 +63,7 @@ spread and the input level gathered since the previous call, then clears them, s
 window and the next reads it. pot_trace takes a slot (1 to 8) and a knob (1 upper, 2 lower) and prints
 4096 back-to-back raw reads of that pot as "[trace]" lines; slot 0 reads the ADC's VREFINT channel
 instead and ignores the knob. adc_mode takes only a value, the preset 0 to 8 of the pot ADC's
-oversampling ratio and sample time (0 is the release setup); the box prints one "[adc]" line."""
+oversampling ratio and sample time (3 is the release setup, 0 the unaveraged read); the box prints one "[adc]" line."""
     req = {"id": req_id if req_id is not None else next_id(), "cmd": "bench", "op": op}
     if slot is not None:
         req["slot"] = slot

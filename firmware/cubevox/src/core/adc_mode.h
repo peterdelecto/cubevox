@@ -13,8 +13,8 @@ struct AdcSettings {
   AdcSample sample;
 };
 
-// No oversampling, 810.5 cycles.
-constexpr AdcSettings kAdcDefault = {1, AdcSample::Cycles810_5};
+// 256 conversions averaged per read at 64.5 cycles (preset 3), about 1971 us a read.
+constexpr AdcSettings kAdcDefault = {256, AdcSample::Cycles64_5};
 
 // The ADC kernel clock after the board's divider, and the cycles one 12-bit conversion takes.
 constexpr uint32_t kAdcClockHz = 10000000;
