@@ -3,9 +3,11 @@
 
 #include "support.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 #include "core/debounce.h"
 #include "core/jack_switch.h"
@@ -403,7 +405,257 @@ void checkKnobBankTouch() {
   check(stepped.takeTouch(touch) && touch.slot == 1, "touch: a stepped knob crossing to another step is a touch");
 }
 
+// A bench knob read as the box reads it, one read per scan round of 40 ms, with deterministic noise
+// and the ADC's 12-bit rounding. `pos` is the true knob position (0..1).
+constexpr uint32_t kScanMs = 40;
+
+struct ScanNoise {
+  bool uniform;
+  uint64_t state;
+
+  double unit() {
+    state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+    return static_cast<double>(state >> 11) / 9007199254740992.0;
+  }
+
+  // Uniform +/-0.001, or a gaussian of 0.0003 rms (twelve uniforms summed, so no tail past 6 sigma).
+  double sample() {
+    if (uniform) return (2.0 * unit() - 1.0) * 0.001;
+    double sum = 0.0;
+    for (int i = 0; i < 12; ++i) sum += unit();
+    return (sum - 6.0) * 0.0003;
+  }
+};
+
+constexpr std::array<ScanNoise, 2> kScanNoises = {ScanNoise{false, 12345}, ScanNoise{true, 6789}};
+
+struct Bench {
+  KnobFilter f;
+  ScanNoise noise;
+  int steps;
+  uint32_t t = 0;
+
+  Bench(int stepCount, const ScanNoise& n) : noise(n), steps(stepCount) {}
+
+  float read(double pos) {
+    const double raw = 0.01 + pos * 0.98 + noise.sample();
+    const double counts = std::fmin(4095.0, std::fmax(0.0, std::floor(raw * 4095.0)));
+    return knobPosition(static_cast<float>(counts / 4095.0));
+  }
+
+  // The first read seeds the filter.
+  void seed(double pos) { f.update(read(pos), steps, t); }
+
+  // Moves the knob from `from` to `to` in `reads` even steps. Returns how many reads reported a move.
+  int ramp(double from, double to, int reads) {
+    int moves = 0;
+    for (int i = 1; i <= reads; ++i) {
+      const double pos = from + (to - from) * static_cast<double>(i) / static_cast<double>(reads);
+      if (f.update(read(pos), steps, t += kScanMs) == KnobEvent::Moved) ++moves;
+    }
+    return moves;
+  }
+
+  // Holds the knob at `pos` for `reads` reads. Counts a read as a change when it reports a move or
+  // the value differs from the read before, but only once `graceMs` have passed since the call.
+  int hold(double pos, int reads, uint32_t graceMs) {
+    const uint32_t start = t;
+    float last = f.value();
+    int changes = 0;
+    for (int i = 0; i < reads; ++i) {
+      const bool moved = f.update(read(pos), steps, t += kScanMs) == KnobEvent::Moved;
+      const float now = f.value();
+      if (t - start > graceMs && (moved || now != last)) ++changes;
+      last = now;
+    }
+    return changes;
+  }
+
+  // Brings a continuous knob to rest at `pos`, as a turn that ended there.
+  void settleAt(double pos) {
+    seed(pos - 0.05);
+    ramp(pos - 0.05, pos, 5);
+    hold(pos, 25, 0);
+  }
+};
+
+constexpr int kSixtySeconds = 60000 / static_cast<int>(kScanMs);
+
+// Every distinct step count a knob in the registry uses.
+std::vector<int> registrySteps() {
+  std::vector<int> counts;
+  for (int c = 1; c < kCardCount; ++c) {
+    for (int k = 0; k < cardDesc(card(c)).knobCount; ++k) {
+      const int n = knobSteps(card(c), k);
+      if (n > 0 && std::find(counts.begin(), counts.end(), n) == counts.end()) counts.push_back(n);
+    }
+  }
+  return counts;
+}
+
+// The stops to test for a step count. Every hysteresis edge (up and down) at 0, +/-0.0003 and
+// +/-0.0006 of travel, plus a dense grid across the travel.
+std::vector<double> stopsFor(int steps) {
+  constexpr double kHysteresis = 0.2;
+  const double band = 1.0 / steps;
+  std::vector<double> stops;
+  for (int k = 1; k < steps; ++k) {
+    for (const double edge : {k * band + kHysteresis * band, k * band - kHysteresis * band}) {
+      for (const double off : {0.0, 0.0003, -0.0003, 0.0006, -0.0006}) stops.push_back(edge + off);
+    }
+  }
+  for (double p = 0.003; p < 1.0; p += 0.0101) stops.push_back(p);
+  return stops;
+}
+
+// A stepped knob turned from either end to any stop and left alone never changes its step, at every
+// edge of the hysteresis band, for every step count the registry uses.
+void checkSteppedKnobHoldsItsStep() {
+  std::vector<int> counts = {10, 13, 15, 25};
+  for (const int n : registrySteps()) {
+    if (std::find(counts.begin(), counts.end(), n) == counts.end()) counts.push_back(n);
+  }
+  for (const ScanNoise& noise : kScanNoises) {
+    int changes = 0;
+    int runs = 0;
+    for (const int steps : counts) {
+      for (const double stop : stopsFor(steps)) {
+        for (const double from : {0.0, 1.0}) {
+          Bench b(steps, noise);
+          b.noise.state += static_cast<uint64_t>(runs) * 7919u;
+          b.seed(from);
+          b.ramp(from, stop, 10);
+          changes += b.hold(stop, kSixtySeconds, 500);
+          ++runs;
+        }
+      }
+    }
+    check(runs > 1000, "steps hold: the sweep covers every step count and stop");
+    check(changes == 0, noise.uniform ? "steps hold: a stepped knob left alone never changes step (uniform noise)"
+                                      : "steps hold: a stepped knob left alone never changes step (gaussian noise)");
+  }
+}
+
+// A stepped knob still follows the hand while it turns, and a turn that stops mid-band lands on
+// that band.
+void checkSteppedKnobFollowsTheHand() {
+  for (const ScanNoise& noise : kScanNoises) {
+    Bench b(10, noise);
+    b.seed(0.05);
+    std::vector<float> seen;
+    for (int i = 1; i <= 30; ++i) {
+      const bool moved = b.f.update(b.read(0.05 + 0.01 * i), 10, b.t += kScanMs) == KnobEvent::Moved;
+      if (moved) seen.push_back(b.f.value());
+    }
+    check(seen.size() == 3 && seen[0] == 1.0f && seen[1] == 2.0f && seen[2] == 3.0f,
+          "steps follow: a turn across three steps reports each step in order");
+    b.hold(0.35, 50, 0);
+    check(b.f.value() == 3.0f, "steps follow: the turn ends on the step under the knob");
+
+    Bench m(10, noise);
+    m.seed(0.05);
+    m.ramp(0.05, 0.57, 12);
+    m.hold(0.57, 50, 0);
+    check(m.f.value() == 5.0f, "steps follow: a turn that stops mid-band reports that band's step");
+  }
+}
+
+// Rest positions spread across the travel for the nudge checks.
+std::vector<double> nudgeRests() {
+  std::vector<double> rests;
+  for (double p = 0.05; p < 0.92; p += 0.0173) rests.push_back(p);
+  return rests;
+}
+
+// A nudge under the touch threshold is forgotten: nothing reports more than 1.5 s after the hand
+// stopped.
+void checkSubThresholdNudgeIsForgotten() {
+  for (const ScanNoise& noise : kScanNoises) {
+    int late = 0;
+    int runs = 0;
+    for (const double g : {0.0040, 0.0043, 0.0045, 0.0047}) {
+      for (const double p : nudgeRests()) {
+        Bench b(0, noise);
+        b.noise.state += static_cast<uint64_t>(runs) * 7919u;
+        b.settleAt(p);
+        b.ramp(p, p + g, 2);
+        late += b.hold(p + g, kSixtySeconds, 1500);
+        ++runs;
+      }
+    }
+    check(runs > 100 && late == 0, noise.uniform ? "nudge forgotten: a sub-threshold nudge reports nothing after 1.5 s (uniform noise)"
+                                                  : "nudge forgotten: a sub-threshold nudge reports nothing after 1.5 s (gaussian noise)");
+  }
+}
+
+// A real nudge still registers at once and settles on the knob's true position.
+void checkRealNudgeStillRegisters() {
+  for (const ScanNoise& noise : kScanNoises) {
+    int missed = 0;
+    int off = 0;
+    int runs = 0;
+    for (const double g : {0.006, -0.006, 0.01, -0.01}) {
+      for (const double p : nudgeRests()) {
+        Bench b(0, noise);
+        b.noise.state += static_cast<uint64_t>(runs) * 7919u;
+        b.settleAt(p);
+        const float before = b.f.value();
+        const int early = b.ramp(p, p + g, 2) + (b.hold(p + g, 12, 0) > 0 ? 1 : 0);
+        if (early == 0 || b.f.value() == before) ++missed;
+        b.hold(p + g, 50, 0);
+        if (std::fabs(static_cast<double>(b.f.value()) - (p + g)) > 0.0025) ++off;
+        ++runs;
+      }
+    }
+    check(missed == 0, "real nudge: 0.6 % and 1 % nudges raise a move within 0.5 s");
+    check(off == 0, "real nudge: and settle within 0.25 % of the true position");
+  }
+}
+
+// After a forgotten nudge, the next real touch lands on the knob.
+void checkTouchAfterForgottenNudge() {
+  for (const ScanNoise& noise : kScanNoises) {
+    int off = 0;
+    int runs = 0;
+    for (const double p : nudgeRests()) {
+      Bench b(0, noise);
+      b.noise.state += static_cast<uint64_t>(runs) * 7919u;
+      b.settleAt(p);
+      b.ramp(p, p + 0.0045, 2);
+      b.hold(p + 0.0045, 125, 0);
+      b.ramp(p + 0.0045, p + 0.0145, 2);
+      b.hold(p + 0.0145, 50, 0);
+      if (std::fabs(static_cast<double>(b.f.value()) - (p + 0.0145)) > 0.0025) ++off;
+      ++runs;
+    }
+    check(off == 0, "after a forgotten nudge: the next real touch settles within 0.25 % of the knob");
+  }
+}
+
+// A stepped knob resting inside the end snap stays on its end step.
+void checkSteppedKnobRestsInsideEndSnap() {
+  for (const ScanNoise& noise : kScanNoises) {
+    for (const int steps : {10, 25}) {
+      for (const bool high : {false, true}) {
+        const double rest = high ? 1.0 - 0.0053 : 0.0053;
+        const float end = high ? static_cast<float>(steps - 1) : 0.0f;
+        Bench b(steps, noise);
+        b.seed(0.5);
+        b.ramp(0.5, rest, 10);
+        check(b.hold(rest, kSixtySeconds, 500) == 0 && b.f.value() == end,
+              "snap rest: a stepped knob resting inside the end snap stays on its end step for 60 s");
+      }
+    }
+  }
+}
+
 void checkKnobFilter() {
+  checkSteppedKnobHoldsItsStep();
+  checkSteppedKnobFollowsTheHand();
+  checkSubThresholdNudgeIsForgotten();
+  checkRealNudgeStillRegisters();
+  checkTouchAfterForgottenNudge();
+  checkSteppedKnobRestsInsideEndSnap();
   checkKnobFilterContinuous();
   checkKnobFilterStepped();
   checkKnobFilterReseedReference();
