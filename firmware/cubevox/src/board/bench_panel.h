@@ -22,6 +22,10 @@ void benchNoiseRun();
 // of ADC3's VREFINT, printed as "[trace]" lines. Returns an error text, or null on success.
 const char* benchPotTraceRun(const BenchArgs& args);
 
+// The adc_mode op: applies preset args.value to the pot ADC and prints one "[adc]" line. Returns an
+// error text, or null on success.
+const char* benchAdcModeRun(const BenchArgs& args);
+
 // Call every loop pass after controlsPoll(); prints moved pots and toggle edges.
 void benchPanelPoll(uint32_t nowMs);
 

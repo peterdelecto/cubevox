@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/adc_mode.h"
 #include "core/registry.h"
 
 namespace protocol {
@@ -384,6 +385,13 @@ bool checkBenchArgs(Fields& f, char* err, size_t errSize) {
     }
     if (!inBenchRange(f.req.benchKnob, kMinBenchKnob, kMaxBenchKnob, "knob", err, errSize)) return false;
     if (!inBenchRange(f.req.benchValue, 0, kMaxBenchKnobValue, "value", err, errSize)) return false;
+  }
+  if (opTakesPreset(f.req.op)) {
+    if (!f.hasValue) {
+      snprintf(err, errSize, "missing value");
+      return false;
+    }
+    if (!inBenchRange(f.req.benchValue, 0, kAdcModeCount - 1, "value", err, errSize)) return false;
   }
   if (opTakesRow(f.req.op)) {
     if (!f.hasRow) {

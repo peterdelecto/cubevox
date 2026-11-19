@@ -49,6 +49,7 @@ constexpr std::array<OpEntry, kBenchOpCount> kOps = {{
     {BenchOp::MenuClick, "menu_click", OpClass::Bench},
     {BenchOp::Noise, "noise", OpClass::Bench},
     {BenchOp::PotTrace, "pot_trace", OpClass::Bench},
+    {BenchOp::AdcMode, "adc_mode", OpClass::Bench},
 }};
 
 constexpr std::array<const char*, kMenuRowCount> kRowNames = {{"slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq"}};
@@ -100,6 +101,8 @@ bool opTakesSlot(BenchOp op) {
 bool opTakesKnob(BenchOp op) { return op == BenchOp::SetKnob; }
 
 bool opTakesPotKnob(BenchOp op) { return op == BenchOp::PotTrace; }
+
+bool opTakesPreset(BenchOp op) { return op == BenchOp::AdcMode; }
 
 int opMinSlot(BenchOp op) { return op == BenchOp::PotTrace ? kVrefintSlot : kMinBenchSlot; }
 

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <string>
 
+#include "core/adc_mode.h"
 #include "core/bench_ops.h"
 #include "core/gate_floor.h"
 #include "core/layout.h"
@@ -562,6 +563,23 @@ std::string allOps(bool benchBuild) {
   return out + "]";
 }
 
+void checkAdcModeOp() {
+  protocol::Request r;
+  std::string err;
+  const BenchOp op = BenchOp::AdcMode;
+  check(opClass(op) == OpClass::Bench && !opAllowed(op, false) && opAllowed(op, true) && opTakesPreset(op) &&
+            !opTakesSlot(op) && !opTakesKnob(op) && !opTakesPotKnob(op) && !opTakesCycles(op) && !opTakesRow(op),
+        "ops: adc_mode is a bench op taking a value only");
+  const std::string adc = "{\"id\":4,\"cmd\":\"bench\",\"op\":\"adc_mode\"";
+  for (int v = 0; v < kAdcModeCount; ++v) {
+    check(parses((adc + ",\"value\":" + std::to_string(v) + "}").c_str(), r, err) && r.benchValue == v,
+          "adc_mode: every preset parses");
+  }
+  check(!parses((adc + ",\"value\":9}").c_str(), r, err) && err == "value must be 0 to 8", "adc_mode: value 9 is refused");
+  check(!parses((adc + ",\"value\":-1}").c_str(), r, err) && err == "value must be 0 to 8", "adc_mode: value -1 is refused");
+  check(!parses((adc + "}").c_str(), r, err) && err == "missing value", "adc_mode: the value is required");
+}
+
 void checkOpTable() {
   protocol::Request r;
   std::string err;
@@ -576,6 +594,7 @@ void checkOpTable() {
                              (opTakesSlot(op) ? ",\"slot\":3" : "") +
                              (opTakesKnob(op) ? ",\"knob\":2,\"value\":40" : "") +
                              (opTakesPotKnob(op) ? ",\"knob\":2" : "") +
+                             (opTakesPreset(op) ? ",\"value\":3" : "") +
                              (opTakesCycles(op) ? ",\"cycles\":1000" : "") +
                              (opTakesRow(op) ? ",\"row\":\"slot3\"" : "") + "}";
     check(parses(line.c_str(), r, err, true) && r.cmd == protocol::Command::Bench && r.op == op, "ops: every op round-trips in a bench build");
@@ -588,7 +607,8 @@ void checkOpTable() {
               (inRelease || err == std::string("op not in this build: ") + opName(op)),
           "ops: release build parse follows the class");
   }
-  check(kBenchOpCount == 35, "ops: thirty-five ops");
+  check(kBenchOpCount == 36, "ops: thirty-six ops");
+  checkAdcModeOp();
   check(opClass(BenchOp::PotTrace) == OpClass::Bench && !opAllowed(BenchOp::PotTrace, false) &&
             opAllowed(BenchOp::PotTrace, true) && opTakesSlot(BenchOp::PotTrace) && opTakesPotKnob(BenchOp::PotTrace) &&
             !opTakesKnob(BenchOp::PotTrace) && !opTakesCycles(BenchOp::PotTrace) && !opTakesRow(BenchOp::PotTrace) &&

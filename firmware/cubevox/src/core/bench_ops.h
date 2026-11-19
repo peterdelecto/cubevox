@@ -45,6 +45,7 @@ enum class BenchOp : uint8_t {
   MenuClick,
   Noise,
   PotTrace,
+  AdcMode,
   Count,
 };
 
@@ -104,6 +105,7 @@ struct BenchArgs {
 bool opTakesSlot(BenchOp op);
 bool opTakesKnob(BenchOp op);    // knob and value
 bool opTakesPotKnob(BenchOp op); // knob alone, required unless the slot is 0
+bool opTakesPreset(BenchOp op);  // value alone, 0 to kAdcModeCount - 1 (adc_mode)
 
 // pot_trace reads the ADC's VREFINT channel when its slot is 0, so its slot range starts there.
 constexpr int kVrefintSlot = 0;

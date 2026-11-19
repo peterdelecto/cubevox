@@ -210,6 +210,25 @@ const char* benchPotTraceRun(const BenchArgs& args) {
   return nullptr;
 }
 
+const char* benchAdcModeRun(const BenchArgs& args) {
+  AdcSettings settings = kAdcDefault;
+  if (!adcModeSettings(args.value, settings)) return "adc_mode value out of range";
+  const char* error = controlsSetAdc(settings);
+  if (error != nullptr) return error;
+  serialOut().print("[adc] mode ");
+  serialOut().print(args.value);
+  serialOut().print(": oversample ");
+  serialOut().print(settings.ratio);
+  serialOut().print(", shift ");
+  serialOut().print(adcShiftFor(settings.ratio));
+  serialOut().print(", sample ");
+  serialOut().print(adcSampleText(settings.sample));
+  serialOut().print(" cycles, about ");
+  serialOut().print(adcReadTimeUs(settings));
+  serialOut().println(" us a read");
+  return nullptr;
+}
+
 const char* benchPanelRun(BenchOp op) {
   if (op == BenchOp::PanelTest) {
     togglePanelTest();
