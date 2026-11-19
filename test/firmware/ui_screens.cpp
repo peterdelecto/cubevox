@@ -1167,7 +1167,7 @@ void checkVoiceSilence() {
   line.fillRect(kScopeLeftX, 32, kScopeRightX - kScopeLeftX + 1, 1, true);
   for (int segments : {0, -7}) {
     Canvas c;
-    renderVoice(c, ScopeFrame(), segments, Walk{0, 0});
+    renderVoice(c, ScopeFrame(), segments, false, Walk{0, 0});
     check(sameRows(c, line, 0, kCanvasHeight),
           ("voice: in silence, with " + std::to_string(segments) + " segments, the screen is the horizon line from column 24 to 126 at row 32 and the empty meter box").c_str());
   }
@@ -1180,7 +1180,7 @@ void checkScopeEdges() {
   ScopeFrame tall;
   for (ScopeRun& run : tall.column) run = ScopeRun{-22, 22};
   Canvas c;
-  renderVoice(c, tall, 0, Walk{0, 0});
+  renderVoice(c, tall, 0, false, Walk{0, 0});
   bool solid = true;
   for (int x = kScopeLeftX; x <= kScopeRightX; ++x) {
     for (int y = 32 - 22; y <= 32 + 22; ++y) solid = solid && lit(c, x, y);
@@ -1199,7 +1199,7 @@ void checkScopeEdges() {
     ScopeFrame one;
     one.column[static_cast<size_t>(at)] = ScopeRun{-22, 22};
     Canvas d;
-    renderVoice(d, one, 0, Walk{0, 0});
+    renderVoice(d, one, 0, false, Walk{0, 0});
     const int x = kScopeLeftX + at;
     const bool neighbours = !lit(d, x - 1, 10) && !lit(d, x + 1, 10) && lit(d, x == kScopeLeftX ? x + 1 : x - 1, 32);
     check(lit(d, x, 10) && lit(d, x, 54) && neighbours,
@@ -1212,7 +1212,7 @@ void checkScopeEdges() {
 void checkVoiceShape() {
   const ScopeFrame f = frameOf({ScopeRun{-5, 3}, ScopeRun{0, 0}, ScopeRun{-22, -10}, ScopeRun{12, 22}, ScopeRun{-1, 1}});
   Canvas c;
-  renderVoice(c, f, 0, Walk{0, 0});
+  renderVoice(c, f, 0, false, Walk{0, 0});
   bool runs = true;
   for (int col = 0; col < 5; ++col) {
     const ScopeRun& run = f.column[static_cast<size_t>(col)];
@@ -1243,11 +1243,46 @@ void checkVoiceWholeFrame() {
     const int segments = counts[frame];
     for (uint32_t step = 0; step < 9; ++step) {
       Canvas c;
-      renderVoice(c, f, segments, walkAt(step));
+      renderVoice(c, f, segments, false, walkAt(step));
       same = same && sameRows(c, voiceFromDefinition(f, segments, walkAt(step)), 0, kCanvasHeight);
     }
   }
   check(same, "voice: whole frames match a pixel-by-pixel drawing of the meter box, its segments and the trace, at every step of the walk");
+}
+
+// The clip mark is a solid block over columns 6 to 19 and rows 4 to 6, with row 7 blank above the
+// box top at row 8. It walks with the box and changes nothing else.
+void checkClipMark() {
+  check(kClipMarkTopY == 4 && kClipMarkRows == 3, "clip mark: rows 4 to 6");
+  const ScopeFrame f = sampleFrame(10);
+  bool same = true;
+  bool onlyMark = true;
+  for (uint32_t step = 0; step < 9; ++step) {
+    const Walk w = walkAt(step);
+    Canvas on;
+    Canvas off;
+    renderVoice(on, f, 9, true, w);
+    renderVoice(off, f, 9, false, w);
+    Canvas want = voiceFromDefinition(f, 9, w);
+    for (int y = 4; y <= 6; ++y) {
+      for (int x = 6; x <= 19; ++x) want.setPixel(x + w.x, y + w.y, true);
+    }
+    same = same && sameRows(on, want, 0, kCanvasHeight);
+    for (int y = 0; y < kCanvasHeight; ++y) {
+      for (int x = 0; x < kCanvasWidth; ++x) {
+        const bool inMark = x >= 6 + w.x && x <= 19 + w.x && y >= 4 + w.y && y <= 6 + w.y;
+        onlyMark = onlyMark && (inMark || lit(on, x, y) == lit(off, x, y));
+      }
+    }
+  }
+  check(same, "clip mark: a solid block over columns 6 to 19 and rows 4 to 6, walking with the box");
+  check(onlyMark, "clip mark: nothing else on the voice screen changes when it lights");
+
+  Canvas c;
+  renderVoice(c, f, 9, true, Walk{0, 0});
+  check(!lit(c, 6, 7) && !lit(c, 19, 7) && lit(c, 5, 8), "clip mark: row 7 stays blank between the mark and the box top");
+  check(matchesGolden(c, "voice-clip"), "clip mark: the lit voice screen matches the proof frame");
+  writePgm(c, "oled-voice-clip.pgm");
 }
 
 // The lit segments from the level, through the same map the face uses. The level is linear in dB of
@@ -1291,7 +1326,7 @@ void checkMeterSegments() {
 // nothing of the meter lies outside the box.
 void checkMeterBox() {
   Canvas empty;
-  renderVoice(empty, ScopeFrame(), 0, Walk{0, 0});
+  renderVoice(empty, ScopeFrame(), 0, false, Walk{0, 0});
   bool outline = true;
   for (int x = kMeterBoxLeftX; x <= kMeterBoxRightX; ++x) {
     outline = outline && lit(empty, x, kMeterBoxTopY) && lit(empty, x, kMeterBoxBottomY);
@@ -1325,16 +1360,16 @@ void checkMeterBox() {
         "meter: the box is 2 x 16 px of top and bottom and 2 x 47 px of sides, 126 px in all");
 
   Canvas full;
-  renderVoice(full, ScopeFrame(), 16, Walk{0, 0});
+  renderVoice(full, ScopeFrame(), 16, false, Walk{0, 0});
   Canvas over;
-  renderVoice(over, ScopeFrame(), 999, Walk{0, 0});
+  renderVoice(over, ScopeFrame(), 999, false, Walk{0, 0});
   check(sameRows(over, full, 0, kCanvasHeight), "meter: segments past 16 stop at the 16th");
 
   // A full trace beside a full meter leaves columns 21 to 23 blank and the box whole.
   ScopeFrame loud;
   for (ScopeRun& run : loud.column) run = ScopeRun{-22, 22};
   Canvas both;
-  renderVoice(both, loud, 16, Walk{0, 0});
+  renderVoice(both, loud, 16, false, Walk{0, 0});
   bool gap = true;
   for (int y = 0; y < kCanvasHeight; ++y) {
     for (int x : {0, 127}) gap = gap && !lit(both, x, y);
@@ -1357,7 +1392,7 @@ void checkMeterSegmentRows() {
   bool countsOk = true;
   for (int lit16 = 0; lit16 <= 16; ++lit16) {
     Canvas c;
-    renderVoice(c, ScopeFrame(), lit16, Walk{0, 0});
+    renderVoice(c, ScopeFrame(), lit16, false, Walk{0, 0});
     int counted = 0;
     for (int n = 1; n <= 16; ++n) {
       const bool wantLit = n <= lit16;
@@ -1379,7 +1414,7 @@ void checkMeterSegmentRows() {
   check(gapsDark, "meter: the gap rows 53, 50, down to 11 are dark whatever the count, since a gap holds no segment");
 
   Canvas all;
-  renderVoice(all, ScopeFrame(), 16, Walk{0, 0});
+  renderVoice(all, ScopeFrame(), 16, false, Walk{0, 0});
   bool gapRows = true;
   for (int y = 11; y <= 53; y += 3) {
     for (int x = kMeterX; x < kMeterX + kMeterWidth; ++x) gapRows = gapRows && !lit(all, x, y);
@@ -1389,7 +1424,7 @@ void checkMeterSegmentRows() {
   bool whole = true;
   for (int lit16 = 0; lit16 <= 16; ++lit16) {
     Canvas c;
-    renderVoice(c, ScopeFrame(), lit16, Walk{0, 0});
+    renderVoice(c, ScopeFrame(), lit16, false, Walk{0, 0});
     const Canvas want = meterFromDefinition(lit16, Walk{0, 0});
     for (int x = 0; x < kBoxFootprint; ++x) {
       for (int y = 0; y < kCanvasHeight; ++y) whole = whole && lit(c, x, y) == lit(want, x, y);
@@ -1405,11 +1440,11 @@ void checkMeterWalks() {
   const ScopeFrame r = sampleFrame(4);
   for (int segments : {0, 9, 16}) {
     Canvas base;
-    renderVoice(base, r, segments, Walk{0, 0});
+    renderVoice(base, r, segments, false, Walk{0, 0});
     for (uint32_t step = 1; step < 9; ++step) {
       const Walk w = walkAt(step);
       Canvas c;
-      renderVoice(c, r, segments, w);
+      renderVoice(c, r, segments, false, w);
       for (int y = 0; y < kCanvasHeight; ++y) {
         for (int x = 0; x < kCanvasWidth; ++x) {
           const int sx = x - w.x;
@@ -1456,10 +1491,10 @@ void checkVoiceRefresh() {
   const ScopeFrame a = sampleFrame(1);
   const ScopeFrame b = sampleFrame(2);
   Canvas first;
-  renderVoice(first, a, 5, Walk{0, 0});
+  renderVoice(first, a, 5, false, Walk{0, 0});
   Canvas again;
-  renderVoice(again, b, 5, Walk{0, 0});
-  renderVoice(again, a, 5, Walk{0, 0});
+  renderVoice(again, b, 5, false, Walk{0, 0});
+  renderVoice(again, a, 5, false, Walk{0, 0});
   check(sameRows(first, again, 0, kCanvasHeight), "voice: a frame draws the same picture over any earlier one");
   check(kUiFps == 25 && kUiTickMs == 40, "voice: the scope redraws every UI tick, 25 frames a second");
 }
@@ -1467,12 +1502,12 @@ void checkVoiceRefresh() {
 void checkVoiceWalk() {
   const ScopeFrame f = sampleFrame(3);
   Canvas base;
-  renderVoice(base, f, 9, Walk{0, 0});
+  renderVoice(base, f, 9, false, Walk{0, 0});
   bool ok = true;
   for (int i = 1; i <= 8; ++i) {
     const Walk w = walkAt(static_cast<uint32_t>(i));
     Canvas moved;
-    renderVoice(moved, f, 9, w);
+    renderVoice(moved, f, 9, false, w);
     for (int y = 0; y < kCanvasHeight; ++y) {
       for (int x = 0; x < kCanvasWidth; ++x) {
         const int sx = x - w.x;
@@ -1488,7 +1523,7 @@ void checkVoiceWalk() {
   ScopeFrame tall;
   for (ScopeRun& run : tall.column) run = ScopeRun{-22, 22};
   Canvas shifted;
-  renderVoice(shifted, tall, 0, Walk{1, 1});
+  renderVoice(shifted, tall, 0, false, Walk{1, 1});
   check(lit(shifted, 127, 33) && lit(shifted, 100, 55) && !lit(shifted, 100, 56) && !lit(shifted, 24, 33) &&
             lit(shifted, kScopeLeftX + 1, 33),
         "voice: at walk +1 the trace reaches column 127 and row 55 and leaves column 24 and row 56 clear");
@@ -1775,15 +1810,15 @@ void checkOverloadRow() {
 
   const ScopeFrame silent{};
   Canvas one;
-  renderVoice(one, silent, 0, Walk{0, 0});
+  renderVoice(one, silent, 0, false, Walk{0, 0});
   drawOverload(one, layout, slotBit(7), Walk{0, 0});
   writePgm(one, "oled-overload-1-one-card.pgm");
   Canvas longest;
-  renderVoice(longest, silent, 0, Walk{0, 0});
+  renderVoice(longest, silent, 0, false, Walk{0, 0});
   drawOverload(longest, deepLayout(), slotBit(5), Walk{0, 0});
   writePgm(longest, "oled-overload-2-longest-word.pgm");
   Canvas several;
-  renderVoice(several, silent, 0, Walk{0, 0});
+  renderVoice(several, silent, 0, false, Walk{0, 0});
   drawOverload(several, layout, slotBit(2) | slotBit(3) | slotBit(5), Walk{0, 0});
   writePgm(several, "oled-overload-3-several-cards.pgm");
 }
@@ -1811,6 +1846,7 @@ void checkScreens() {
   checkScopeEdges();
   checkVoiceShape();
   checkVoiceWholeFrame();
+  checkClipMark();
   checkMeterSegments();
   checkMeterBox();
   checkMeterSegmentRows();

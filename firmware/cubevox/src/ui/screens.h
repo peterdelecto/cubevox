@@ -57,14 +57,20 @@ static_assert(kMeterRows == kMeterSegments * kMeterSegmentRows + (kMeterSegments
 static_assert(kScopeLeftX - kMeterBoxRightX - 1 == 3, "three blank columns lie between the box and the trace");
 static_assert(kMeterWidth == 14, "the interior is 14 columns wide");
 
+// The clip mark is a solid block above the meter box, as wide as the meter's interior, rows 4 to 6.
+// Row 7 stays blank between the mark and the box top.
+constexpr int kClipMarkTopY = 4;
+constexpr int kClipMarkRows = 3;
+static_assert(kMeterBoxTopY - (kClipMarkTopY + kClipMarkRows) == 1, "one blank row lies between the clip mark and the box");
+
 // Lit segments of the level meter, 0 to kMeterSegments, for a level of 0..1.
 int meterSegments(float level);
 
 // The voice screen. Each column of `scope` lights the rows of its run about the horizon, shifted by
 // `walk`; a frame of zeros is the horizon line alone. The meter box stands at the left edge with
-// `segments` segments lit, held to 0..kMeterSegments. The box, the segments and the trace walk
-// together.
-void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, Walk walk);
+// `segments` segments lit, held to 0..kMeterSegments. The clip mark shows when `clip` is set. The
+// box, the segments, the clip mark and the trace walk together.
+void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool clip, Walk walk);
 
 // What the readout needs, taken from the card table and the gui.
 struct ReadoutView {

@@ -839,6 +839,24 @@ void checkOutputHissIsSilence() {
   check(sameCanvas(r.live, lineScreen()), "face: an output hiss at -70 dBFS draws the horizon line and nothing else");
 }
 
+// A clipped tick lights the clip mark and it stays lit, unchanged, for 2 s of ticks (50 ticks of
+// 40 ms) after the last clip.
+void checkClipMarkHold() {
+  FaceRig r;
+  r.ticks(20);
+  check(!lit(r.live, 10, 5), "face: the clip mark is dark before a clip");
+  level::InputEnergy clipped = energyOfRms(0.5f);
+  clipped.clipped = true;
+  r.now += kUiTickMs;
+  r.writeTick(0.0f);
+  r.face.tick(r.now, r.ctx(), clipped, r.ring, r.menu, r.live);
+  check(lit(r.live, 10, 5), "face: a clipped tick lights the clip mark at once");
+  r.ticks(49, 0.0f, 0.5f);
+  check(lit(r.live, 10, 5), "face: the clip mark is still lit 1960 ms after the clip");
+  r.tick(0.0f, 0.5f);
+  check(!lit(r.live, 10, 5), "face: the clip mark is out 2000 ms after the clip");
+}
+
 // The scope reads the ring only while the voice screen shows, and its scale restarts when the voice
 // returns. After a loud tone and a readout, a tone at -26 dBFS fills the height at once, where a scale
 // carried from the loud tone would draw it a few rows tall. The trace is fresh when the voice returns,
@@ -953,6 +971,7 @@ void checkFace() {
   checkVoiceLevels();
   checkEachOwnsItsSource();
   checkOutputHissIsSilence();
+  checkClipMarkHold();
   checkScopeUnderReadout();
   checkScopeAgainstProof();
   checkNoBarOffTheVoice();

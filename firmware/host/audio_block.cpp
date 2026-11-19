@@ -47,6 +47,7 @@ void EnergyTally::add(float sumSquares, uint32_t samples) {
 level::InputEnergy EnergyTally::take() {
   level::InputEnergy energy;
   unpackTally(packed_.exchange(0, std::memory_order_acq_rel), energy.sumSquares, energy.samples);
+  energy.clipped = clipped_.exchange(false, std::memory_order_acq_rel);
   return energy;
 }
 
@@ -109,6 +110,7 @@ void AudioBlock::process(const float* in, float* out, int n) {
   std::array<float, cv::kBlock> b;
   std::copy(in, in + cv::kBlock, a.begin());
   input_.add(level::sumSquares(a.data(), cv::kBlock), cv::kBlock);
+  if (clipDetector_.scan(a.data(), cv::kBlock)) input_.addClip();
   const BlockFlow::Report report = flow_.run(engines_, held_, start, a.data(), b.data(),
                                              bypassOn_.load(std::memory_order_relaxed), NanoClock(),
                                              [out](int i, float v) { out[i] = v; });

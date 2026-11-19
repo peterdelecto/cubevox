@@ -55,6 +55,8 @@ class Face {
 
   level::Meter inputMeter_;
   int meterSegments_ = 0;
+  level::ClipHold clipHold_;
+  bool clipLit_ = false;
 
   // The last frame read, kept when a read meets the writer. Its scale is the one the next frame falls from.
   ScopeFrame scope_;

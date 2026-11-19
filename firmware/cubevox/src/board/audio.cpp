@@ -188,6 +188,11 @@ volatile int gBurnSlot = -1;
 volatile float gInputSumSquares = 0.0f;
 volatile uint32_t gInputSamples = 0;
 
+// Set by the block interrupt when the input clipped since the last take. The detector keeps a run
+// across blocks.
+volatile bool gInputClipped = false;
+level::ClipDetector gClipDetector;
+
 // The Input gate's highest detector level since the last audioTakeGatePeak(), raised by the block
 // interrupt.
 volatile float gGatePeak = 0.0f;
@@ -336,6 +341,7 @@ void processHalf(int half) {
   loadInput(a.data(), rx);
   gInputSumSquares = gInputSumSquares + level::sumSquares(a.data(), kFramesPerHalf);
   gInputSamples = gInputSamples + kFramesPerHalf;
+  if (gClipDetector.scan(a.data(), kFramesPerHalf)) gInputClipped = true;
   BlockFlow::Report report =
       gFlow.run(gChain, gHeld, start, a.data(), b.data(), bypassOn(), CycleCounter(), TxWriter{tx});
   if (report.discarded) gCounts.nanBlocks = gCounts.nanBlocks + 1;
@@ -986,8 +992,10 @@ level::InputEnergy audioTakeInputEnergy() {
   level::InputEnergy energy;
   energy.sumSquares = gInputSumSquares;
   energy.samples = gInputSamples;
+  energy.clipped = gInputClipped;
   gInputSumSquares = 0.0f;
   gInputSamples = 0;
+  gInputClipped = false;
   NVIC_EnableIRQ(SWPMI1_IRQn);
   return energy;
 }

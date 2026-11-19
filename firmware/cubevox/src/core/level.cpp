@@ -34,6 +34,27 @@ float sumSquares(const float* in, int n) {
   return (s0 + s1) + (s2 + s3);
 }
 
+bool ClipDetector::scan(const float* in, int n) {
+  bool clipped = false;
+  for (int i = 0; i < n; ++i) {
+    run_ = fabsf(in[i]) >= kClipLevel ? run_ + 1 : 0;  // NaN fails the compare
+    if (run_ >= kClipRun) {
+      clipped = true;
+      run_ = kClipRun;
+    }
+  }
+  return clipped;
+}
+
+bool ClipHold::update(bool clipped, uint32_t dtMs) {
+  if (clipped) {
+    leftMs_ = kClipHoldMs;
+  } else {
+    leftMs_ = dtMs < leftMs_ ? leftMs_ - dtMs : 0;
+  }
+  return leftMs_ > 0;
+}
+
 float rms(const InputEnergy& energy) {
   if (energy.samples == 0 || !(energy.sumSquares > 0.0f)) return 0.0f;  // also catches NaN
   return sqrtf(energy.sumSquares / static_cast<float>(energy.samples));
