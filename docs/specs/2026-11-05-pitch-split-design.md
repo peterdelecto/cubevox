@@ -18,7 +18,7 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
 
 ## Audit picture on main today
 
-1. Entry 1 (Deepthroat) is fixed. `Growl` keeps a 3,852-float ring of its own input in D1. It still reads
+1. Entry 1 (Deepthroat) is fixed. `Deepthroat` keeps a 3,852-float ring of its own input in D1. It still reads
    three control values from `PitchFx` (`pitch().period`, `outputShiftSemis()`, `outputLatency()`).
 2. Entry 3 (Chatter) is fixed. `runBloom` passes only `in`.
 3. Octave is the granular shifter and reads no period. It takes Autotune's correction as an added
@@ -39,12 +39,12 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
 | Octave | `PitchShiftFx` | its own input | 3,920 | 15,680 | none | DTCM |
 | Formant, Yawn | `FormantFx` (one engine, as Spring and Chasm share `Reverb`) | its own input | 3,852 | 15,408 | own, 8,472 B, runs only when not directly behind Autotune | D1 |
 | Mob | `Crowd` | Autotune's input when Autotune sits ahead, else Mob's own input | 12,756 | 51,024 | Autotune's when ahead, else own, 8,472 B | D1 |
-| Deepthroat | `Growl`, unchanged ring | its own input | 3,852 | 15,408 | Autotune's through the chain (section 2), else own, 8,472 B | D1 |
+| Deepthroat | `Deepthroat`, unchanged ring | its own input | 3,852 | 15,408 | Autotune's through the chain (section 2), else own, 8,472 B | D1 |
 
 1. `Engine::Pitch` splits into `Engine::Autotune`, `Engine::PitchShift` and `Engine::Formant`. `PitchFx` goes.
 2. `Group::Pitch` stays only as the protocol's group label (`protocol.cpp:586`). The chain stops reading it.
 3. `PsolaVoice`, `AutotuneVoice` and `PitchShiftVoice` take the ring length as a template argument, as
-   `FormantPsolaVoiceT` already does. `FormantFx` uses Growl's `FormantPsolaVoiceT<3852>`.
+   `FormantPsolaVoiceT` already does. `FormantFx` uses Deepthroat's `FormantPsolaVoiceT<3852>`.
 4. Each engine runs a call in `kBlock` chunks (write the chunk, push the tracker, render), so a ring sized
    for one block of calls holds any `n`.
 5. A pitch card in the layout with its slot stopped calls `idle()` each block: it writes the slot's input into
@@ -91,7 +91,7 @@ Status: built 2026-11-05 (v2.01.59). Ringer (`RingMod`) was removed 2026-11-05. 
 |---|---|---|---|
 | Autotune | grain delay 1,040 + 1.5 × 686 + 1 tap = 2,070 | + 64 + 4 = 2,138; tracker replay needs 1,708 | 2,176 |
 | Octave | 80 ms window 3,840 + 4 + 3 taps = 3,847 (`pitch_shift.h` static_assert) | + 64 + 4 = 3,915 | 3,920 |
-| Formant | lag 1,040 + 686, a period past it, two periods of half-speed drift = 3,784 | + 64 + 4 | 3,852 (Growl's formula) |
+| Formant | lag 1,040 + 686, a period past it, two periods of half-speed drift = 3,784 | + 64 + 4 | 3,852 (Deepthroat's formula) |
 | Mob | 225 ms lag + 12 ms scatter + a grain (`psola.h`) | already in | 12,756 |
 
 ### Memory before and after
@@ -105,7 +105,7 @@ step 6. DTCM is 130,816 B. D1 is 524,288 B.
 | D1 | 186,647 B, 35.6 % | + Mob ring 51,024; + Mob tracker 8,472; + `FormantFx` 24,952; + Deepthroat tracker 8,472 | 279,567 B, 53.3 % |
 
 1. Autotune and Octave sit in DTCM because the default layout runs them every block.
-2. `FormantFx` sits in D1 beside `Growl`, which runs the same voice type from D1 and measured 5 / 7 on the box.
+2. `FormantFx` sits in D1 beside `Deepthroat`, which runs the same voice type from D1 and measured 5 / 7 on the box.
    If the stress run reads it slower than its row, it moves to DTCM (65.7 %).
 3. Fallback if Mob reads slower with its ring in D1 than its measured 14 / 17: Mob's ring returns to DTCM
    and `AutotuneFx` and `PitchShiftFx` move to D1. DTCM is then 77,828 B, 59.5 %.
@@ -174,7 +174,7 @@ No Autotune ahead leaves the struct empty, and Deepthroat then uses its own trac
 2. After the split the two voices never add. Formant's base is its own input read from its own ring at
    the voice's lag, and its voice is cut from that same ring. At SHIFT 0 the voice rebuilds the base, so
    the two line up with no grid to share.
-3. The base read uses Growl's dry read (`readRing` at the lag, slewed so a new period slides the lag).
+3. The base read uses Deepthroat's dry read (`readRing` at the lag, slewed so a new period slides the lag).
 4. Removed: `VoiceGrid`, every `grid()` and `adoptGrid()`, `formantStart_`, `autotuneIdle_`, `skipAutotune`.
 5. `kFormantCoherence` was measured with Autotune on. It is re-measured with the aligned base on Adam's
    three clips. The level gain (`levelGainAt`) stays.
@@ -253,10 +253,10 @@ no menu layout pays a second tracker. A set_layout layout that pays several stay
 |---|---|---|
 | `pitch_onset_test` | none; it drives the tracker through `RingedTracker` | passes unchanged |
 | `pitch_spikes_test` | one row per ring (Autotune, Octave, Formant, Mob) in place of the `PitchFx` row | every switch-on block below its line |
-| `parity_test` | `ChainParams::pitchCards` (was `pitchFx`) keeps its three card params; `crowdOn` and `growlOn` go | passes; no mapping moves |
+| `parity_test` | `ChainParams::pitchCards` (was `pitchFx`) keeps its three card params; `crowdOn` and `deepthroatOn` go | passes; no mapping moves |
 | `mob_test` pinned hashes | ring and tracker plumbed through the new path | hold: same samples, tracker and correction |
-| `growl_test` `kFullMixHash` | nothing ahead, so Deepthroat runs its own tracker on the same input | holds |
-| `growl_test` accessor checks | measure `UpstreamPitch` against Octave and Formant engines | re-pinned figures; the pulse-landing check passes |
+| `deepthroat_test` `kFullMixHash` | nothing ahead, so Deepthroat runs its own tracker on the same input | holds |
+| `deepthroat_test` accessor checks | measure `UpstreamPitch` against Octave and Formant engines | re-pinned figures; the pulse-landing check passes |
 | `level_test` | rows build each engine alone | Autotune, Octave, Formant MIX 1 and Yawn rows hold (Formant within −80 dB, ring length moves the grains' rounding); Formant MIX 0.5 moves with the aligned base and comes back inside 0 to +0.5 dB after the `kFormantCoherence` re-fit |
 | `core_chain_run` | shared-stage checks replaced | new checks below |
 | `core_layout_fade` | `enginesToReset` bits per new engine | rewritten rows |
@@ -295,8 +295,8 @@ Each step ends with `cmake --build build -j && ctest --test-dir build` at 100 % 
 4. Switch the chain: one engine per slot, `UpstreamPitch`, Autotune's tracker gating, the follower at the
    Formant engine's slot, `layoutCost`, board placement (section 1), `audio_block.cpp`, the emulator and
    the render tool. `core_chain_run` and `core_layout_fade` rewritten.
-5. Delete `PitchFx`, `kPitchStage`, `crowdOn`, `growlOn`, the grid sharing and Octave's correction input.
-   Re-fit `kFormantCoherence`. Update `engine/CLAUDE.md` (DTCM line, the Growl and ring paragraphs), the
+5. Delete `PitchFx`, `kPitchStage`, `crowdOn`, `deepthroatOn`, the grid sharing and Octave's correction input.
+   Re-fit `kFormantCoherence`. Update `engine/CLAUDE.md` (DTCM line, the Deepthroat and ring paragraphs), the
    autotune, octave-c, formant, yawn and crowd specs, and the INDEX rows.
 6. Board: build, `arm-none-eabi-nm -S` for DTCM under 70 %, `stress.py` reading Octave and Formant in their
    own slots, a stress run of the default, crowd and formant layouts, and the rows it measures.

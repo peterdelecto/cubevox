@@ -80,7 +80,8 @@ constexpr std::array<CardDesc, kCardCount> kCards = {{
     {Card::Chatter, "bloom", "Chatter", Engine::Chatter, 2, {kChatterLength, kPercent("AMOUNT")}, Group::None, costs::kChatter},
     {Card::FormantFollower, "formant_follow", "Apraxia", Engine::Formant, 2, {kPercent("SENSITIVITY"), kFollowerRange},
      Group::Pitch, costs::kFormantFollower},
-    {Card::Growl, "growl", "Deepthroat", Engine::Growl, 2, {kPercent("GROWL"), kPercent("MIX")}, Group::Pitch, costs::kGrowl},
+    // The id "growl" is the word the layout record stores; it stays as it is.
+    {Card::Deepthroat, "growl", "Deepthroat", Engine::Deepthroat, 2, {kPercent("GROWL"), kPercent("MIX")}, Group::Pitch, costs::kDeepthroat},
 }};
 
 // Every entry sits at its own enum index with an id that fits the clip width with room to spare,
@@ -198,10 +199,10 @@ void applyChatterKnob(int knob, float v, cv::ChatterParams& b) {
 }
 
 // The GROWL pot sets the rasp and the fold together, each a straight line from 0.
-void applyGrowlKnob(int knob, float v, cv::GrowlParams& g) {
+void applyDeepthroatKnob(int knob, float v, cv::DeepthroatParams& g) {
   if (knob == 0) {
-    g.growl = v * cv::kGrowlRaspTop;
-    g.drive = v * cv::kGrowlDriveTop;
+    g.growl = v * cv::kDeepthroatRaspTop;
+    g.drive = v * cv::kDeepthroatDriveTop;
   } else {
     g.mix = v;
   }
@@ -277,7 +278,7 @@ void applyKnob(Card c, int knob, float v, ChainParams& out) {
     case Card::Lofi: applyLofiKnob(knob, v, out.lofi); break;
     case Card::Chatter: applyChatterKnob(knob, v, out.chatter); break;
     case Card::FormantFollower: applyFollowerKnob(knob, v, out); break;
-    case Card::Growl: applyGrowlKnob(knob, v, out.growl); break;
+    case Card::Deepthroat: applyDeepthroatKnob(knob, v, out.deepthroat); break;
     case Card::Empty:
     case Card::Count: break;
   }
@@ -299,7 +300,7 @@ void applyToggle(Card c, bool on, ChainParams& out) {
     case Card::Lofi: out.lofi.on = on; break;
     case Card::Chatter: out.chatter.on = on; break;
     case Card::FormantFollower: out.pitchCards.formant.on = on; break;
-    case Card::Growl: out.growl.on = on; break;
+    case Card::Deepthroat: out.deepthroat.on = on; break;
     case Card::Empty:
     case Card::Count: break;
   }

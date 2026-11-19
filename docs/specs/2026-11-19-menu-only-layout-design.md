@@ -43,7 +43,7 @@ keeps its saved layout and settings across the update.
 1. Class Bench, so the release image has no way to change the layout over USB.
 2. One argument `row`, one of `slot3`, `slot4`, `slot6`, `slot7`, `slot8`, `cleanup_eq`.
 3. It runs the sketch's `applyAction` with the action a MENU click on that row gives
-   (`SwapPitchFormant`, `SwapUnisonMob`, `SwapDistortionGrowl`, `CycleSlot7Card`, `SwapReverb`,
+   (`SwapPitchFormant`, `SwapUnisonMob`, `SwapDistortionDeepthroat`, `CycleSlot7Card`, `SwapReverb`,
    `CycleCleanupEq`), then the same save. Nothing in it differs from the click but where it came from.
 4. It replies `ok` whether the click changed anything or not. The caller reads `get_layout` to see
    where the row landed.

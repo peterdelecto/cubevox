@@ -163,7 +163,7 @@ struct MenuRig {
 // The list rows, top to bottom (specs 2026-10-24-polish-design.md and 2026-11-10-comp-removal-design.md).
 // The list shows kVisible of them at a time and scrolls.
 enum Row {
-  kInput, kPitchFormant, kUnisonMob, kDistortionGrowl, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
+  kInput, kPitchFormant, kUnisonMob, kDistortionDeepthroat, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
   kBrightness, kDebug, kUpdate, kExit, kRowCount
 };
 constexpr int kVisible = 4;
@@ -346,7 +346,7 @@ void checkMenuListGeometry() {
       {kInput, {"OFF", "ON"}},
       {kPitchFormant, {"PITCH", "FORMANT", "APRAXIA"}},
       {kUnisonMob, {"UNISON", "MOB"}},
-      {kDistortionGrowl, {"DISTORTION", "DEEPTHROAT"}},
+      {kDistortionDeepthroat, {"DISTORTION", "DEEPTHROAT"}},
       {kSlot7Card, {"GATE", "LO-FI", "CHATTER"}},
       {kReverb, {"SPRING", "CHASM"}},
       {kCleanupEq, {"OFF", "LIGHT", "STRONG"}},
@@ -406,7 +406,7 @@ void checkMenuScroll() {
   check(sameCanvas(m.canvas, listCanvas(2, kReverb)), "menu: a multi-step turn past the bottom scrolls only as far as the cursor needs");
   m.step(-2, false);
   m.draw();
-  check(sameCanvas(m.canvas, listCanvas(2, kDistortionGrowl)), "menu: and a multi-step turn back inside the window leaves it where it is");
+  check(sameCanvas(m.canvas, listCanvas(2, kDistortionDeepthroat)), "menu: and a multi-step turn back inside the window leaves it where it is");
 
   MenuRig jump;
   jump.openListAt(kExit);
@@ -1063,7 +1063,7 @@ void checkMenuSlotRowsInSlotOrder() {
                       {"SLOT 4", "UNISON", UiAction::SwapUnisonMob, kUnisonSlot, SwapSlot::UnisonMob},
                       {"SLOT 7", "GATE", UiAction::CycleSlot7Card, kSlot7Slot, SwapSlot::Slot7},
                       {"SLOT 8", "PITCH",UiAction::SwapPitchFormant, kReverbSlot, SwapSlot::PitchFormant},
-                      {"SLOT -", "DISTORTION", UiAction::SwapDistortionGrowl, -1, SwapSlot::DistortionDeepthroat}};
+                      {"SLOT -", "DISTORTION", UiAction::SwapDistortionDeepthroat, -1, SwapSlot::DistortionDeepthroat}};
 
   check(layoutValid(reorderedLayout()).ok(), "menu: the reordered test layout passes the placement rules");
 
@@ -1509,19 +1509,19 @@ void checkScreenshots() {
 
   // The slot 6 row with the cursor on it, once for each of its two cards. The window has scrolled one
   // row, so the cursor sits on the last visible row and the Unison and Mob row above it.
-  for (const Card card : {Card::Distortion, Card::Growl}) {
+  for (const Card card : {Card::Distortion, Card::Deepthroat}) {
     MenuRig slot6;
     slot6.layout.card[kSlot6Slot] = card;
-    slot6.openListAt(kDistortionGrowl);
+    slot6.openListAt(kDistortionDeepthroat);
     slot6.draw();
-    const char* value = card == Card::Growl ? "DEEPTHROAT" : "DISTORTION";
-    check(cursorRowIs(slot6.canvas, rowOnScreen(kDistortionGrowl), kDistortionGrowl, value) &&
-              listRowIs(slot6.canvas, rowOnScreen(kDistortionGrowl) - 1, kLabel[kUnisonMob], kDefaultValue[kUnisonMob]),
+    const char* value = card == Card::Deepthroat ? "DEEPTHROAT" : "DISTORTION";
+    check(cursorRowIs(slot6.canvas, rowOnScreen(kDistortionDeepthroat), kDistortionDeepthroat, value) &&
+              listRowIs(slot6.canvas, rowOnScreen(kDistortionDeepthroat) - 1, kLabel[kUnisonMob], kDefaultValue[kUnisonMob]),
           (std::string("screens: menu rows with the cursor on SLOT 6 ") + value).c_str());
   }
 
   // The slot 7 row with the cursor on it, once for each of the three cards. The window has scrolled one
-  // row, so the cursor sits on the last visible row and the Distortion and Growl row above it.
+  // row, so the cursor sits on the last visible row and the Distortion and Deepthroat row above it.
   const struct {
     Card card;
     const char* value;
@@ -1535,7 +1535,7 @@ void checkScreenshots() {
     slot7.openListAt(kSlot7Card);
     slot7.draw();
     check(cursorRowIs(slot7.canvas, rowOnScreen(kSlot7Card), kSlot7Card, shot.value) &&
-              listRowIs(slot7.canvas, rowOnScreen(kSlot7Card) - 1, kLabel[kDistortionGrowl], kDefaultValue[kDistortionGrowl]),
+              listRowIs(slot7.canvas, rowOnScreen(kSlot7Card) - 1, kLabel[kDistortionDeepthroat], kDefaultValue[kDistortionDeepthroat]),
           (std::string("screens: menu rows with the cursor on SLOT 7 ") + shot.value).c_str());
     writePgm(slot7.canvas, shot.file);
   }

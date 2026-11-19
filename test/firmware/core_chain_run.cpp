@@ -280,16 +280,16 @@ void checkPitchCardsInSeries() {
   check(same && moved, "chain: Autotune and Pitch Shift each run their own engine, Pitch Shift on Autotune's output");
 }
 
-// A Growl card keeps a ring of its own input. While its slot sits settled off, each block clears a slice of
+// A Deepthroat card keeps a ring of its own input. While its slot sits settled off, each block clears a slice of
 // it (2 KB at most), so the ring is clear 31 blocks after the fade-out ends and the reset at the next
 // switch-on has nothing left to clear.
-void checkGrowlRingRests() {
+void checkDeepthroatRingRests() {
   constexpr int kSlot = 5;
-  ChainSnapshot snap = snapshotFor(layoutOf({Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Growl}), 0.5f, false);
+  ChainSnapshot snap = snapshotFor(layoutOf({Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Deepthroat}), 0.5f, false);
   auto rig = newRig();
   rig->fades.settle(snap.slotOn);
   const auto ringIsZero = [&rig] {
-    for (const float v : rig->engines.growl.ringForTest().data()) {
+    for (const float v : rig->engines.deepthroat.ringForTest().data()) {
       if (v != 0.0f) return false;
     }
     return true;
@@ -300,14 +300,14 @@ void checkGrowlRingRests() {
   snap.slotOn[kSlot] = false;
   uint32_t worstStep = 0;
   for (int k = 0; k < kSlotFadeBlocks + 1; ++k, ++b) runBlock(*rig, snap, tone(b, 0.3f), StillClock());
-  uint32_t cleared = rig->engines.growl.ringClearedForTest();
+  uint32_t cleared = rig->engines.deepthroat.ringClearedForTest();
   for (int k = 0; k < 40; ++k, ++b) {
     runBlock(*rig, snap, tone(b, 0.3f), StillClock());
-    worstStep = std::max(worstStep, rig->engines.growl.ringClearedForTest() - cleared);
-    cleared = rig->engines.growl.ringClearedForTest();
+    worstStep = std::max(worstStep, rig->engines.deepthroat.ringClearedForTest() - cleared);
+    cleared = rig->engines.deepthroat.ringClearedForTest();
   }
-  check(dirty && ringIsZero() && worstStep <= static_cast<uint32_t>(cv::InputRing<cv::growl_detail::kRingLen>::kRestClearFloats),
-        "chain: a stopped Growl card clears its ring a slice a block, 2 KB at most");
+  check(dirty && ringIsZero() && worstStep <= static_cast<uint32_t>(cv::InputRing<cv::deepthroat_detail::kRingLen>::kRestClearFloats),
+        "chain: a stopped Deepthroat card clears its ring a slice a block, 2 KB at most");
 }
 
 // The poisoned blocks enter through the input, which the empty layout passes to the guard as a slot's
@@ -1772,7 +1772,7 @@ void checkAutotuneTrackerForReaders() {
 // Apraxia behind a Deepthroat-first layout: Deepthroat has no Autotune ahead, so Apraxia runs its own tracker
 // on Deepthroat's output, and its SHIFT sweeps with the follower's envelope of that block.
 void checkApraxiaBehindDeepthroat() {
-  const Layout layout = layoutOf({Card::Growl, Card::FormantFollower});
+  const Layout layout = layoutOf({Card::Deepthroat, Card::FormantFollower});
   const ChainSnapshot snap = snapshotToggles(layout, 1.0f, allToggles(true));  // RANGE at +12 st
   auto chain = newRig();
   auto hand = newRig();
@@ -1787,7 +1787,7 @@ void checkApraxiaBehindDeepthroat() {
     const Run run = runBlock(*chain, snap, in, StillClock());
     Block grown{};
     Block want{};
-    hand->engines.growl.process(in.data(), grown.data(), kN, snap.params.growl, cv::UpstreamPitch{});
+    hand->engines.deepthroat.process(in.data(), grown.data(), kN, snap.params.deepthroat, cv::UpstreamPitch{});
     hand->engines.formant.process(
         grown.data(), want.data(), kN,
         hand->engines.follower.follow(grown.data(), kN, snap.params.pitchCards.formant, snap.params.follower),
@@ -1989,7 +1989,7 @@ void checkChainRun() {
   checkEmptyChain();
   checkOffTailIsGuardedBlock();
   checkPitchCardsInSeries();
-  checkGrowlRingRests();
+  checkDeepthroatRingRests();
   checkNanGuard();
   checkStageTiming();
   checkFrontHead();

@@ -4,9 +4,9 @@
 // as the chain runs them in three adjacent slots. The tests that drive the pitch cards together use it. As the
 // chain does when the Formant Shift card sits directly behind the Autotune card, it feeds the Formant engine the
 // audio that enters Autotune and hands it Autotune's tracker and engine, and it gathers the shift and the
-// delay the cards put on the pitch for the Growl card.
+// delay the cards put on the pitch for the Deepthroat card.
 // `autotunePlaced` false models a layout with no Autotune card: the Formant engine runs its own tracker and
-// the Growl and Mob cards run theirs. While the Formant Shift card is off with its fade down it idles and passes
+// the Deepthroat and Mob cards run theirs. While the Formant Shift card is off with its fade down it idles and passes
 // its input, as a stopped slot does, and Autotune's tracker runs for it only while it can be heard.
 
 #include <algorithm>
@@ -30,7 +30,7 @@ class PitchSeries {
   }
 
   // n samples of any length, in chunks of at most kBlock. `readers` (or the member readersOn) says a Mob
-  // or Growl card is on, so Autotune's tracker runs for it. in and out may be the same buffer.
+  // or Deepthroat card is on, so Autotune's tracker runs for it. in and out may be the same buffer.
   void process(const float* in, float* out, int n, const cv::PitchCardParams& p, bool readers = false) {
     for (int c = 0; c < n; c += cv::kBlock)
       chunk(in + c, out + c, n - c < cv::kBlock ? n - c : cv::kBlock, p, readers || readersOn);
@@ -46,7 +46,7 @@ class PitchSeries {
   float shiftSemis() const { return formant.shiftSemis(); }
   float formantFade() const { return formant.fade(); }
 
-  // What the chain hands a Growl card behind the series, and a Mob card.
+  // What the chain hands a Deepthroat card behind the series, and a Mob card.
   cv::UpstreamPitch upstream() const { return placed_ ? up_ : cv::UpstreamPitch{}; }
   cv::MobPitch mobPitch() const {
     return placed_ ? cv::MobPitch{&autotune.pitch(), autotune.correctionSemis()} : cv::MobPitch{};

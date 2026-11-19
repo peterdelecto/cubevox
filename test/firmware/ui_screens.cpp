@@ -1824,7 +1824,7 @@ std::string overloadOf(const Layout& layout, uint8_t held) {
 // Deepthroat in slot 6, whose word is the longest.
 Layout deepLayout() {
   Layout layout = defaultLayout();
-  layout.card[5] = Card::Growl;
+  layout.card[5] = Card::Deepthroat;
   return layout;
 }
 

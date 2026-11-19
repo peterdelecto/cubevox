@@ -31,7 +31,7 @@ better if the led flashes to show mcu processing." Build order: "just build it n
    4, 6, 7, 8): under slot 3 `OCTAVE`, `FORMANT` and `APRAXIA`, under slot 4 `UNISON | MOB`, under
    slot 6 `DISTORTION | DEEPTHROAT`, under slot 7 a grid of `GATE`, `LO-FI` and `CHATTER`, under
    slot 8 `SPRING | CHASM`. Each goes through the menu's own action (`UiAction::SwapPitchFormant`,
-   `UiAction::SwapUnisonCrowd`, `UiAction::SwapDistortionGrowl`, `UiAction::CycleSlot7Card`,
+   `UiAction::SwapUnisonCrowd`, `UiAction::SwapDistortionDeepthroat`, `UiAction::CycleSlot7Card`,
    `UiAction::SwapReverb`), so the
    layout fade and the engine resets run as on the box, and a swap the box would not load
    leaves the layout unchanged. The switch position follows the layout, so a swap made in the

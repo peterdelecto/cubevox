@@ -32,7 +32,7 @@ int unisonMobSlot(const Layout& layout);
 int pitchFormantSlot(const Layout& layout);
 
 // The slot that holds Distortion or Deepthroat, the first one when several are placed; -1 when none is.
-int distortionGrowlSlot(const Layout& layout);
+int distortionDeepthroatSlot(const Layout& layout);
 
 // The slot that holds Gate, Lo-fi or Chatter, the first one when several are placed; -1 when none is.
 // The menu's slot 7 row cycles the card in it.

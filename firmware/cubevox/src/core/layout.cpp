@@ -16,7 +16,7 @@ namespace {
 constexpr std::array<SwapCards, static_cast<size_t>(SwapSlot::Count)> kSwapCards = {{
     {3, {Card::PitchShift, Card::FormantShift, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
     {2, {Card::Unison, Card::Mob, Card::Empty}, {"UNISON", "MOB", ""}},
-    {2, {Card::Distortion, Card::Growl, Card::Empty}, {"DISTORTION", "DEEPTHROAT", ""}},
+    {2, {Card::Distortion, Card::Deepthroat, Card::Empty}, {"DISTORTION", "DEEPTHROAT", ""}},
     {3, {Card::Gate, Card::Lofi, Card::Chatter}, {"GATE", "LO-FI", "CHATTER"}},
     {2, {Card::ReverbSpring, Card::ReverbChasm, Card::Empty}, {"SPRING", "CHASM", ""}},
 }};
@@ -74,7 +74,7 @@ int unisonMobSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Un
 
 int pitchFormantSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::PitchFormant); }
 
-int distortionGrowlSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::DistortionDeepthroat); }
+int distortionDeepthroatSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::DistortionDeepthroat); }
 
 int slot7CardSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Slot7); }
 
@@ -101,7 +101,7 @@ bool autotuneHasReader(const Layout& layout, int slot, uint8_t liveMask) {
     if (c == Card::Empty) continue;
     const bool live = (liveMask >> t) & 1u;
     const bool formant = c == Card::FormantShift || c == Card::FormantFollower;
-    if (live && ((formant && onlyEmpty) || engineOf(c) == Engine::Mob || c == Card::Growl)) return true;
+    if (live && ((formant && onlyEmpty) || engineOf(c) == Engine::Mob || c == Card::Deepthroat)) return true;
     onlyEmpty = false;
   }
   return false;
@@ -130,7 +130,7 @@ LayoutCost layoutCost(const Layout& layout) {
     }
     if (formant) {
       if (!(autotune && adjacent)) ++trackers;
-    } else if ((engineOf(c) == Engine::Mob || c == Card::Growl) && !autotune) {
+    } else if ((engineOf(c) == Engine::Mob || c == Card::Deepthroat) && !autotune) {
       ++trackers;
     }
     adjacent = false;

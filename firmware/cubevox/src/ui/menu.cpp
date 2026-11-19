@@ -40,7 +40,7 @@ enum class Item : uint8_t {
   InputJack,
   PitchFormant,
   UnisonMob,
-  DistortionGrowl,
+  DistortionDeepthroat,
   Slot7Card,
   Reverb,
   CleanupEq,
@@ -86,7 +86,7 @@ SwapSlot swapSlotOfItem(Item it) {
   switch (it) {
     case Item::PitchFormant: return SwapSlot::PitchFormant;
     case Item::UnisonMob: return SwapSlot::UnisonMob;
-    case Item::DistortionGrowl: return SwapSlot::DistortionDeepthroat;
+    case Item::DistortionDeepthroat: return SwapSlot::DistortionDeepthroat;
     case Item::Slot7Card: return SwapSlot::Slot7;
     default: return SwapSlot::Reverb;
   }
@@ -133,7 +133,7 @@ const char* itemLabel(Item it, const Layout& layout, char* buf, size_t size) {
     case Item::Reverb:
     case Item::PitchFormant:
     case Item::UnisonMob:
-    case Item::DistortionGrowl:
+    case Item::DistortionDeepthroat:
     case Item::Slot7Card: return slotLabel(swapSlotOf(layout, swapSlotOfItem(it)), buf, size);
     case Item::CleanupEq: return "CLEANUP EQ";
     case Item::Debug: return "DEBUG";
@@ -164,7 +164,7 @@ const char* itemValue(Item it, const UiContext& ctx) {
     case Item::Reverb:
     case Item::PitchFormant:
     case Item::UnisonMob:
-    case Item::DistortionGrowl:
+    case Item::DistortionDeepthroat:
     case Item::Slot7Card: return swapWord(ctx.layout, swapSlotOfItem(it));
     case Item::CleanupEq: return cleanupEqValue(s.cleanupEq);
     case Item::Debug: return onOff(s.debug);
@@ -249,7 +249,7 @@ UiAction Menu::onClick(const Layout& layout) {
         case Item::Reverb: return UiAction::SwapReverb;
         case Item::PitchFormant: return UiAction::SwapPitchFormant;
         case Item::UnisonMob: return UiAction::SwapUnisonMob;
-        case Item::DistortionGrowl: return UiAction::SwapDistortionGrowl;
+        case Item::DistortionDeepthroat: return UiAction::SwapDistortionDeepthroat;
         case Item::Slot7Card: return UiAction::CycleSlot7Card;
         case Item::CleanupEq: return UiAction::CycleCleanupEq;
         case Item::Debug: return UiAction::ToggleDebug;

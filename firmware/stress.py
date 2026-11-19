@@ -44,7 +44,7 @@ Layouts, by name: default, mob (Mob in Unison's slot), chasm (the reverb slot ru
 mob-chasm, pitch-shift-autotune-off (the default with Autotune's slot switched off by slot_off, the case
 Adam makes with the bypass toggle), formant-shift (Formant Shift in Pitch Shift's slot),
 formant-shift-autotune-off (Formant Shift with Autotune's slot switched off), chatter (Chatter in Gate's slot),
-lofi (Lo-fi in Gate's slot), apraxia (Apraxia in Pitch Shift's slot), throat (Deepthroat in Distortion's slot)
+lofi (Lo-fi in Gate's slot), apraxia (Apraxia in Pitch Shift's slot), deepthroat (Deepthroat in Distortion's slot)
 and costliest (the
 default with Apraxia, Mob, Deepthroat and Lo-fi swapped in, the dearest card of each SLOT row). The saved layout and CLEANUP EQ setting are read first and put back at the end,
 together with slots_live,
@@ -104,7 +104,7 @@ REPLY_WAIT_S = 5.0
 PORT_WAIT_S = 30.0
 TAIL_LINES = 20
 LAYOUT_NAMES = ("default", "mob", "chasm", "mob-chasm", "pitch-shift-autotune-off", "formant-shift",
-                "formant-shift-autotune-off", "chatter", "lofi", "apraxia", "throat", "costliest")
+                "formant-shift-autotune-off", "chatter", "lofi", "apraxia", "deepthroat", "costliest")
 PORT_ERRORS = (cubevox_port.PortError, cubevox_port.PortGone)
 
 # Card id to the costs.h row that bounds it.
@@ -113,7 +113,7 @@ ROW_OF = {
     "slapback": "kSlapback", "distortion": "kDistortion", "gate": "kGate",
     "reverb_spring": "kReverbSpring", "reverb_chasm": "kReverbChasm", "crowd": "kMob",
     "formant": "kFormantShift", "bloom": "kChatter", "lofi": "kLofi",
-    "formant_follow": "kFormantFollower", "growl": "kGrowl",
+    "formant_follow": "kFormantFollower", "growl": "kDeepthroat",
 }
 TRACKER_ROW = "kTracker"
 FORMANT_CARDS = ("formant", "formant_follow")  # Formant Shift and Apraxia play one voice
@@ -201,13 +201,13 @@ def layout_table():
     if "gate" not in base:
         raise StressError("the default layout has no gate slot for the chatter and lofi layouts to replace")
     if "distortion" not in base:
-        raise StressError("the default layout has no distortion slot for the throat layout to replace")
+        raise StressError("the default layout has no distortion slot for the deepthroat layout to replace")
     mob = ["crowd" if c == "unison" else c for c in base]
     formant_shift = ["formant" if c == "octave" else c for c in base]
     chatter = ["bloom" if c == "gate" else c for c in base]
     lofi = ["lofi" if c == "gate" else c for c in base]
     apraxia = ["formant_follow" if c == "octave" else c for c in base]
-    throat = ["growl" if c == "distortion" else c for c in base]
+    deepthroat = ["growl" if c == "distortion" else c for c in base]
     # The pitch layouts with Autotune's slot switched off: its engine still runs for the tracker.
     autotune_off = (base.index("autotune"),)
     # The costliest worst block the menu's SLOT rows can build: every swappable slot on its dearest card.
@@ -218,7 +218,7 @@ def layout_table():
             "pitch-shift-autotune-off": (base, False, autotune_off), "formant-shift": (formant_shift, False, ()),
             "formant-shift-autotune-off": (formant_shift, False, autotune_off),
             "chatter": (chatter, False, ()), "lofi": (lofi, False, ()), "apraxia": (apraxia, False, ()),
-            "throat": (throat, False, ())}
+            "deepthroat": (deepthroat, False, ())}
 
 
 def slot_bounds(slots, chasm, rows):

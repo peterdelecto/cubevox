@@ -129,18 +129,18 @@ void checkTrackerCost() {
 
 // Mob and Deepthroat read Autotune's tracker when Autotune sits ahead of them, anywhere ahead, and run a
 // tracker of their own otherwise.
-void checkTrackerCostMobAndGrowl() {
+void checkTrackerCostMobAndDeepthroat() {
   const Layout none = withoutPitchCards();
   Layout mob = none;
   mob.card[3] = Card::Mob;
   paysFor(mob, 1, "tracker cost: Mob with no Autotune pays a tracker of its own");
 
-  Layout growl = none;
-  growl.card[5] = Card::Growl;
-  paysFor(growl, 1, "tracker cost: Deepthroat with no Autotune pays a tracker of its own");
+  Layout deepthroat = none;
+  deepthroat.card[5] = Card::Deepthroat;
+  paysFor(deepthroat, 1, "tracker cost: Deepthroat with no Autotune pays a tracker of its own");
 
   Layout both = mob;
-  both.card[5] = Card::Growl;
+  both.card[5] = Card::Deepthroat;
   paysFor(both, 2, "tracker cost: Mob and Deepthroat with no Autotune pay one each");
 
   Layout mobBehind = mob;
@@ -154,10 +154,10 @@ void checkTrackerCostMobAndGrowl() {
   mobAhead.card[1] = Card::Mob;
   mobAhead.card[3] = Card::Autotune;
   paysFor(mobAhead, 2, "tracker cost: Mob ahead of Autotune runs its own, and Autotune pays its own");
-  Layout growlAhead = none;
-  growlAhead.card[1] = Card::Growl;
-  growlAhead.card[4] = Card::Autotune;
-  paysFor(growlAhead, 2, "tracker cost: Deepthroat ahead of Autotune runs its own, and Autotune pays its own");
+  Layout deepthroatAhead = none;
+  deepthroatAhead.card[1] = Card::Deepthroat;
+  deepthroatAhead.card[4] = Card::Autotune;
+  paysFor(deepthroatAhead, 2, "tracker cost: Deepthroat ahead of Autotune runs its own, and Autotune pays its own");
 }
 
 // The Formant engine reads Autotune's tracker directly behind it, with Empty slots between allowed, and
@@ -201,7 +201,7 @@ void checkTrackerCostFormantShift() {
 
   Layout everything = behind;
   everything.card[3] = Card::Mob;
-  everything.card[5] = Card::Growl;
+  everything.card[5] = Card::Deepthroat;
   paysFor(everything, 1, "tracker cost: Formant Shift, Mob and Deepthroat behind Autotune pay one tracker between them");
 }
 
@@ -225,7 +225,7 @@ void checkTrackerLayouts() {
   Layout trackers = withoutPitchCards();
   trackers.card[1] = Card::Mob;
   trackers.card[2] = Card::FormantFollower;
-  trackers.card[5] = Card::Growl;
+  trackers.card[5] = Card::Deepthroat;
   trackers.card[7] = Card::ReverbChasm;
   const LayoutCost cost = layoutCost(trackers);
   const LayoutCheck verdict = layoutValid(trackers);
@@ -866,41 +866,41 @@ void checkSwapPitchFormant() {
         "action: SwapPitchFormant changes no setting");
 }
 
-// Growl is Distortion's alternate in slot 6. The layout takes it, pays a tracker of its own for it (or reads
+// Deepthroat is Distortion's alternate in slot 6. The layout takes it, pays a tracker of its own for it (or reads
 // Autotune's), and the slot 6 action swaps the two cards in the slot that holds either.
-void checkGrowlSlot6() {
+void checkDeepthroatSlot6() {
   Settings s;
   Layout layout = defaultLayout();
-  check(distortionGrowlSlot(layout) == 5, "distortionGrowlSlot: the default layout has Distortion in slot 6");
-  Layout growl = layout;
-  growl.card[5] = Card::Growl;
-  check(distortionGrowlSlot(growl) == 5, "distortionGrowlSlot: Growl counts as well");
-  check(layoutValid(growl).ok(), "growl: the default layout with Growl in slot 6 passes the placement rules");
-  paysFor(growl, 1, "growl: Growl in slot 6 adds its row, and Autotune's tracker serves it");
+  check(distortionDeepthroatSlot(layout) == 5, "distortionDeepthroatSlot: the default layout has Distortion in slot 6");
+  Layout deepthroat = layout;
+  deepthroat.card[5] = Card::Deepthroat;
+  check(distortionDeepthroatSlot(deepthroat) == 5, "distortionDeepthroatSlot: Deepthroat counts as well");
+  check(layoutValid(deepthroat).ok(), "deepthroat: the default layout with Deepthroat in slot 6 passes the placement rules");
+  paysFor(deepthroat, 1, "deepthroat: Deepthroat in slot 6 adds its row, and Autotune's tracker serves it");
 
   Layout alone = withoutPitchCards();
-  alone.card[5] = Card::Growl;
-  check(layoutValid(alone).ok(), "growl: a layout with Growl and no other pitch card passes the placement rules");
-  paysFor(alone, 1, "growl: Growl alone pays a tracker of its own");
+  alone.card[5] = Card::Deepthroat;
+  check(layoutValid(alone).ok(), "deepthroat: a layout with Deepthroat and no other pitch card passes the placement rules");
+  paysFor(alone, 1, "deepthroat: Deepthroat alone pays a tracker of its own");
 
-  check(ui::applyAction(UiAction::SwapDistortionGrowl, s, layout) == ui::ApplyResult::LayoutChanged && layout == growl,
-        "action: SwapDistortionGrowl turns Distortion into Growl in its slot and touches no other slot");
-  check(ui::applyAction(UiAction::SwapDistortionGrowl, s, layout) == ui::ApplyResult::LayoutChanged && layout == defaultLayout(),
-        "action: and turns Growl back into Distortion");
+  check(ui::applyAction(UiAction::SwapDistortionDeepthroat, s, layout) == ui::ApplyResult::LayoutChanged && layout == deepthroat,
+        "action: SwapDistortionDeepthroat turns Distortion into Deepthroat in its slot and touches no other slot");
+  check(ui::applyAction(UiAction::SwapDistortionDeepthroat, s, layout) == ui::ApplyResult::LayoutChanged && layout == defaultLayout(),
+        "action: and turns Deepthroat back into Distortion");
   Layout neither = defaultLayout();
   neither.card[5] = Card::Empty;
   const Layout neitherBefore = neither;
-  check(ui::applyAction(UiAction::SwapDistortionGrowl, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
-        "action: SwapDistortionGrowl changes nothing when no slot holds either card");
+  check(ui::applyAction(UiAction::SwapDistortionDeepthroat, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
+        "action: SwapDistortionDeepthroat changes nothing when no slot holds either card");
 
   PanelReading panel = panelWithToggles(false);
   panel.knob[5] = {0.25f, 0.75f};
   panel.toggle[5] = true;
-  const ChainSnapshot snap = composeSnapshot(growl, panel, Settings(), BenchOverrides());
-  check(snap.params.growl.on && !snap.params.distortion.on &&
-            std::fabs(snap.params.growl.growl - 0.25f * 0.80f) < 1e-6f &&
-            std::fabs(snap.params.growl.drive - 0.25f * 0.65f) < 1e-6f && std::fabs(snap.params.growl.mix - 0.75f) < 1e-6f,
-        "compose: Growl on in slot 6 sets its flag, GROWL from the upper pot and MIX from the lower");
+  const ChainSnapshot snap = composeSnapshot(deepthroat, panel, Settings(), BenchOverrides());
+  check(snap.params.deepthroat.on && !snap.params.distortion.on &&
+            std::fabs(snap.params.deepthroat.growl - 0.25f * 0.80f) < 1e-6f &&
+            std::fabs(snap.params.deepthroat.drive - 0.25f * 0.65f) < 1e-6f && std::fabs(snap.params.deepthroat.mix - 0.75f) < 1e-6f,
+        "compose: Deepthroat on in slot 6 sets its flag, GROWL from the upper pot and MIX from the lower");
 }
 
 void checkSlot7CardSlot() {
@@ -1013,7 +1013,7 @@ void checkLayoutAndCompose() {
   checkLayoutValid();
   checkMobLayout();
   checkTrackerCost();
-  checkTrackerCostMobAndGrowl();
+  checkTrackerCostMobAndDeepthroat();
   checkTrackerCostFormantShift();
   checkTrackerLayouts();
   checkSlot3Costs();
@@ -1026,7 +1026,7 @@ void checkLayoutAndCompose() {
   checkSwapUnisonMob();
   checkPitchFormantSlot();
   checkSwapPitchFormant();
-  checkGrowlSlot6();
+  checkDeepthroatSlot6();
   checkSlot7CardSlot();
   checkCycleSlot7Card();
   checkComposeToggles();

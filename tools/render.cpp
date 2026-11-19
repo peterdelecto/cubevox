@@ -1,5 +1,5 @@
 // cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant shift + pitch shift + mob +
-// unison + slapback + growl + distortion + gate + lofi + chatter + reverb, then the back half of CLEANUP EQ
+// unison + slapback + deepthroat + distortion + gate + lofi + chatter + reverb, then the back half of CLEANUP EQ
 // and the output ceiling like the box, processed mono 48 kHz f32 WAV out.
 
 #include <cmath>
@@ -15,7 +15,7 @@
 #include "engine/formant_follower.h"
 #include "engine/formant_fx.h"
 #include "engine/gate.h"
-#include "engine/growl.h"
+#include "engine/deepthroat.h"
 #include "engine/lofi.h"
 #include "engine/pitch_shift_fx.h"
 #include "engine/pitch_params.h"
@@ -35,11 +35,11 @@ struct TuningField {
 struct RenderParams {
   bool inGateOn = false;
   bool gateOn = false;
-  bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant shift, mob and growl cards
+  bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant shift, mob and deepthroat cards
   bool formantOn = false;   // also true for Apraxia
   bool pitchShiftOn = false;
   bool mobOn = false;
-  bool growlOn = false;
+  bool deepthroatOn = false;
   bool unisonOn = false;
   bool slapOn = false;
   bool distOn = false;
@@ -58,7 +58,7 @@ struct RenderParams {
   cv::UnisonParams unison;
   cv::SlapbackParams slapback;
   cv::DistortionParams distortion;
-  cv::GrowlParams growl;
+  cv::DeepthroatParams deepthroat;
   cv::LofiParams lofi;
   cv::ChatterParams chatter;
   cv::ReverbParams reverb;
@@ -78,7 +78,7 @@ int usage() {
                "       [--follower-shift <shift.wav>]\n"
                "       [--mob] [--width <0..1>] [--voices <0..9>]\n"
                "       [--slap <0..1>] [--drive <0..1>] [--tone <0..1>]\n"
-               "       [--growl <0..1>, GROWL] [--gdrive <0..1>, the Growl card's DRIVE, default 0.5]\n"
+               "       [--growl <0..1>, GROWL] [--gdrive <0..1>, the Deepthroat card's DRIVE, default 0.5]\n"
                "       [--reverb spring|chasm] [--time <0..1>] [--mix <0..1>]\n"
                "       [--ingate <-80..-30 dB>] [--gate <-70..-10 dB>]\n"
                "       [--lofi <0..1>, the AMOUNT pot] [--lofi-tone <0..1>, the TONE pot]\n"
@@ -99,12 +99,12 @@ int usage() {
                "  mob runs only with --mob; --width sets DIVERGE (default 1) and --voices the VOICES step, 0 to 8 copies or 9 for MOB (default 4)\n"
                "  unison runs only with --on 1 or --depth; slapback runs only with --slap\n"
                "  distortion runs only with --drive; reverb runs only with --reverb\n"
-               "  growl runs with --growl or --gdrive (the other one defaults to 0.5) where slot 6 sits, after slapback; it\n"
+               "  deepthroat runs with --growl or --gdrive (the other one defaults to 0.5) where slot 6 sits, after slapback; it\n"
                "  cuts its voice from a ring of its own input, which is also its dry path, and reads Autotune's tracker\n"
                "  with --autotune and a tracker of its own without it\n"
                "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where the gate sits\n"
                "  at least one stage must run; order is eq front, ingate, autotune, formant shift, pitch shift, mob, unison, slapback,\n"
-               "  growl, distortion,\n"
+               "  deepthroat, distortion,\n"
                "  gate, lofi, chatter, reverb, eq back\n"
                "  chatter, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
                "  word key is the input gate's open state, otherwise it listens to its own input; it cuts its slices from\n"
@@ -147,10 +147,10 @@ int usage() {
                "     mobWidthKnee (0.02..0.9) mobWidthKneeFrac (0..1)\n"
                "     mobWidthLagBottom (0.2..1) mobWidthLagMs (0..60)\n"
                "     mobLevelScatterDb (0..4) mobContour0..3 (0.6..1.4)\n"
-               "     growlPitchSt growlFormantSt (-12..12) growlHardTop (0..32) growlThirdTop (0..1)\n"
-               "     growlLowShelfHz growlPeakHz (20..21600) growlLowShelfDb growlPeakDb (-24..24)\n"
-               "     growlDriveDb (0..48) growlMakeupSat (1..1000) growlRailSoft (0.01..1) growlRailAsym (0..0.5)\n"
-               "     growlTrimDb (-24..24)\n"
+               "     deepthroatPitchSt deepthroatFormantSt (-12..12) deepthroatHardTop (0..32) deepthroatThirdTop (0..1)\n"
+               "     deepthroatLowShelfHz deepthroatPeakHz (20..21600) deepthroatLowShelfDb deepthroatPeakDb (-24..24)\n"
+               "     deepthroatDriveDb (0..48) deepthroatMakeupSat (1..1000) deepthroatRailSoft (0.01..1) deepthroatRailAsym (0..0.5)\n"
+               "     deepthroatTrimDb (-24..24)\n"
                "     decayMs (10..2000, default 300), the time Apraxia's sweep takes to fall back to 0\n"
                "  every value must be finite, and a key outside its range is refused, whichever stage it belongs to\n"
                "     chatterTrimDb (-24..24) chatterFirstCaptureMs (1..500) chatterSkipDb (-60..0)\n"
@@ -278,9 +278,9 @@ bool distortionTuningInRange(const cv::DistortionTuning& t) {
          db(t.bassPeakDb) && t.bassPeakQ >= cv::kPeakMinQ && db(t.trimDb) && inside(t.fadeDrive, Dist::kFadeDriveMin, 1.0f);
 }
 
-// Every Growl key refuses a value outside the range the engine clamps to.
-bool growlTuningInRange(const cv::GrowlTuning& t) {
-  namespace gd = cv::growl_detail;
+// Every Deepthroat key refuses a value outside the range the engine clamps to.
+bool deepthroatTuningInRange(const cv::DeepthroatTuning& t) {
+  namespace gd = cv::deepthroat_detail;
   const auto hz = [](float v) { return inside(v, cv::kFilterMinHz, cv::kFilterMaxHz); };
   const auto shelf = [](float v) { return inside(v, -gd::kMaxShelfDb, gd::kMaxShelfDb); };
   return inside(t.pitchSt, -gd::kMaxSt, gd::kMaxSt) && inside(t.formantSt, -gd::kMaxSt, gd::kMaxSt) &&
@@ -328,7 +328,7 @@ bool applyTuning(RenderParams& rp, const char* kv) {
   cv::AutotuneTuning& at = rp.pitchCards.autotune.tuning;
   cv::FormantTuning& ft = rp.pitchCards.formant.tuning;
   cv::MobTuning& ct = rp.mob.tuning;
-  cv::GrowlTuning& grt = rp.growl.tuning;
+  cv::DeepthroatTuning& grt = rp.deepthroat.tuning;
   cv::PolishTuning& et = rp.eq.tuning;
   cv::GateTuning& ig = rp.inGate.tuning;
   cv::GateTuning& gt = rp.gate.tuning;
@@ -365,13 +365,13 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       {"mobLevelScatterDb", &ct.levelScatterDb},
       {"mobContour0", &ct.contour[0]},          {"mobContour1", &ct.contour[1]},
       {"mobContour2", &ct.contour[2]},          {"mobContour3", &ct.contour[3]},
-      {"growlPitchSt", &grt.pitchSt},             {"growlFormantSt", &grt.formantSt},
-      {"growlHardTop", &grt.hardTop},             {"growlThirdTop", &grt.thirdTop},
-      {"growlLowShelfHz", &grt.lowShelfHz},       {"growlLowShelfDb", &grt.lowShelfDb},
-      {"growlPeakHz", &grt.peakHz},               {"growlPeakDb", &grt.peakDb},
-      {"growlDriveDb", &grt.driveDb},             {"growlMakeupSat", &grt.makeupSat},
-      {"growlRailSoft", &grt.railSoft},           {"growlRailAsym", &grt.railAsym},
-      {"growlTrimDb", &grt.trimDb},
+      {"deepthroatPitchSt", &grt.pitchSt},        {"deepthroatFormantSt", &grt.formantSt},
+      {"deepthroatHardTop", &grt.hardTop},        {"deepthroatThirdTop", &grt.thirdTop},
+      {"deepthroatLowShelfHz", &grt.lowShelfHz},  {"deepthroatLowShelfDb", &grt.lowShelfDb},
+      {"deepthroatPeakHz", &grt.peakHz},          {"deepthroatPeakDb", &grt.peakDb},
+      {"deepthroatDriveDb", &grt.driveDb},        {"deepthroatMakeupSat", &grt.makeupSat},
+      {"deepthroatRailSoft", &grt.railSoft},      {"deepthroatRailAsym", &grt.railAsym},
+      {"deepthroatTrimDb", &grt.trimDb},
       {"decayMs", &fft.decayMs},
       {"slapTimeMs", &st.timeMs},          {"slapLowpassHz", &st.lowpassHz},
       {"slapFeedback", &st.feedback},      {"slapWetMaxDb", &st.wetMaxDb},
@@ -458,7 +458,7 @@ bool applyTuning(RenderParams& rp, const char* kv) {
     if (!inside(bt.firstCaptureMs, 1.0f, 500.0f) || !inside(bt.skipDb, -60.0f, 0.0f) || !inside(bt.trimDb, -24.0f, 24.0f) ||
         !inside(bt.driveWord, 0.1f, 20.0f) || !inside(bt.driveBell, 0.0f, 20.0f) || !inside(bt.drift, 0.0f, 0.2f))
       return false;
-    if (!mobTuningInRange(ct) || !lofiTuningInRange(lt) || !growlTuningInRange(grt)) return false;
+    if (!mobTuningInRange(ct) || !lofiTuningInRange(lt) || !deepthroatTuningInRange(grt)) return false;
     if (!slapbackTuningInRange(st) || !distortionTuningInRange(dt)) return false;
     if (!unisonTuningInRange(t) || !gateTuningInRange(ig) || !gateTuningInRange(gt)) return false;
     if (!cv::polishParamsInRange(rp.eq)) return false;
@@ -512,11 +512,11 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
       cv::DistortionParams& dp = rp.distortion;
       if (!parseFloat(argv[++i], &dp.tone) || dp.tone < 0.0f || dp.tone > 1.0f) return false;
     } else if (std::strcmp(a, "--growl") == 0 && i + 1 < argc) {
-      if (!parseFloat(argv[++i], &rp.growl.growl) || rp.growl.growl < 0.0f || rp.growl.growl > 1.0f) return false;
-      rp.growlOn = true;
+      if (!parseFloat(argv[++i], &rp.deepthroat.growl) || rp.deepthroat.growl < 0.0f || rp.deepthroat.growl > 1.0f) return false;
+      rp.deepthroatOn = true;
     } else if (std::strcmp(a, "--gdrive") == 0 && i + 1 < argc) {
-      if (!parseFloat(argv[++i], &rp.growl.drive) || rp.growl.drive < 0.0f || rp.growl.drive > 1.0f) return false;
-      rp.growlOn = true;
+      if (!parseFloat(argv[++i], &rp.deepthroat.drive) || rp.deepthroat.drive < 0.0f || rp.deepthroat.drive > 1.0f) return false;
+      rp.deepthroatOn = true;
     } else if (std::strcmp(a, "--lofi") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &rp.lofi.amount) || rp.lofi.amount < 0.0f || rp.lofi.amount > 1.0f) return false;
       haveLofi = true;
@@ -646,13 +646,13 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
     cv::applyKnobs(rp.reverb);
   }
   // Each pitch card runs only when asked for, in the order autotune, formant shift, pitch shift, so the formant
-  // engine sits directly behind Autotune and reads its tracker. The Mob and Growl cards read Autotune's
+  // engine sits directly behind Autotune and reads its tracker. The Mob and Deepthroat cards read Autotune's
   // tracker when Autotune runs and run a tracker of their own otherwise. Apraxia plays the formant voice,
   // so it switches that on too.
   op.on = havePitchShift;
   fp.on = haveFormant || rp.follower.placed;
   rp.mob.on = rp.mobOn;
-  rp.growl.on = rp.growlOn;
+  rp.deepthroat.on = rp.deepthroatOn;
   rp.autotuneOn = ap.on;
   rp.formantOn = fp.on;
   rp.pitchShiftOn = havePitchShift;
@@ -674,7 +674,7 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
   rp.chatterOn = haveChatter;
   rp.chatter.on = haveChatter;
   rp.chatter.keyFromGate = haveInGate;
-  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.mobOn || rp.unisonOn || rp.slapOn || rp.growlOn || rp.distOn || rp.lofiOn ||
+  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.mobOn || rp.unisonOn || rp.slapOn || rp.deepthroatOn || rp.distOn || rp.lofiOn ||
          rp.chatterOn ||
          rp.reverbOn ||
          rp.eqOn;
@@ -745,7 +745,7 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   static cv::Unison unison;
   static cv::Slapback slapback;
   static cv::Distortion distortion;
-  static cv::Growl growl;
+  static cv::Deepthroat deepthroat;
   static cv::Lofi lofi;
   static cv::Chatter chatter;
   static cv::Reverb reverb;
@@ -760,7 +760,7 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   unison.reset();
   slapback.reset();
   distortion.reset();
-  growl.reset();
+  deepthroat.reset();
   lofi.reset();
   chatter.reset();
   reverb.reset();
@@ -793,7 +793,7 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
       cv::MobPitch mobPitch;
       if (rp.autotuneOn) {
         cv::TrackerNeeds need;
-        need.run = rp.mobOn || rp.growlOn || rp.formantOn;
+        need.run = rp.mobOn || rp.deepthroatOn || rp.formantOn;
         need.fine = rp.formantOn;
         need.outOfRange = rp.mobOn || rp.formantOn;
         if (rp.mobOn) mob.write(src, n);
@@ -840,8 +840,8 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
         src = scratch[next];
         next ^= 1;
       }
-      if (rp.growlOn) {
-        growl.process(src, scratch[next], n, rp.growl, up);
+      if (rp.deepthroatOn) {
+        deepthroat.process(src, scratch[next], n, rp.deepthroat, up);
         src = scratch[next];
         next ^= 1;
       }

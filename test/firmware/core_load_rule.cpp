@@ -176,9 +176,9 @@ void checkAutotunePassedOver() {
   const Layout apart = layoutOf({Card::Autotune, Card::PitchShift, Card::FormantShift});
   LoadRule d;
   check(trip(d, apart, on, 1000, heavy(0)).slot == 0, "rule: a Formant Shift card with a card between runs its own tracker, so Autotune goes");
-  const Layout growl = layoutOf({Card::Autotune, Card::PitchShift, Card::Growl});
+  const Layout deepthroat = layoutOf({Card::Autotune, Card::PitchShift, Card::Deepthroat});
   LoadRule g;
-  check(trip(g, growl, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Deepthroat anywhere behind it");
+  check(trip(g, deepthroat, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Deepthroat anywhere behind it");
   const Layout follower = layoutOf({Card::Autotune, Card::FormantFollower});
   LoadRule f;
   check(trip(f, follower, on, 1000, heavy(0)).slot != 0, "rule: Autotune is passed over with Apraxia directly behind it");
