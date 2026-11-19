@@ -7,7 +7,7 @@ So: one engine, two instances.
 
 | Instance | Where | Panel | Purpose |
 |---|---|---|---|
-| Input soft gate | first in chain | menu (always on) | tame stage bleed and handling noise before the pitch trackers and distortion |
+| Input soft gate | first in chain | slot 2 knobs, THRESHOLD and DECAY (owner 2026-10-30) | tame stage bleed and handling noise before the pitch trackers and distortion |
 | GATE | after Distortion, before Reverb | THRESHOLD knob | kill distortion hiss/bleed between phrases; reverb tails stay intact |
 
 ## Engine (`engine/gate.h`)

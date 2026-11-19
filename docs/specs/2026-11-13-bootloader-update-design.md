@@ -3,7 +3,7 @@
 Owner 2026-11-13: the bootloader should update the way the firmware does, by a file dragged onto
 the `CUBEVOX` drive, with no buttons and the enclosure closed. Today it goes in through the chip's
 ROM DFU, which needs BOOT0 held for the whole run and a tap on NRST, and the hold is hard to keep.
-Built 2026-11-13 in `firmware/bootloader/updater/`, `build.sh` and `flash.sh`; not yet run on a box.
+Built 2026-11-13 in `firmware/bootloader/updater/`, `build.sh` and `flash.sh`; run on board 1 the same day (v0.08 to v0.09, v0.09 over v0.09, a damaged file refused).
 
 ## What the person does
 1. Opens the menu, picks `Update firmware`, confirms. The `CUBEVOX` drive appears on the Mac.
