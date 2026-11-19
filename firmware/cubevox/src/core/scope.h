@@ -25,14 +25,16 @@ constexpr int kScopeHalfRows = 22;
 // more of the height. It rises at once.
 constexpr float kScopeFallDb = -3.0f;
 
-// A frame whose peak is under this (-54 dBFS) is silence and draws the horizon alone. A fixed level
-// serves where a floor that tracks the quietest recent tick fails, because a decaying echo tail is
-// a run of new quietest ticks and would draw as the line while audible.
-constexpr float kScopeSilencePeak = 1.9952623e-3f;
+// A frame whose peak is under this (-46 dBFS) is silence and draws the horizon alone. The level
+// sits above the noise of an open input, so the trace does not zoom in on it. A fixed level serves
+// where a floor that tracks the quietest recent tick fails, because a decaying echo tail is a run
+// of new quietest ticks and would draw as the line while audible.
+constexpr float kScopeSilencePeak = 5.0118723e-3f;
 
-// The scale never fits below this (-40 dBFS), so a frame between kScopeSilencePeak and this draws
-// 1 to 5 rows tall and a tail shrinks into the line instead of snapping to it.
-constexpr float kScopeMinScale = 0.01f;
+// The scale never fits below this (-26 dBFS), so a frame between kScopeSilencePeak and this reaches
+// 2 to 22 rows above and below the horizon and a tail shrinks into the line instead of snapping to
+// it.
+constexpr float kScopeMinScale = 5.0118723e-2f;
 
 // The trigger arms when the signal has gone under this share of the largest sample in the search
 // span.

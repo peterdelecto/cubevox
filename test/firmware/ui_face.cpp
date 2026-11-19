@@ -785,8 +785,8 @@ void checkVoiceLevels() {
     const char* pgm;
   };
   const Case cases[] = {
-      {-40.0f, -40.0f, 3, "oled-voice-quiet.pgm"},
-      {-36.0f, -30.0f, 6, "oled-voice-mid.pgm"},
+      {-26.0f, -40.0f, 3, "oled-voice-quiet.pgm"},
+      {-20.0f, -30.0f, 6, "oled-voice-mid.pgm"},
       {-8.0f, -6.0f, 14, "oled-voice-loud.pgm"},
   };
   for (const Case& c : cases) {
@@ -831,7 +831,7 @@ void checkEachOwnsItsSource() {
         "face: an output with a silent input draws the trace and leaves the meter an empty box");
 }
 
-// An output whose peak is under -54 dBFS draws no trace. A tone at -70 dBFS RMS leaves the screen as
+// An output whose peak is under -46 dBFS draws no trace. A tone at -70 dBFS RMS leaves the screen as
 // it is in silence.
 void checkOutputHissIsSilence() {
   FaceRig r;
@@ -840,7 +840,7 @@ void checkOutputHissIsSilence() {
 }
 
 // The scope reads the ring only while the voice screen shows, and its scale restarts when the voice
-// returns. After a loud tone and a readout, a tone at -40 dBFS fills the height at once, where a scale
+// returns. After a loud tone and a readout, a tone at -26 dBFS fills the height at once, where a scale
 // carried from the loud tone would draw it a few rows tall. The trace is fresh when the voice returns,
 // with nothing of the tone from before the readout.
 void checkScopeUnderReadout() {
@@ -850,10 +850,10 @@ void checkScopeUnderReadout() {
   r.turn(4, 0, kTime160);
   r.ticks(62);
   check(sameCanvas(r.live, lineScreen()), "face: after the readout the voice returns on the line, with none of the earlier trace");
-  r.tick(dbToLinear(-40.0f));
+  r.tick(dbToLinear(-26.0f));
   const Reach reach = traceReach(r.live);
-  check(expectedRows(-40.0f, peakDb(-8.0f) - 3.0f) < kScopeHalfRows && reach.up == kScopeHalfRows && reach.down == kScopeHalfRows,
-        "face: the scale restarted under the readout, so a tone at -40 dBFS reaches 22 rows");
+  check(expectedRows(-26.0f, peakDb(-8.0f) - 3.0f) < kScopeHalfRows && reach.up == kScopeHalfRows && reach.down == kScopeHalfRows,
+        "face: the scale restarted under the readout, so a tone at -26 dBFS reaches 22 rows");
 }
 
 // The scripted drive of proof scene 12 in tools/oled-proof/oled_motion.cpp. The input holds

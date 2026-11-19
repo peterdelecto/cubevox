@@ -258,11 +258,11 @@ void checkColumns() {
           "scope columns: a last scale that is negative or not a number is as a scale of 0");
   }
   Samples hiss;
-  for (size_t k = 0; k < hiss.size(); ++k) hiss[k] = 0.0019f * next();
+  for (size_t k = 0; k < hiss.size(); ++k) hiss[k] = 0.0049f * next();
   const ScopeFrame silent = scopeFrame(hiss.data(), 1.0f);
   bool silentZeros = true;
   for (const ScopeRun& run : silent.column) silentZeros = silentZeros && run.lo == 0 && run.hi == 0;
-  check(silentZeros && silent.scale == 0.0f, "scope columns: a frame with its peak under -54 dBFS gives the line and a scale of 0 whatever the last scale");
+  check(silentZeros && silent.scale == 0.0f, "scope columns: a frame with its peak under -46 dBFS gives the line and a scale of 0 whatever the last scale");
 
   // Every 8th sample at the top of the scale and the rest at the bottom: each column is tall and the
   // runs still join.
@@ -297,9 +297,9 @@ Reach reachOf(const ScopeFrame& f) {
 void checkScale() {
   constexpr float kFall = 0.70794578f;  // 3 dB
 
-  // The frame's own peak sets the scale, so a sine at -20 dBFS and one at -40 dBFS each reach rows 10
+  // The frame's own peak sets the scale, so a sine at -20 dBFS and one at -26 dBFS each reach rows 10
   // and 54, and the scale handed back is the peak.
-  for (float rms : {0.1f, 0.01f}) {
+  for (float rms : {0.1f, 0.05f}) {
     const Samples tone = sineOfRms(rms);
     const ScopeFrame f = scopeFrame(tone.data(), 0.0f);
     const Reach reach = reachOf(f);
@@ -307,13 +307,13 @@ void checkScale() {
           ("scope scale: a sine of " + std::to_string(rms) + " RMS reaches rows 10 and 54 and returns its peak as the scale").c_str());
   }
 
-  // The scale rises at once: a frame 20 dB over the last one fills the height.
-  const Samples quietTone = sineOfRms(0.01f);
+  // The scale rises at once: a frame 6 dB over the last one fills the height.
+  const Samples quietTone = sineOfRms(0.05f);
   const Samples loudTone = sineOfRms(0.1f);
   const float quietScale = scopeFrame(quietTone.data(), 0.0f).scale;
   const ScopeFrame rise = scopeFrame(loudTone.data(), quietScale);
   check(reachOf(rise).up == kScopeHalfRows && std::fabs(rise.scale - 0.141421356f) < 1e-5f,
-        "scope scale: a frame 20 dB louder than the last fills the height and sets the scale at once");
+        "scope scale: a frame 6 dB louder than the last fills the height and sets the scale at once");
 
   // A frame at half the previous frame's peak falls 3 dB and draws at 70 % of the height.
   const Samples half = sineOfRms(0.05f);
@@ -324,8 +324,8 @@ void checkScale() {
         ("scope scale: a frame at half the last peak falls 3 dB and reaches " + std::to_string(want) + " rows").c_str());
 
   // A frame 12 dB under the last one is short at first and fills the height by the fourth frame.
-  const Samples under = sineOfRms(0.1f * 0.2511886f);
-  float scale = loudScale;
+  const Samples under = sineOfRms(0.5f * 0.2511886f);
+  float scale = scopeFrame(sineOfRms(0.5f).data(), 0.0f).scale;
   int reached[5] = {};
   for (int k = 1; k <= 4; ++k) {
     const ScopeFrame f = scopeFrame(under.data(), scale);
@@ -342,26 +342,35 @@ void checkScale() {
   fill(v, 30000, vowel);
   check(reachOf(scopeFrame(vowel.data(), 0.0f)).up >= kScopeHalfRows - 1, "scope scale: a vowel reaches the top within a row");
 
-  // A sine at -48 dBFS peak is over the silence level and under the minimum scale, so it draws at
-  // 9 rows (22 rows * 10^(-8/20) / 0.01 rounds to 9) and the scale handed back is the minimum.
-  const float minPeak = cv::dbToGain(-48.0f);
+  // A sine at -36 dBFS peak is over the silence level and under the minimum scale, so it draws at
+  // 7 rows (22 rows * 10^(-10/20) rounds to 7) and the scale handed back is the minimum.
+  const float minPeak = cv::dbToGain(-36.0f);
   const Samples faint = sineOfRms(minPeak / 1.41421356f);
   const ScopeFrame faintFrame = scopeFrame(faint.data(), 0.0f);
-  check(reachOf(faintFrame).up == 9 && reachOf(faintFrame).down == 9 && faintFrame.scale == kScopeMinScale,
-        "scope scale: a sine at -48 dBFS draws at 9 rows on the minimum scale of -40 dBFS");
+  check(reachOf(faintFrame).up == 7 && reachOf(faintFrame).down == 7 && faintFrame.scale == kScopeMinScale,
+        "scope scale: a sine at -36 dBFS draws at 7 rows on the minimum scale of -26 dBFS");
 
   // The constants are the levels the spec names.
-  check(std::fabs(kScopeSilencePeak - cv::dbToGain(-54.0f)) < 1e-7f && std::fabs(kScopeMinScale - cv::dbToGain(-40.0f)) < 1e-7f,
-        "scope scale: the silence level is -54 dBFS and the minimum scale is -40 dBFS");
+  check(std::fabs(kScopeSilencePeak - cv::dbToGain(-46.0f)) < 1e-7f && std::fabs(kScopeMinScale - cv::dbToGain(-26.0f)) < 1e-7f,
+        "scope scale: the silence level is -46 dBFS and the minimum scale is -26 dBFS");
 
   // A sine just under the silence level is the line, and one just over it is not.
-  const Samples under54 = sineOfRms(cv::dbToGain(-54.2f) / 1.41421356f);
-  const Samples over54 = sineOfRms(cv::dbToGain(-53.8f) / 1.41421356f);
-  const ScopeFrame lineFrame = scopeFrame(under54.data(), 0.5f);
+  const Samples under46 = sineOfRms(cv::dbToGain(-46.2f) / 1.41421356f);
+  const Samples over46 = sineOfRms(cv::dbToGain(-45.8f) / 1.41421356f);
+  const ScopeFrame lineFrame = scopeFrame(under46.data(), 0.5f);
   check(reachOf(lineFrame).up == 0 && reachOf(lineFrame).down == 0 && lineFrame.scale == 0.0f,
-        "scope scale: a frame with its peak at -54.2 dBFS is the line and returns a scale of 0");
-  check(scopeFrame(over54.data(), 0.0f).scale > 0.0f && reachOf(scopeFrame(over54.data(), 0.0f)).up >= 4,
-        "scope scale: a frame with its peak at -53.8 dBFS draws");
+        "scope scale: a frame with its peak at -46.2 dBFS is the line and returns a scale of 0");
+  check(scopeFrame(over46.data(), 0.0f).scale > 0.0f && reachOf(scopeFrame(over46.data(), 0.0f)).up >= 2,
+        "scope scale: a frame with its peak at -45.8 dBFS draws");
+
+  // An open input's noise peaks at -48 dBFS and draws the line alone. A frame peaking at -30 dBFS
+  // reaches 14 rows each side of the horizon, 29 rows tall.
+  const Samples noise = sineOfRms(cv::dbToGain(-48.0f) / 1.41421356f);
+  const Reach noiseReach = reachOf(scopeFrame(noise.data(), 0.0f));
+  check(noiseReach.up == 0 && noiseReach.down == 0, "scope scale: a frame peaking at -48 dBFS draws the horizon alone");
+  const Samples mid = sineOfRms(cv::dbToGain(-30.0f) / 1.41421356f);
+  const Reach midReach = reachOf(scopeFrame(mid.data(), 0.0f));
+  check(midReach.up == 14 && midReach.down == 14, "scope scale: a frame peaking at -30 dBFS reaches 14 rows each side of the horizon");
 }
 
 // An echo tail decays from -20 to -60 dBFS over 2 s. The newest sample steps one tick (1920 samples)
@@ -401,10 +410,10 @@ void checkTail() {
     if (draws != wasDrawn) ++switches;
     wasDrawn = draws;
   }
-  check(follows, "scope tail: every frame over -54 dBFS draws and every frame under it is the line");
+  check(follows, "scope tail: every frame over -46 dBFS draws and every frame under it is the line");
   check(thin, "scope tail: a drawn frame is at least one row tall");
-  check(drawn >= 40 && drawn <= 44 && switches == 1,
-        ("scope tail: the tail draws for " + std::to_string(drawn) + " ticks, about 1.7 s, then goes to the line once").c_str());
+  check(drawn >= 30 && drawn <= 34 && switches == 1,
+        ("scope tail: the tail draws for " + std::to_string(drawn) + " ticks, about 1.3 s, then goes to the line once").c_str());
 }
 
 // The ring returns the newest samples in order across the wrap, with zeros ahead of a ring that has
@@ -487,8 +496,8 @@ void checkRingStress() {
 
 }  // namespace
 
-// A constant frame draws a flat line off the horizon. At -30 dBFS the value is the frame's peak and
-// its scale, so the line sits 22 rows up, on row 10. At -50 dBFS the scale stops at kScopeMinScale,
+// A constant frame draws a flat line off the horizon. At -26 dBFS the value is the frame's peak and
+// its scale, so the line sits 22 rows up, on row 10. At -36 dBFS the scale stops at kScopeMinScale,
 // so the line sits 7 rows up, on row 25. This records today's picture; the horizon is the owner's
 // call.
 void checkConstantFrame() {
@@ -498,8 +507,8 @@ void checkConstantFrame() {
     const char* what;
   };
   const Case cases[] = {
-      {0.031622777f, 22, "scope constant: a frame held at -30 dBFS draws a flat line 22 rows up, on row 10"},
-      {0.0031622777f, 7, "scope constant: a frame held at -50 dBFS draws a flat line 7 rows up, on row 25"},
+      {0.050118723f, 22, "scope constant: a frame held at -26 dBFS draws a flat line 22 rows up, on row 10"},
+      {0.015848932f, 7, "scope constant: a frame held at -36 dBFS draws a flat line 7 rows up, on row 25"},
   };
   for (const Case& c : cases) {
     Samples flat;
