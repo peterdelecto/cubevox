@@ -1025,7 +1025,7 @@ double strayCents(const Signal& x, double hz, int from, int to) {
 // corrected voice with no jump in its read position, so for 300 ms after each toggle the largest step stays
 // at the settled outputs' and the pitch stays within 5 cents of 440 Hz. The toggle fades of Autotune alone
 // and of the Formant Shift card alone stray by tens of cents here, as a crossfade of two delays does.
-bool testAutotuneToggleUnderFormant() {
+bool testAutotuneToggleUnderFormantShift() {
   constexpr double kHz = 440.0;
   const int onAt = 3 * kRate / 2 / cv::kBlock * cv::kBlock;
   const int offAt = 2 * kRate / cv::kBlock * cv::kBlock;
@@ -1079,7 +1079,7 @@ int main() {
   ok &= testNanGuard();
   ok &= testAlignmentVibrato();
   ok &= testGroupLatency();
-  ok &= testAutotuneToggleUnderFormant();
+  ok &= testAutotuneToggleUnderFormantShift();
   std::printf("%s formant\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

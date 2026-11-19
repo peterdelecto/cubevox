@@ -100,7 +100,7 @@
 - The tracker reads its history from the caller's ring, so the ring must hold the whole call before
   `PitchTracker::push` runs (each engine writes its ring first). The tests use `RingedTracker`
   (`test/ringed_tracker.h`), which keeps a ring of its own, and `PitchSeries` (`test/pitch_series.h`), which
-  runs Autotune, Formant and Pitch Shift in series as three adjacent slots. The three Adam clips in `samples/` are
+  runs Autotune, Formant Shift and Pitch Shift in series as three adjacent slots. The three Adam clips in `samples/` are
   the cleaned set of 2026-11-05 (4th-order Butterworth high-pass at 40 Hz, zero phase, forward and backward);
   the originals live in `samples/original/` and no test reads them.
 - After an engine change that moves cycles, re-bench `firmware/cubevox/src/core/costs.h` with

@@ -163,33 +163,33 @@ void checkTrackerCostMobAndGrowl() {
 // runs its own anywhere else. Apraxia runs the same engine.
 void checkTrackerCostFormantShift() {
   const Layout none = withoutPitchCards();
-  Layout formant = none;
-  formant.card[2] = Card::FormantShift;
-  paysFor(formant, 1, "tracker cost: Formant Shiftwith no Autotune pays a tracker of its own");
+  Layout formantShift = none;
+  formantShift.card[2] = Card::FormantShift;
+  paysFor(formantShift, 1, "tracker cost: Formant Shift with no Autotune pays a tracker of its own");
 
-  Layout behind = formant;
+  Layout behind = formantShift;
   behind.card[1] = Card::Autotune;
-  paysFor(behind, 1, "tracker cost: Formant Shiftdirectly behind Autotune reads its tracker, and the layout pays one");
+  paysFor(behind, 1, "tracker cost: Formant Shift directly behind Autotune reads its tracker, and the layout pays one");
   check(layoutCost(behind).avg == layoutCost(none).avg + costs::kAutotune.avg + costs::kFormantShift.avg + costs::kTracker.avg &&
             layoutCost(behind).worst ==
                 layoutCost(none).worst + costs::kAutotune.worst + costs::kFormantShift.worst + costs::kTracker.worst,
-        "tracker cost: Formant Shiftdirectly behind Autotune adds its row and Autotune's, and one tracker, in both columns");
+        "tracker cost: Formant Shift directly behind Autotune adds its row and Autotune's, and one tracker, in both columns");
 
   Layout gap = none;
   gap.card[1] = Card::Autotune;
   gap.card[3] = Card::FormantShift;
-  paysFor(gap, 1, "tracker cost: an Empty slot between Autotune and Formant Shiftleaves it directly behind");
+  paysFor(gap, 1, "tracker cost: an Empty slot between Autotune and Formant Shift leaves it directly behind");
 
   Layout between = none;
   between.card[1] = Card::Autotune;
   between.card[2] = Card::PitchShift;
   between.card[3] = Card::FormantShift;
-  paysFor(between, 2, "tracker cost: a card between Autotune and Formant Shiftgives Formant Shift a tracker of its own");
+  paysFor(between, 2, "tracker cost: a card between Autotune and Formant Shift gives Formant Shift a tracker of its own");
 
   Layout ahead = none;
   ahead.card[1] = Card::FormantShift;
   ahead.card[2] = Card::Autotune;
-  paysFor(ahead, 2, "tracker cost: Formant Shiftahead of Autotune pays its own beside Autotune's");
+  paysFor(ahead, 2, "tracker cost: Formant Shift ahead of Autotune pays its own beside Autotune's");
 
   Layout apraxia = behind;
   apraxia.card[2] = Card::FormantFollower;
@@ -217,9 +217,9 @@ void checkTrackerLayouts() {
 
   Layout pitchShift = withoutPitchCards();
   pitchShift.card[2] = Card::PitchShift;
-  Layout formant = withoutPitchCards();
-  formant.card[2] = Card::FormantShift;
-  check(layoutValid(pitchShift).ok() && layoutValid(formant).ok(), "tracker cost: Pitch Shift alone and Formant Shift alone are accepted");
+  Layout formantShift = withoutPitchCards();
+  formantShift.card[2] = Card::FormantShift;
+  check(layoutValid(pitchShift).ok() && layoutValid(formantShift).ok(), "tracker cost: Pitch Shift alone and Formant Shift alone are accepted");
 
   Layout trackers = withoutPitchCards();
   trackers.card[1] = Card::Crowd;
@@ -240,32 +240,32 @@ void checkSlot3Costs() {
   Layout pitchShiftHeavy = pitchShiftLight;
   pitchShiftHeavy.card[3] = Card::Crowd;
   pitchShiftHeavy.card[7] = Card::ReverbChasm;
-  Layout formantLight = pitchShiftLight;
-  formantLight.card[2] = Card::FormantShift;
-  Layout formantHeavy = pitchShiftHeavy;
-  formantHeavy.card[2] = Card::FormantShift;
-  const auto swapped = [](const Layout& pitchShift, const Layout& formant) {
+  Layout formantShiftLight = pitchShiftLight;
+  formantShiftLight.card[2] = Card::FormantShift;
+  Layout formantShiftHeavy = pitchShiftHeavy;
+  formantShiftHeavy.card[2] = Card::FormantShift;
+  const auto swapped = [](const Layout& pitchShift, const Layout& formantShift) {
     const LayoutCost o = layoutCost(pitchShift);
-    const LayoutCost f = layoutCost(formant);
+    const LayoutCost f = layoutCost(formantShift);
     return f.avg == o.avg - costs::kPitchShift.avg + costs::kFormantShift.avg &&
            f.worst == o.worst - costs::kPitchShift.worst + costs::kFormantShift.worst;
   };
-  check(swapped(pitchShiftLight, formantLight), "slot 3 cost: Formant Shiftin Pitch Shift's place in the default layout sums to its rows");
-  check(swapped(pitchShiftHeavy, formantHeavy), "slot 3 cost: Formant Shiftwith MOB and Chasm sums to its rows");
-  check(layoutValid(formantLight).ok() && layoutValid(formantHeavy).ok(), "slot 3 cost: Formant Shiftis accepted in both layouts");
+  check(swapped(pitchShiftLight, formantShiftLight), "slot 3 cost: Formant Shift in Pitch Shift's place in the default layout sums to its rows");
+  check(swapped(pitchShiftHeavy, formantShiftHeavy), "slot 3 cost: Formant Shift with MOB and Chasm sums to its rows");
+  check(layoutValid(formantShiftLight).ok() && layoutValid(formantShiftHeavy).ok(), "slot 3 cost: Formant Shift is accepted in both layouts");
 
   // Apraxia pays its own row and reads the tracker as Formant Shift does.
-  Layout followerLight = formantLight;
+  Layout followerLight = formantShiftLight;
   followerLight.card[2] = Card::FormantFollower;
-  Layout followerHeavy = formantHeavy;
+  Layout followerHeavy = formantShiftHeavy;
   followerHeavy.card[2] = Card::FormantFollower;
-  const auto followed = [](const Layout& formant, const Layout& follower) {
-    const LayoutCost f = layoutCost(formant);
+  const auto followed = [](const Layout& formantShift, const Layout& follower) {
+    const LayoutCost f = layoutCost(formantShift);
     const LayoutCost w = layoutCost(follower);
     return w.avg == f.avg - costs::kFormantShift.avg + costs::kFormantFollower.avg &&
            w.worst == f.worst - costs::kFormantShift.worst + costs::kFormantFollower.worst;
   };
-  check(followed(formantLight, followerLight) && followed(formantHeavy, followerHeavy),
+  check(followed(formantShiftLight, followerLight) && followed(formantShiftHeavy, followerHeavy),
         "slot 3 cost: Apraxia in Formant Shift's place sums to its rows in both layouts");
   check(layoutValid(followerLight).ok() && layoutValid(followerHeavy).ok(),
         "slot 3 cost: Apraxia is accepted in both layouts");
@@ -278,7 +278,7 @@ void checkSlot3Costs() {
   bothVoices.card[6] = Card::FormantShift;
   const LayoutCheck twice = layoutValid(bothVoices);
   check(twice.error == LayoutError::SameCardTwice && twice.slot == 6 && twice.card == Card::FormantShift,
-        "slot 3 cost: Formant Shiftbeside Apraxia is refused as the same card twice");
+        "slot 3 cost: Formant Shift beside Apraxia is refused as the same card twice");
 }
 
 // The sums with each slot 7 card in the default layout and in MOB with Chasm, the heaviest layout the
@@ -773,13 +773,13 @@ void checkSwapPitchFormant() {
 
   // The default layout has room for each card, so every step of the cycle is taken.
   Layout layout = defaultLayout();
-  Layout formant = layout;
-  formant.card[2] = Card::FormantShift;
+  Layout formantShift = layout;
+  formantShift.card[2] = Card::FormantShift;
   Layout follower = layout;
   follower.card[2] = Card::FormantFollower;
-  check(layoutValid(formant).ok() && layoutValid(follower).ok(),
+  check(layoutValid(formantShift).ok() && layoutValid(follower).ok(),
         "action: the default layout with Formant Shift or Apraxia in slot 3 passes the placement rules");
-  check(ui::applyAction(UiAction::SwapPitchFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == formant,
+  check(ui::applyAction(UiAction::SwapPitchFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == formantShift,
         "action: SwapPitchFormant turns Pitch Shift into Formant Shift in its slot and touches no other slot");
   check(ui::applyAction(UiAction::SwapPitchFormant, s, layout) == ui::ApplyResult::LayoutChanged && layout == follower,
         "action: then Formant Shift into Apraxia");
