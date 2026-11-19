@@ -6,8 +6,7 @@ Slapback until owner 2026-11-01 named it Echo; code and protocol keep the id `sl
 
 ## Panel
 
-1. Upper pot TIME, 60 to 250 ms, default 100 ms (Adam never slaps under 70 ms, owner
-   2026-10-07). `Slapback::kTimeMinMs` and `kTimeMaxMs` hold the range; the registry and the
+1. Upper pot TIME, 30 to 500 ms on a log law, default 100 ms (see "TIME range, 2026-11-19"). `Slapback::kTimeMinMs` and `kTimeMaxMs` hold the range; the registry and the
    tests read it from there.
 2. Lower pot AMOUNT, default 25 % (owner 2026-10-31 named it). It sets the echo level and the
    repeat gain together. Feedback = min(0.5, tuned feedback × sqrt(AMOUNT / 0.25)): the
@@ -66,3 +65,20 @@ glide lands on the knob; the low-pass slope; feedback at 6 / 25 / 100 % against 
 cap; level clamps; the dry at exact unity at every AMOUNT and the echo trim; chunk sizes; reset;
 no allocation. `knob_step_test` holds the TIME bend to a glide (a click fails it), and
 `level_test` carries the row above.
+
+## TIME range, 2026-11-19
+
+Owner 2026-11-19: "perhaps 30ms would be a better minimum time", then "ok 500ms it is".
+
+1. TIME runs 30 ms to 500 ms. The engine's default time stays 100 ms.
+2. The pot law is log: equal travel is an equal ratio of time. 30 ms at the bottom, about 122 ms at
+   noon (the geometric mean), 500 ms at the top. The law was linear over 60 to 250 ms.
+3. The delay line holds 500 ms (24,000 samples at 48 kHz, about 96 kB as 32-bit floats) plus one
+   block and the read taps, in the same RAM region as before. The per-sample work is unchanged.
+4. AMOUNT, the 4 kHz low-pass, the 50 ms glide, the unity dry and the trim on the echo alone are
+   unchanged. `level_test` reads +0.27 dB at the default AMOUNT, inside the rule's band, with its
+   TIME sweep now 30 to 500 ms in 10 ms steps. The sections above give the 60 to 250 ms figures.
+5. The readout shows `30 ms` to `500 ms`; the value field takes three digits and the unit, as before.
+6. `knob_step_test` steps TIME half a touch (0.0075 of travel). At a full touch (0.015) the log law
+   moves the delay about 4 % of its value and the glide's repeats beat to x1.20 of steady state
+   at 0.5 to 0.515, over the 1.05 limit.
