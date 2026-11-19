@@ -9,6 +9,9 @@ row (`2026-11-01-slot-7-choices-design.md`). Spec only, not built.
    a thin megaphone.
 2. AMOUNT runs from nearly clean through a narrow, pushed band to a crushed, aliased voice. The
    first half of the knob narrows the band and drives it; the second half adds the crush.
+   Owner 2026-11-19: the card as it sounds today is the intent. The pot covers the engine's AMOUNT
+   from 0 to 60 % (section 8), so the top of the pot is a hold of 32 kHz at 14 bits, and the 6 kHz,
+   5-bit crush of item 4 below is not on the panel.
 3. Slot 7 sits after Distortion and before the reverb, so the reverb hears the lo-fi voice, as a
    room would hear a speaker.
 
