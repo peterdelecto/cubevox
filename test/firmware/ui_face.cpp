@@ -127,7 +127,7 @@ Reach traceReach(const Canvas& c) {
 }
 
 // Echo time of 160 ms, as a knob position.
-constexpr float kTime160 = (160.0f - cv::Slapback::kTimeMinMs) / (cv::Slapback::kTimeMaxMs - cv::Slapback::kTimeMinMs);
+const float kTime160 = std::log(160.0f / cv::Slapback::kTimeMinMs) / std::log(cv::Slapback::kTimeMaxMs / cv::Slapback::kTimeMinMs);
 
 // The face with the state the sketch gives it.
 struct FaceRig {

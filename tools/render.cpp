@@ -121,7 +121,7 @@ int usage() {
                "     (the Unison keys: the taps must stay on the line, lfoHz 0..20, the dB keys -24..24, topFrom 0..1,\n"
                "     topSwingGain 0..2)\n"
                "     octGrainWindowMs (20..80) octTrimDb (-24..24)\n"
-               "     slapTimeMs (60..250) slapLowpassHz (500..12000) slapFeedback (0..0.5) slapWetMaxDb slapTrimDb (-24..24)\n"
+               "     slapTimeMs (30..500) slapLowpassHz (500..12000) slapFeedback (0..0.5) slapWetMaxDb slapTrimDb (-24..24)\n"
                "     distInputHpHz distS1BassHz distS1BassDb distS1LpHz distGain1Min distGain1Max distTopBoostDb\n"
                "     distTopBoostFrom distStackBassHz\n"
                "     distStackBassDb distStackTrebleHz distStackTrebleDb distStackLossDb distS2HpHz\n"

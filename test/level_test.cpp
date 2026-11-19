@@ -475,7 +475,7 @@ bool formantShiftBehindAutotuneRows() {
 // trim cannot bring both settings into the band without turning the knob over.
 //
 // An echo adds to its dry voice or cancels it depending on TIME, so an Echo clip row is the power
-// sum over the knob's range, 60 to 250 ms in 10 ms steps, with a fresh engine at each step.
+// sum over the knob's range, 30 to 500 ms in 10 ms steps, with a fresh engine at each step.
 Through echoThrough(const Signal& padded, float amount) {
   Through t;
   for (float ms = cv::Slapback::kTimeMinMs; ms <= cv::Slapback::kTimeMaxMs; ms += 10.0f) {

@@ -37,8 +37,9 @@ struct SlapbackParams {
 class Slapback {
  public:
   // The Time knob's range. The registry and the tests read it from here.
-  static constexpr float kTimeMinMs = 60.0f;
-  static constexpr float kTimeMaxMs = 250.0f;
+  // The registry gives the knob a log law, so equal travel is an equal ratio of time.
+  static constexpr float kTimeMinMs = 30.0f;
+  static constexpr float kTimeMaxMs = 500.0f;
 
   // The ranges the engine clamps the other tuning values to.
   static constexpr float kCutoffMinHz = 500.0f;
@@ -156,7 +157,7 @@ class Slapback {
     const SlapbackTuning& t = p.tuning;
     const float target = p.on ? smooth::clamp01(p.amount) : 0.0f;
     // The target is a whole number of samples, so a settled read is one tap with no interpolation.
-    // The knob steps 2 samples at a time, and the delay is off the knob's value by at most half a sample.
+    // The delay is off the knob's value by at most half a sample.
     const float timeTarget = std::nearbyint(fminf(fmaxf(t.timeMs, kTimeMinMs), kTimeMaxMs) * kSmpPerMs);
     setLowPass(clampf(t.lowpassHz, kCutoffMinHz, kCutoffMaxHz));
 

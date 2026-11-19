@@ -1355,7 +1355,8 @@ void drawSlapbackBlock(cv::SlapbackParams& s) {
   ImGui::PushID("slapback");
   ImGui::Checkbox("SLAPBACK", &s.on);
   percentSlider("AMOUNT", s.amount);
-  ImGui::SliderFloat("TIME", &s.tuning.timeMs, 60.0f, 250.0f, "%.0f ms");
+  ImGui::SliderFloat("TIME", &s.tuning.timeMs, cv::Slapback::kTimeMinMs, cv::Slapback::kTimeMaxMs, "%.0f ms",
+                     ImGuiSliderFlags_Logarithmic);
   drawSlapbackTuning(s.tuning);
   ImGui::PopID();
 }
@@ -1609,7 +1610,8 @@ void drawPedals(ProtoParams& params) {
   });
   next();
   pedal("SLAPBACK", params.slapback.on, w, [&] {
-    pedalRange("TIME", params.slapback.tuning.timeMs, 60.0f, 250.0f, false, "%.0f ms");
+    pedalRange("TIME", params.slapback.tuning.timeMs, cv::Slapback::kTimeMinMs, cv::Slapback::kTimeMaxMs, true,
+               "%.0f ms");
     pedalPercent("AMOUNT", params.slapback.amount);
   });
   next();
@@ -1667,8 +1669,9 @@ void drawFrame(ProtoParams& params, const ProtoState& state, float& meterDb, boo
   gAdvanced = params.advanced;
   // A saved state can name an engine the face no longer offers; it loads as Spring.
   if (params.reverb.engine != cv::kReverbChasm) params.reverb.engine = cv::kReverbSpring;
-  // A saved state can hold a TIME below the 60 ms floor.
-  params.slapback.tuning.timeMs = std::clamp(params.slapback.tuning.timeMs, 60.0f, 250.0f);
+  // A saved state can hold a TIME outside the knob's range.
+  params.slapback.tuning.timeMs =
+      std::clamp(params.slapback.tuning.timeMs, cv::Slapback::kTimeMinMs, cv::Slapback::kTimeMaxMs);
   params.pitchCards.autotune.key = std::clamp(params.pitchCards.autotune.key, 0, cv::kKeyCount - 1);
   cv::applyKnobs(params.reverb);
 

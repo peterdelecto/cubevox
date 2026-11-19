@@ -119,9 +119,9 @@ int echoLag(float timeMs) {
   p.tuning.lowpassHz = 12000.0f;
   auto s = std::make_unique<cv::Slapback>();
   s->reset();
-  const Signal in = impulse(kSecond);
+  const Signal in = impulse(2 * kSecond);
   const Signal wet = wetOf(run(*s, in, p), in);
-  return peakIndex(wet, kImpulseAt + 1, kSecond) - kImpulseAt;
+  return peakIndex(wet, kImpulseAt + 1, 2 * kSecond) - kImpulseAt;
 }
 
 // A stage that is off ends as a plain copy: never on, and on for 0.5 s then off.
@@ -165,14 +165,14 @@ bool testTime() {
     if (err > worst) worst = err;
     if (err > 1) ok = false;
   }
-  return report("time", ok, "worst peak error over 60/100/180/250 ms=%.0f samples (<=1)", worst);
+  return report("time", ok, "worst peak error over 30/100/180/500 ms=%.0f samples (<=1)", worst);
 }
 
 // A Time outside the knob's range lands on the nearest end.
 bool testTimeClamps() {
   const int lo = std::abs(echoLag(1.0f) - static_cast<int>(cv::Slapback::kTimeMinMs * cv::kSmpPerMs));
   const int hi = std::abs(echoLag(1.0e6f) - static_cast<int>(cv::Slapback::kTimeMaxMs * cv::kSmpPerMs));
-  return report("time clamps", lo <= 1 && hi <= 1, "1 ms lands %.0f samples off 60 ms; 1e6 ms lands %.0f off 250 ms (<=1)",
+  return report("time clamps", lo <= 1 && hi <= 1, "1 ms lands %.0f samples off 30 ms; 1e6 ms lands %.0f off 500 ms (<=1)",
                 lo, hi);
 }
 

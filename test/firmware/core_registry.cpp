@@ -231,6 +231,10 @@ void checkKnobTargets() {
   check(std::fabs(p.slapback.tuning.timeMs - cv::Slapback::kTimeMinMs) < 1e-4f, "echo time min");
   applyKnob(Card::Slapback, 0, 1.0f, p);
   check(std::fabs(p.slapback.tuning.timeMs - cv::Slapback::kTimeMaxMs) < 1e-4f, "echo time max");
+  check(std::fabs(cv::Slapback::kTimeMinMs - 30.0f) < 1e-4f && std::fabs(cv::Slapback::kTimeMaxMs - 500.0f) < 1e-4f,
+        "echo time runs 30 to 500 ms");
+  applyKnob(Card::Slapback, 0, 0.5f, p);
+  check(std::fabs(p.slapback.tuning.timeMs - std::sqrt(30.0f * 500.0f)) < 1e-2f, "echo time noon is the log midpoint");
 }
 
 // A stepped value outside its positions, NaN included, lands on the nearest valid step.
@@ -665,7 +669,7 @@ void checkCells() {
       {Card::Gate, 1, 4},        // 5..1000 ms
       {Card::InputGate, 0, 3},   // -80..-30 dB is a sign cell and 2 digits
       {Card::InputGate, 1, 4},   // 20..2000 ms
-      {Card::Slapback, 0, 3},    // 60..250 ms
+      {Card::Slapback, 0, 3},    // 30..500 ms
       {Card::Autotune, 1, 3},    // 5..500 ms response
       {Card::Distortion, 1, 3},  // 0..100 %
       {Card::Autotune, 0, 0},    // the key has names, not a number
