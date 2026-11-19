@@ -30,19 +30,18 @@ The order (owner 2026-10-30, "looks good") runs from the input to the output and
 | Row | Label | Value | Click |
 |---|---|---|---|
 | 1 | `INPUT PAD` | `OFF` | cycles OFF / ON (was `INPUT`, MIC / LINE). ON is the old LINE: the 25.7 dB pad of relay K103 is in circuit (hardware spec row 15) |
-| 2 | `SLOT 3` | `OCTAVE` | cycles OCTAVE, FORMANT, APRAXIA in the slot that holds one of them |
+| 2 | `SLOT 3` | `PITCH` | cycles PITCH, FORMANT, APRAXIA in the slot that holds one of them |
 | 3 | `SLOT 4` | `UNISON` | swaps UNISON / MOB, below |
 | 4 | `SLOT 6` | `DISTORTION` | swaps DISTORTION / DEEPTHROAT in the slot that holds either |
 | 5 | `SLOT 7` | `GATE` | cycles GATE, LO-FI, CHATTER, passing over a layout over the CPU lines |
 | 6 | `SLOT 8` | `SPRING` | swaps SPRING / CHASM (was `REVERB`, row 2; owner 2026-10-30 for the swap). The label is the number of the slot that holds the reverb card. The value is that card; a click swaps the slot's card and saves the layout record through the path a layout from the app takes, so the audio fades, resets and comes back. The row never reads NONE (owner 2026-10-30): every valid layout holds exactly one reverb card, so a record without one is replaced by the default layout at boot like any other invalid record |
-| 7 | `POLISH COMP` | `ON` | cycles ON / OFF |
-| 8 | `VOX EQ` (was `POLISH EQ`, ON/OFF, default ON; superseded by `2026-11-05-vox-eq-design.md`) | `OFF` | cycles OFF / ON / ON+CUTS |
-| 9 | `OUTPUT PAD` | `OFF` | cycles OFF / ON (was `OUTPUT`, LINE / MIC). ON is the old MIC: a digital -30 dB trim before the DAC that puts the output near the level of the mic the box received, so a mixer mic channel needs no gain change when the box is inserted (owner 2026-10-24) |
-| 10 | `TOP SWITCH` | `MUTE` | cycles MUTE / BYPASS |
-| 11 | `OLED BRIGHT` | `HIGH` | cycles LOW, MID, HIGH, MAX, the screen's normal brightness (was `BRIGHTNESS`; owner 2026-11-02) |
-| 12 | `DEBUG` | `OFF` | cycles OFF / ON (owner 2026-10-30). ON draws the audio load figure on the voice screen, OLED GUI spec, Voice item 9 |
-| 13 | `UPDATE FIRMWARE` | `>` | opens the confirm screen |
-| 14 | `EXIT` | | closes the menu |
+| 7 | `CLEANUP EQ` (was `VOX EQ`, before that `POLISH EQ`; `2026-11-05-vox-eq-design.md`) | `OFF` | cycles OFF / LIGHT / STRONG |
+| 8 | `OUTPUT PAD` | `OFF` | cycles OFF / ON (was `OUTPUT`, LINE / MIC). ON is the old MIC: a digital -30 dB trim before the DAC that puts the output near the level of the mic the box received, so a mixer mic channel needs no gain change when the box is inserted (owner 2026-10-24) |
+| 9 | `TOP SWITCH` | `MUTE` | cycles MUTE / BYPASS |
+| 10 | `OLED BRIGHT` | `HIGH` | cycles LOW, MID, HIGH, MAX, the screen's normal brightness (was `BRIGHTNESS`; owner 2026-11-02) |
+| 11 | `DEBUG` | `OFF` | cycles OFF / ON (owner 2026-10-30). ON draws the audio load figure on the voice screen, OLED GUI spec, Voice item 9 |
+| 12 | `UPDATE FIRMWARE` | `>` | opens the confirm screen |
+| 13 | `EXIT` | | closes the menu |
 
 A SLOT row's label is the number of the slot that holds its cards, and `SLOT -` when no slot does. The five SLOT rows run in slot order, 3, 4, 6, 7, 8, so the default layout reads them in that order.
 
