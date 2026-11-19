@@ -33,10 +33,6 @@ constexpr double kToneAmp = 0.25;
 // first step a slow turn publishes.
 constexpr float kContinuousStep = 0.015f;
 
-// Echo's Time steps half a touch. Its log law over 30 to 500 ms moves the delay about 4 % of its value
-// in a full touch, and at that size the glide's repeats beat past the limit (x1.20 at 0.5 to 0.515).
-constexpr float kEchoTimeStep = 0.0075f;
-
 constexpr int kStepAt = 2 * cv::kSampleRate;
 constexpr int kTotal = 2 * kStepAt;
 constexpr int kSteadyWindow = cv::kSampleRate / 2;
@@ -154,8 +150,12 @@ std::vector<Step> stepsFor(Card c, int knob) {
     if (c == Card::Chatter && knob == 1) {
       for (int tenth = 0; tenth < 10; ++tenth) s.push_back({0.1f * static_cast<float>(tenth), 0.1f * static_cast<float>(tenth) + kContinuousStep});
     } else {
-      const float step = c == Card::Slapback && knob == 0 ? kEchoTimeStep : kContinuousStep;
-      for (float p : {0.2f, 0.5f, 0.8f}) s.push_back({p, p + step});
+      for (float p : {0.2f, 0.5f, 0.8f}) s.push_back({p, p + kContinuousStep});
+      // Echo's Time law is log, so a touch moves the delay by a fixed ratio; the ends and the quarters
+      // are stepped too.
+      if (c == Card::Slapback && knob == 0) {
+        for (float p : {0.0f, 0.25f, 0.75f, 1.0f - kContinuousStep}) s.push_back({p, p + kContinuousStep});
+      }
     }
     if (c == Card::Chatter) s.push_back({1.0f - kContinuousStep, 1.0f});
     // The Spring card's knobs also move the whole travel in one step each way, as a fast turn would.
