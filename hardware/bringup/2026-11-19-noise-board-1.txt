@@ -1,0 +1,36 @@
+cubevox noise reading, board 1, 2026-11-19, bench image v2.02.14, nothing plugged into the input, panel untouched, two 30 s windows (bench op noise)
+[noise] pot 01 slot 8 A n 2639 min 58.0 max 66.0 mean 62.6 rms 0.82 lsb
+[noise] pot 02 slot 8 B n 2639 min 170.0 max 179.0 mean 175.0 rms 1.10 lsb
+[noise] pot 03 slot 1 A n 2639 min 4037.0 max 4095.0 mean 4087.6 rms 8.56 lsb
+[noise] pot 04 slot 2 A n 2639 min 0.0 max 4.0 mean 0.7 rms 0.58 lsb
+[noise] pot 05 slot 3 A n 2639 min 1268.0 max 1302.0 mean 1284.0 rms 5.21 lsb
+[noise] pot 06 slot 3 B n 2639 min 3844.0 max 3947.0 mean 3888.4 rms 15.17 lsb
+[noise] pot 07 slot 4 A n 2639 min 1684.0 max 1724.0 mean 1701.2 rms 6.86 lsb
+[noise] pot 08 slot 4 B n 2638 min 2306.0 max 2371.0 mean 2336.5 rms 9.19 lsb
+[noise] pot 13 slot 7 A n 2638 min 3129.0 max 3205.0 mean 3163.6 rms 12.28 lsb
+[noise] pot 11 slot 6 A n 2638 min 1117.0 max 1150.0 mean 1133.3 rms 4.44 lsb
+[noise] pot 14 slot 7 B n 2638 min 4050.0 max 4095.0 mean 4090.2 rms 6.87 lsb
+[noise] pot 12 slot 6 B n 2638 min 457.0 max 471.0 mean 464.3 rms 1.95 lsb
+[noise] pot 15 slot 1 B n 2639 min 4044.0 max 4095.0 mean 4087.8 rms 8.52 lsb
+[noise] pot 09 slot 5 A n 2639 min 3367.0 max 3454.0 mean 3410.1 rms 13.11 lsb
+[noise] pot 10 slot 5 B n 2639 min 0.0 max 3.0 mean 0.3 rms 0.50 lsb
+[noise] pot 16 slot 2 B n 2639 min 3247.0 max 3325.0 mean 3281.2 rms 12.99 lsb
+[noise] input peak -62.7 dBFS rms -76.0 dBFS blocks 22565 30.09 s clipped no
+[noise] pot 01 slot 8 A n 2597 min 58.0 max 66.0 mean 62.5 rms 0.85 lsb
+[noise] pot 02 slot 8 B n 2597 min 169.0 max 179.0 mean 175.0 rms 1.09 lsb
+[noise] pot 03 slot 1 A n 2597 min 4046.0 max 4095.0 mean 4087.5 rms 8.68 lsb
+[noise] pot 04 slot 2 A n 2597 min 0.0 max 4.0 mean 0.7 rms 0.57 lsb
+[noise] pot 05 slot 3 A n 2597 min 1267.0 max 1301.0 mean 1283.8 rms 5.03 lsb
+[noise] pot 06 slot 3 B n 2597 min 3839.0 max 3939.0 mean 3887.9 rms 15.19 lsb
+[noise] pot 07 slot 4 A n 2597 min 1679.0 max 1723.0 mean 1701.3 rms 6.79 lsb
+[noise] pot 08 slot 4 B n 2598 min 2305.0 max 2367.0 mean 2337.1 rms 9.38 lsb
+[noise] pot 13 slot 7 A n 2598 min 3127.0 max 3206.0 mean 3164.1 rms 12.31 lsb
+[noise] pot 11 slot 6 A n 2598 min 1119.0 max 1148.0 mean 1133.4 rms 4.52 lsb
+[noise] pot 14 slot 7 B n 2598 min 4041.0 max 4095.0 mean 4090.3 rms 7.14 lsb
+[noise] pot 12 slot 6 B n 2598 min 458.0 max 471.0 mean 464.3 rms 1.99 lsb
+[noise] pot 15 slot 1 B n 2598 min 4040.0 max 4095.0 mean 4087.6 rms 8.66 lsb
+[noise] pot 09 slot 5 A n 2598 min 3367.0 max 3460.0 mean 3410.4 rms 13.12 lsb
+[noise] pot 10 slot 5 B n 2598 min 0.0 max 3.0 mean 0.3 rms 0.50 lsb
+[noise] pot 16 slot 2 B n 2597 min 3239.0 max 3325.0 mean 3280.7 rms 12.63 lsb
+[noise] input peak -62.8 dBFS rms -75.8 dBFS blocks 22512 30.02 s clipped no
+status seq 70 before and 70 after a further 30 s at rest: no knob move published
