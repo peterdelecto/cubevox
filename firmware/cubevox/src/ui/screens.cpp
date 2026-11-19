@@ -185,7 +185,6 @@ void drawBypassBanner(Canvas& canvas, Walk walk, int topY) {
   canvas.fillRect(left, top, kScopeColumns, kBannerBarRows + kBannerGapRows, false);
   const int textX = left + (kScopeColumns - Canvas::textWidth(font, word)) / 2;
   canvas.drawText(textX, top + kScreenPad, font, word);
-  canvas.invertRect(left, top, kScopeColumns, kBannerBarRows);
 }
 
 void renderReadout(Canvas& canvas, const ReadoutView& view) {
