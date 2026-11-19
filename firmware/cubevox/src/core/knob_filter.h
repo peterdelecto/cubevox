@@ -13,13 +13,16 @@
 // Dead band at each end of pot travel, as a fraction of the ADC range.
 constexpr float kKnobEndMargin = 0.01f;
 
-// Travel from the last reported value that counts as a touch.
-constexpr float kKnobMoveThreshold = 0.015f;
+// Travel from the last reported value that counts as a touch (0.5 % of travel, owner 2026-11-19).
+constexpr float kKnobMoveThreshold = 0.005f;
 
 // A touched knob is at rest once its raw reads stay inside this band for kKnobRestMs. The band sits
-// well above the ADC noise, or a resting knob would never settle.
-constexpr float kKnobRestBand = 0.01f;
+// above the ADC noise, or a resting knob would never settle.
+constexpr float kKnobRestBand = 0.005f;
 constexpr uint32_t kKnobRestMs = 200;
+
+// A resting value this close to an end reads as that end (1 % of travel).
+constexpr float kKnobEndSnap = 0.01f;
 
 // Maps an ADC fraction (0..1) to a knob position (0..1). The dead band at each end reads as 0 and
 // 1, so a pot that stops short of the rails still reaches both ends. NaN reads as 0.
@@ -41,7 +44,7 @@ enum class KnobEvent : uint8_t {
 // Smooths one pot and reports when it moved. `steps` is the knob's step count, 0 for a
 // continuous knob. A continuous knob waits for a touch, then reports every change of its smoothed
 // value until it rests, and then reports once more with the mean of its resting reads. A resting
-// value within kKnobRestBand of an end is that end, so a knob at its stop reads exactly 0 or 1.
+// value within kKnobEndSnap of an end is that end, so a knob at its stop reads exactly 0 or 1.
 class KnobFilter {
  public:
   // `nowMs` times the rest that ends a touch.
