@@ -84,7 +84,7 @@ across every mode and range at SENSITIVITY 50 %. The level row judges the defaul
    its last onset (the detector refires through the first 15 ms of a note) and 0 from the decay's
    end while the note holds; the shift rests within 0.01 st of 0 after it; a −25 dBFS note at the
    default (drive about 0.42, no onset) dips and rests within 0.01 st of 0 from DECAY on, and
-   `growl_test` holds the same for Deepthroat's throat;
+   `deepthroat_test` holds the same for Deepthroat's throat;
    off is a bit-exact copy with `==`; output finite at every knob corner, −12 st included; RANGE
    maps −12 st at the pot's bottom, 0 at noon and +12 st at the top (2026-11-05), and the default
    position reads −5 st.

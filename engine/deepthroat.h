@@ -18,11 +18,11 @@
 #include "engine/syllable_sweep.h"
 #include "engine/upstream_pitch.h"
 
-// The Growl card, the gross monster voice of SOPHIE's "Whole New World". Three parts run in a row, and
+// The Deepthroat card, the gross monster voice of SOPHIE's "Whole New World". Three parts run in a row, and
 // an equal-power MIX crossfades the result against the card's input. At MIX 100 % the dry signal is gone.
 //
-// The panel has two pots. The upper pot is GROWL. It sets the engine's rasp `growl` to kGrowlRaspTop times
-// the pot and its fold `drive` to kGrowlDriveTop times the pot, a straight line each. The lower pot is MIX.
+// The panel has two pots. The upper pot is GROWL. It sets the engine's rasp `growl` to kDeepthroatRaspTop times
+// the pot and its fold `drive` to kDeepthroatDriveTop times the pot, a straight line each. The lower pot is MIX.
 //
 // 1. The drop. A grain voice cut from the card's own ring of its input plays the voice at a pitch ratio
 //    of 2^(pitchSt / 12) and a grain playback rate of 2^(throatSt / 12), an octave down with the throat
@@ -47,7 +47,7 @@
 //
 //    The throat moves with each syllable. The syllable sweep (`syllable_sweep.h`, Apraxia's law) reads the
 //    card's input, and throatSt is formantSt plus the sweep times throatDropTop times the engine's `growl`
-//    (the pot times kGrowlRaspTop). With the GROWL pot at 100 % a syllable drops the throat from 5 st down
+//    (the pot times kDeepthroatRaspTop). With the GROWL pot at 100 % a syllable drops the throat from 5 st down
 //    to 10.6 st down, and it returns over DECAY while the note holds. At GROWL 0 the throat stays at
 //    formantSt. The throat reaches the voice through the 20 ms glide GROWL and DRIVE use.
 // 2. The rasp. A raised wave at half the pitch of the card's input multiplies the dropped voice, so alternate
@@ -90,11 +90,11 @@
 namespace cv {
 
 // The pot-to-engine map: the GROWL pot at 100 % sets the rasp to this, and the fold's drive to the other.
-constexpr float kGrowlRaspTop = 0.80f;
-constexpr float kGrowlDriveTop = 0.65f;
-constexpr float kGrowlDefaultPot = 0.75f;
+constexpr float kDeepthroatRaspTop = 0.80f;
+constexpr float kDeepthroatDriveTop = 0.65f;
+constexpr float kDeepthroatDefaultPot = 0.75f;
 
-struct GrowlTuning {
+struct DeepthroatTuning {
   float pitchSt = -12.0f;       // the drop; the voice's pitch ratio is 2^(pitchSt / 12)
   float formantSt = -5.0f;      // the throat at rest; the grains play at 2^(throatSt / 12)
   float throatDropTop = -7.0f;  // the sweep's added throat shift at engine growl 1 (-5.6 st at the pot's top)
@@ -107,7 +107,7 @@ struct GrowlTuning {
   float lowShelfDb = 6.0f;      // at DRIVE 100 %
   float peakHz = 2500.0f;       // the bite peak, after the knee
   float peakQ = 1.8f;           // its width
-  float peakDb = 10.0f;         // its gain at GROWL 100 % (the engine's DRIVE at kGrowlDriveTop)
+  float peakDb = 10.0f;         // its gain at GROWL 100 % (the engine's DRIVE at kDeepthroatDriveTop)
   float biasTop = 0.25f;        // the DC added ahead of the knee at GROWL 100 %, in rail units (the rail's limit is 1)
   float snarlTrimDb = -0.45f;   // the fold's added trim at GROWL 100 %, in dB along the pot; holds the level against the bite and the bias
   float jitterTop = 0.55f;     // the most a period's depth is cut by, at GROWL 100 %
@@ -118,15 +118,15 @@ struct GrowlTuning {
   float trimDb = 2.40f;         // level rule: Adam's three clips at GROWL 75 % and MIX 100 % land 0 to +0.5 dB
 };
 
-struct GrowlParams {
+struct DeepthroatParams {
   bool on = false;
-  float growl = kGrowlDefaultPot * kGrowlRaspTop;    // the rasp, 0..1 (the GROWL pot times kGrowlRaspTop)
-  float drive = kGrowlDefaultPot * kGrowlDriveTop;   // the fold, 0..1 (the GROWL pot times kGrowlDriveTop)
+  float growl = kDeepthroatDefaultPot * kDeepthroatRaspTop;    // the rasp, 0..1 (the GROWL pot times kDeepthroatRaspTop)
+  float drive = kDeepthroatDefaultPot * kDeepthroatDriveTop;   // the fold, 0..1 (the GROWL pot times kDeepthroatDriveTop)
   float mix = 1.0f;                                  // knob B (MIX), 0..1
-  GrowlTuning tuning;
+  DeepthroatTuning tuning;
 };
 
-namespace growl_detail {
+namespace deepthroat_detail {
 
 // The ranges the engine clamps the tuning to. The render tool refuses a value outside them.
 constexpr float kMaxSt = 12.0f;
@@ -144,7 +144,7 @@ constexpr float kMaxRailAsym = 0.5f;
 
 // The card's ring.
 constexpr int kRingLen = formant_detail::kGrainRingLen;
-using GrowlVoice = formant_detail::FormantPsolaVoiceT<kRingLen>;
+using DeepthroatVoice = formant_detail::FormantPsolaVoiceT<kRingLen>;
 
 // The depth's fall without a pitch and the dry-to-voice crossfade both take 20 ms, in straight lines.
 constexpr float kFadeMs = 20.0f;
@@ -199,7 +199,7 @@ struct RaspGains {
 // moving a pole. Its gains glide across a call from the last call's to this one's.
 class Fold {
  public:
-  void setTuning(const GrowlTuning& t) {
+  void setTuning(const DeepthroatTuning& t) {
     lowLp_.set(t.lowShelfHz);
     setBand(t.peakHz, t.peakQ);
     const float soft = clampf(t.railSoft, kMinRailSoft, 1.0f);
@@ -291,18 +291,18 @@ class Fold {
   float peakDb_ = 0.0f;
   float biasTop_ = 0.0f;
   float snarlTrimDb_ = 0.0f;
-  float potPerDrive_ = 1.0f / kGrowlDriveTop;  // the GROWL pot as a share of DRIVE: 1 where DRIVE is kGrowlDriveTop
+  float potPerDrive_ = 1.0f / kDeepthroatDriveTop;  // the GROWL pot as a share of DRIVE: 1 where DRIVE is kDeepthroatDriveTop
   float driveDb_ = 0.0f;
   float sat_ = 10.0f;
   float unityMakeup_ = 1.0f;
   float at_ = -1.0f;  // the DRIVE gains_ was worked out at
 };
 
-}  // namespace growl_detail
+}  // namespace deepthroat_detail
 
-class Growl {
+class Deepthroat {
  public:
-  Growl() {
+  Deepthroat() {
     voice_.latchGain(true);
     tracker_.readOutOfRange(false);
     reset();
@@ -323,7 +323,7 @@ class Growl {
     heldPeriod_ = 0.0f;
     phase_ = 0;
     phaseStep_ = 0;
-    rng_ = growl_detail::kJitterSeed;
+    rng_ = deepthroat_detail::kJitterSeed;
     periodDepth_ = 1.0f;
     wet_ = 0.0f;
     depthFade_ = 0.0f;
@@ -331,7 +331,7 @@ class Growl {
     drive_ = 0.0f;
     mix_ = 1.0f;
     dryLag_ = 0.0f;
-    rasp_ = growl_detail::RaspGains{};
+    rasp_ = deepthroat_detail::RaspGains{};
     raspAt_ = -1.0f;
     raspFadeAt_ = -1.0f;
     fresh_ = true;
@@ -349,7 +349,7 @@ class Growl {
   // slots between Autotune and this one have put on the pitch. With no Autotune ahead (`up.result` null)
   // the card runs a tracker of its own on its ring, one block at a time. Off and settled, out equals in
   // bit for bit. in and out may be the same buffer.
-  void process(const float* in, float* out, int n, const GrowlParams& p, const UpstreamPitch& up = UpstreamPitch{}) {
+  void process(const float* in, float* out, int n, const DeepthroatParams& p, const UpstreamPitch& up = UpstreamPitch{}) {
     const bool own = up.result == nullptr;
     if (own && n > kBlock) {
       for (int at = 0; at < n; at += kBlock) process(in + at, out + at, n - at < kBlock ? n - at : kBlock, p, up);
@@ -394,7 +394,7 @@ class Growl {
   float dryLagSamples() const { return dryLag_; }
 
   // Test hooks: the card's ring, and the floats its clears have zeroed.
-  const InputRing<growl_detail::kRingLen>& ringForTest() const { return ring_; }
+  const InputRing<deepthroat_detail::kRingLen>& ringForTest() const { return ring_; }
   uint32_t ringClearedForTest() const { return ring_.clearedForTest(); }
 
   // Test hooks: the voice's pitch ratio, the rasp wave's rate in Hz, the jitter at the last call's end and
@@ -410,8 +410,8 @@ class Growl {
   float sweep() const { return sweep_.sweep(); }
 
  private:
-  using RaspGains = growl_detail::RaspGains;
-  using FoldGains = growl_detail::FoldGains;
+  using RaspGains = deepthroat_detail::RaspGains;
+  using FoldGains = deepthroat_detail::FoldGains;
 
   // What one call runs with: each gain at its start and its step per sample, so sample i of the call
   // takes start + (i + 1) * step.
@@ -436,10 +436,10 @@ class Growl {
 
   // With no Autotune ahead: writes the call into the ring and feeds it to the card's own tracker, the
   // coarse search, while the card is on or fading. Returns the ring index of the call's first sample.
-  int trackOwn(const float* in, int n, const GrowlParams& p) {
+  int trackOwn(const float* in, int n, const DeepthroatParams& p) {
     const int first = ring_.write(in, n);
     if (p.on || wet_ > 0.0f) {
-      tracker_.push(in, n, true, false, PitchTracker::History{ring_.data().data(), growl_detail::kRingLen, first});
+      tracker_.push(in, n, true, false, PitchTracker::History{ring_.data().data(), deepthroat_detail::kRingLen, first});
     } else {
       tracker_.idle(n);
     }
@@ -453,7 +453,7 @@ class Growl {
       hp_.clear();
       sweep_.reset();
       phase_ = 0;
-      rng_ = growl_detail::kJitterSeed;
+      rng_ = deepthroat_detail::kJitterSeed;
       periodDepth_ = 1.0f;
       depthFade_ = 0.0f;
       fresh_ = true;
@@ -462,19 +462,19 @@ class Growl {
     if (out != in) std::memmove(out, in, sizeof(float) * static_cast<size_t>(n));
   }
 
-  void applyTuning(const GrowlTuning& t) {
+  void applyTuning(const DeepthroatTuning& t) {
     if (tuningSet_ && std::memcmp(&t, &tuning_, sizeof t) == 0) return;
     tuning_ = t;
     tuningSet_ = true;
     fold_.setTuning(t);
     hp_.setHighPass(t.hpHz, kButterworthQ);
-    trim_ = dbToGainFast(clampf(t.trimDb, -growl_detail::kMaxTrimDb, growl_detail::kMaxTrimDb));
+    trim_ = dbToGainFast(clampf(t.trimDb, -deepthroat_detail::kMaxTrimDb, deepthroat_detail::kMaxTrimDb));
     raspAt_ = -1.0f;
   }
 
   // Steps the knobs, the sweep, the fades and the wave's rate, prepares the voice and settles the call's
   // gains. `in` is read here, before the call writes its output.
-  Call beginCall(const GrowlParams& p, const PitchResult& pr, float shift, float latency, const float* in, int n,
+  Call beginCall(const DeepthroatParams& p, const PitchResult& pr, float shift, float latency, const float* in, int n,
                  float wetTarget) {
     const float a = coef_.at(n);
     const float growlKnob = smooth::clamp01(p.growl);
@@ -488,7 +488,7 @@ class Growl {
       fresh_ = false;
     }
     const float inv = 1.0f / static_cast<float>(n);
-    const float ramp = growl_detail::kFadeStep * static_cast<float>(n);
+    const float ramp = deepthroat_detail::kFadeStep * static_cast<float>(n);
     Call c;
     c.wet0 = wet_;
     wet_ = smooth::toward(wet_, wetTarget, ramp);
@@ -505,12 +505,12 @@ class Growl {
 
   // GROWL glides, and with the sweep it sets the throat, which glides on to the voice.
   void stepThroat(float growlKnob, float a, bool first, const float* in, int n) {
-    const GrowlTuning& t = tuning_;
+    const DeepthroatTuning& t = tuning_;
     growl_ = smooth::step(growl_, growlKnob, a);
     const float sweep = sweep_.step(in, n, t.sensitivity, t.decayMs);
-    const float rest = clampf(t.formantSt, -growl_detail::kMaxSt, growl_detail::kMaxSt);
-    const float dropTop = clampf(t.throatDropTop, -growl_detail::kMaxThroatDropSt, growl_detail::kMaxThroatDropSt);
-    throatTarget_ = clampf(rest + sweep * dropTop * growl_, -growl_detail::kMaxSt, growl_detail::kMaxSt);
+    const float rest = clampf(t.formantSt, -deepthroat_detail::kMaxSt, deepthroat_detail::kMaxSt);
+    const float dropTop = clampf(t.throatDropTop, -deepthroat_detail::kMaxThroatDropSt, deepthroat_detail::kMaxThroatDropSt);
+    throatTarget_ = clampf(rest + sweep * dropTop * growl_, -deepthroat_detail::kMaxSt, deepthroat_detail::kMaxSt);
     throat_ = first ? throatTarget_ : smooth::step(throat_, throatTarget_, a);
   }
 
@@ -519,24 +519,24 @@ class Growl {
   // ratio and its pitch ratio is the drop alone. The read point stands where the tracker's frame does,
   // less the delay the slots ahead put on the audio.
   void placeVoice(Call& c, const PitchResult& pr, float shift, float latency, bool first, int n, float inv) {
-    const GrowlTuning& t = tuning_;
-    const float rest = clampf(t.formantSt, -growl_detail::kMaxSt, growl_detail::kMaxSt);
+    const DeepthroatTuning& t = tuning_;
+    const float rest = clampf(t.formantSt, -deepthroat_detail::kMaxSt, deepthroat_detail::kMaxSt);
     const float up = shift == 0.0f ? 1.0f : exp2Fast(shift * (1.0f / 12.0f));
     const float period = heldPeriod_ / up;
-    const float drop = clampf(t.pitchSt, -growl_detail::kMaxSt, growl_detail::kMaxSt);
+    const float drop = clampf(t.pitchSt, -deepthroat_detail::kMaxSt, deepthroat_detail::kMaxSt);
     const float aligned = static_cast<float>(PsolaVoice::kGrainDelay) + PitchTracker::clampPeriod(heldPeriod_) - latency;
-    const float voiceLag = formant_detail::clampLag<growl_detail::kRingLen>(aligned, period);
+    const float voiceLag = formant_detail::clampLag<deepthroat_detail::kRingLen>(aligned, period);
     pitchRatio_ = exp2Fast(drop * (1.0f / 12.0f));
     voice_.anchorPulse(exp2Fast(rest * (1.0f / 12.0f)));
     voice_.prepare(period, pitchRatio_, exp2Fast(throat_ * (1.0f / 12.0f)), voiceLag, n < kBlock ? n : kBlock);
 
     // The dry reads at the lag the voice plays at, sliding there from where it was.
     const float lag0 = dryLag_;
-    dryLag_ = first ? voiceLag : smooth::toward(dryLag_, voiceLag, growl_detail::kDryLagSlew * static_cast<float>(n));
+    dryLag_ = first ? voiceLag : smooth::toward(dryLag_, voiceLag, deepthroat_detail::kDryLagSlew * static_cast<float>(n));
     c.lag0 = first ? dryLag_ : lag0;
     c.lagStep = (dryLag_ - c.lag0) * inv;
     if (pr.voiced && pr.period > 0.0f) {
-      phaseStep_ = static_cast<uint32_t>(growl_detail::kSixthTurn * up / PitchTracker::clampPeriod(pr.period));
+      phaseStep_ = static_cast<uint32_t>(deepthroat_detail::kSixthTurn * up / PitchTracker::clampPeriod(pr.period));
     }
   }
 
@@ -602,14 +602,14 @@ class Growl {
     if (g == raspAt_ && f == raspFadeAt_) return rasp_;
     raspAt_ = g;
     raspFadeAt_ = f;
-    const GrowlTuning& t = tuning_;
-    const float slope = 1.0f + clampf(t.hardTop, 0.0f, growl_detail::kMaxHardTop) * g * g;
-    const float over = (g - growl_detail::kThirdFrom) / (1.0f - growl_detail::kThirdFrom);
+    const DeepthroatTuning& t = tuning_;
+    const float slope = 1.0f + clampf(t.hardTop, 0.0f, deepthroat_detail::kMaxHardTop) * g * g;
+    const float over = (g - deepthroat_detail::kThirdFrom) / (1.0f - deepthroat_detail::kThirdFrom);
     const float b = clampf(t.thirdTop, 0.0f, 1.0f) * smooth::clamp01(over);
-    const float q = 0.25f + 0.25f * growl_detail::clippedSinePower(slope);  // E[m^2] of either wave
+    const float q = 0.25f + 0.25f * deepthroat_detail::clippedSinePower(slope);  // E[m^2] of either wave
     const float power = (1.0f - b) * (1.0f - b) * q + b * b * q + 2.0f * b * (1.0f - b) * 0.25f;
     const float d = g * f;
-    const float j = clampf(t.jitterTop, 0.0f, 1.0f) * smooth::clamp01(g * (1.0f / kGrowlRaspTop));
+    const float j = clampf(t.jitterTop, 0.0f, 1.0f) * smooth::clamp01(g * (1.0f / kDeepthroatRaspTop));
     const float meanU = 1.0f - 0.5f * j;
     const float meanU2 = 1.0f - j + j * j * (1.0f / 3.0f);
     const float level = d > 0.0f ? 1.0f / sqrtf(1.0f - d * meanU + d * d * meanU2 * power) : 1.0f;
@@ -648,14 +648,14 @@ class Growl {
 
     // The wave's offset from its crest. It wraps from near 2^32 to near 0 as the wave crosses the crest,
     // which is where a period ends and the next one draws its depth.
-    uint32_t sinceCrest = phase * 3u - growl_detail::kCrestTurn;
+    uint32_t sinceCrest = phase * 3u - deepthroat_detail::kCrestTurn;
     for (int i = 0; i < m; ++i) {
       half += c.raspStep.half;
       base += c.raspStep.base;
       swing += c.raspStep.swing;
       jitter += c.raspStep.jitter;
       phase += step;
-      const uint32_t crest = phase * 3u - growl_detail::kCrestTurn;
+      const uint32_t crest = phase * 3u - deepthroat_detail::kCrestTurn;
       if (crest < sinceCrest) depth = 1.0f - nextUnit() * jitter;
       sinceCrest = crest;
       float w = fminf(fmaxf(0.5f + half * sinTurns(phase * 3u), 0.0f), 1.0f);
@@ -700,7 +700,7 @@ class Growl {
       voiceGain += c.voiceGainStep;
       dryGain += c.dryGainStep;
       lag += c.lagStep;
-      const float dry = readRing<growl_detail::kRingLen>(ring_.data().data(), wrapOnce<growl_detail::kRingLen>(head + i), lag);
+      const float dry = readRing<deepthroat_detail::kRingLen>(ring_.data().data(), wrapOnce<deepthroat_detail::kRingLen>(head + i), lag);
       float& v = buf_[static_cast<size_t>(i)];
       v = trim_ * voiceGain * v + dryGain * dry;
     }
@@ -722,12 +722,12 @@ class Growl {
   }
 
   PitchTracker tracker_;            // the card's own, for a card with no Autotune ahead
-  InputRing<growl_detail::kRingLen> ring_;  // the card's input
-  growl_detail::GrowlVoice voice_;
-  growl_detail::Fold fold_;
+  InputRing<deepthroat_detail::kRingLen> ring_;  // the card's input
+  deepthroat_detail::DeepthroatVoice voice_;
+  deepthroat_detail::Fold fold_;
   Biquad hp_;  // the wet path's high-pass
   std::array<float, kBlock> buf_{};  // the voice's chunk, then the rasp and the fold in place
-  GrowlTuning tuning_;
+  DeepthroatTuning tuning_;
   bool tuningSet_ = false;
   float trim_ = 1.0f;
   SyllableSweep sweep_;        // reads the card's input
@@ -736,7 +736,7 @@ class Growl {
   float heldPeriod_ = 0.0f;    // the tracker's period, or the last one it gave
   uint32_t phase_ = 0;         // the wave's counter, at a sixth of the pitch
   uint32_t phaseStep_ = 0;     // its step per sample, held through unvoiced frames
-  uint32_t rng_ = growl_detail::kJitterSeed;  // the jitter generator
+  uint32_t rng_ = deepthroat_detail::kJitterSeed;  // the jitter generator
   float periodDepth_ = 1.0f;   // the running period's depth factor, 1 - r * jitter
   float pitchRatio_ = 0.5f;    // the voice's pitch ratio at the last call
   float wet_ = 0.0f;           // the dry-to-voice crossfade, 0 dry .. 1 voice

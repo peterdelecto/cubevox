@@ -41,7 +41,7 @@
   copy that GCC turns into a call is fast. Keep the board's fastmem.cpp compiled with
   `no-tree-loop-distribute-patterns`, or its loops become calls to themselves. A clear the size of the pitch
   ring (51 kB, about 10k to 26k cycles, 2 to 4 % of a 640k-cycle block) is still spread: `InputRing::rest()`
-  clears 512 floats a block while a Mob or Deepthroat slot is stopped (`Mob`, `Growl`), so the `reset()` at
+  clears 512 floats a block while a Mob or Deepthroat slot is stopped (`Mob`, `Deepthroat`), so the `reset()` at
   the switch-on finds the ring clear. The pitch cards (`AutotuneFx`, `PitchShiftFx`, `FormantFx`) instead keep
   writing their slot's input into their ring while stopped (`idle()`), a 64-sample copy a block, so a switch-on
   finds the history; they clear only at power-on and at a layout swap. The spread clears and the tracker's
@@ -64,14 +64,14 @@
 - Each pitch card runs its own engine on the block the slot ahead hands it, with a ring of that input
   (`engine/input_ring.h`): `AutotuneFx` (ring 2,176 floats, the tracker, the corrected voice), `PitchShiftFx` (3,920
   floats), `FormantFx` (3,852 floats and a tracker of its own, for Formant Shift and Apraxia). `Mob` keeps a 51,024 B
-  ring of Autotune's input, written by the Autotune slot, and `Growl` a 15,408 B ring. `AutotuneFx` and `PitchShiftFx`
+  ring of Autotune's input, written by the Autotune slot, and `Deepthroat` a 15,408 B ring. `AutotuneFx` and `PitchShiftFx`
   sit in DTCM (the build prints the figure, 130,816 B `.dtcm_bss` region in `cubevox.ld`),
-  `FormantFx`, `Mob` and `Growl` in D1 inside `gChain`. `Distortion` sits in DTCM too
+  `FormantFx`, `Mob` and `Deepthroat` in D1 inside `gChain`. `Distortion` sits in DTCM too
   (2,888 B: its filters, the rail histories and the block scratch), and so does `Unison` (10,216 B, mostly
   its 50 ms line).
   Check `arm-none-eabi-nm -S` on the firmware elf after any pitch change.
 - Autotune's tracker serves the Formant engine directly behind it (only Empty slots between) and any Mob or
-  Growl card behind it. Anywhere else those cards run a tracker of their own on their own ring. The chain hands
+  Deepthroat card behind it. Anywhere else those cards run a tracker of their own on their own ring. The chain hands
   the readers an `UpstreamPitch` (Autotune's tracker result, the shift the slots since have put on the pitch, the
   delay they have put on the audio, the Autotune engine for the Formant engine) and a `MobPitch`. Mob is the one
   exemption from the chain-order rule: it reads Autotune's input, written into its ring by the Autotune slot.
@@ -90,13 +90,13 @@
   output equals the card on its own ring and its own tracker, bit for bit. The base is the audio as it arrives
   with Autotune's input share read at the voice's delay. A call longer than kBlock, or an `UpstreamPitch` without
   the engine or without a `feed` of that block, runs the card on its own ring and tracker.
-- The Growl card (Deepthroat) grows what reaches its slot. It keeps a ring of its own input, `growl_detail::kRingLen`
+- The Deepthroat card growls what reaches its slot. It keeps a ring of its own input, `deepthroat_detail::kRingLen`
   samples (15,408 B, a plain global in D1 like Mob, so DTCM is unchanged), and cuts its grains from that on a
   `FormantPsolaVoiceT<kRingLen>`. The period it cuts on is the tracker's period divided by the shift in
   `UpstreamPitch` (Autotune's correction, or the Pitch Shift voice's interval when Pitch Shift holds half the output's
-  power), and its read lag is the tracker's alignment less the delay in `UpstreamPitch`. A stopped Growl slot
-  calls `Growl::rest()` each block (`runSlot`), which clears 2 KB of the ring (`InputRing::rest()`), so the reset at the switch-on finds
-  it clear. `growl_test` measures both values against `PitchShiftFx` and `FormantFx`.
+  power), and its read lag is the tracker's alignment less the delay in `UpstreamPitch`. A stopped Deepthroat slot
+  calls `Deepthroat::rest()` each block (`runSlot`), which clears 2 KB of the ring (`InputRing::rest()`), so the reset at the switch-on finds
+  it clear. `deepthroat_test` measures both values against `PitchShiftFx` and `FormantFx`.
 - The tracker reads its history from the caller's ring, so the ring must hold the whole call before
   `PitchTracker::push` runs (each engine writes its ring first). The tests use `RingedTracker`
   (`test/ringed_tracker.h`), which keeps a ring of its own, and `PitchSeries` (`test/pitch_series.h`), which

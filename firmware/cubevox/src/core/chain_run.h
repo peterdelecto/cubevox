@@ -23,7 +23,7 @@ struct ChainEngines {
   ChainEngines(cv::AutotuneFx& autotuneFx, cv::PitchShiftFx& pitchShiftFx, cv::Unison& unisonFx, cv::Distortion& distortionFx)
       : autotune(autotuneFx), pitchShift(pitchShiftFx), unison(unisonFx), distortion(distortionFx) {}
 
-  cv::AutotuneFx& autotune;  // its tracker also serves the Formant, Mob and Growl engines behind it
+  cv::AutotuneFx& autotune;  // its tracker also serves the Formant, Mob and Deepthroat engines behind it
   cv::PitchShiftFx& pitchShift;
   cv::FormantFx formant;  // a plain global like the others; 26 kB with its ring, its own tracker and two voices
   cv::FormantFollower follower;  // sets the Formant voice's SHIFT ahead of each Formant call while Apraxia is placed
@@ -36,7 +36,7 @@ struct ChainEngines {
   cv::Mob mob;  // 60 kB: a ring and a tracker of its own, fed by the Autotune slot when one sits ahead
   cv::Lofi lofi;
   cv::Chatter chatter;  // the Chatter card's engine, 46 kB, three slices; reads inputGate's detector as its word key
-  cv::Growl growl;  // keeps a 15 kB ring of its own input and a tracker for when no Autotune sits ahead
+  cv::Deepthroat deepthroat;  // keeps a 15 kB ring of its own input and a tracker for when no Autotune sits ahead
 
   cv::Polish polish;  // CLEANUP EQ
 };
@@ -162,7 +162,7 @@ void mixSlotFade(float* wet, const float* dry, int n, int from, int to);
 // fade ends inside the slot fade, so the settled slot passes the input bit for bit.
 //
 // The Autotune engine runs while its toggle is off whenever a reader behind it is on or fading: the
-// Formant engine directly behind it, a Mob card or a Growl card. It keeps the tracker warm, and the slot
+// Formant engine directly behind it, a Mob card or a Deepthroat card. It keeps the tracker warm, and the slot
 // then passes the dry input, as an Input gate slot does, once the toggle's fade has run. While Mob sits
 // behind it, the Autotune slot also writes its own input into the Mob card's ring. A slot that waits for an
 // engine clear (SlotFades::setWaiting) rests as a slot settled off does, even the Input gate's and Autotune's.

@@ -78,7 +78,7 @@ bool slotLive(const ChainSnapshot& snap, const SlotFades& fades, int s) {
 
 // What the Autotune slot `s` owes the cards behind it. The tracker runs while a reader behind is live: the
 // Formant engine directly behind the slot (every slot between holds Empty) while it can be heard, a Mob
-// card or a Growl card anywhere behind. The Formant engine reads the 48 kHz fine pass and the out-of-range
+// card or a Deepthroat card anywhere behind. The Formant engine reads the 48 kHz fine pass and the out-of-range
 // flag, the Mob card reads the flag, and Autotune's input goes into the Mob card's ring while one is
 // placed behind. The Formant engine directly behind takes Autotune's input every block the slot runs, on or
 // off, which it cuts its grains from, and a live one hands Autotune its grain grid, which a corrected voice
@@ -109,7 +109,7 @@ StageContext autotuneContext(const ChainEngines& engines, const ChainSnapshot& s
         ctx.tracker.outOfRange = true;
       }
     }
-    if (e == Engine::Growl && live) ctx.tracker.run = true;
+    if (e == Engine::Deepthroat && live) ctx.tracker.run = true;
     onlyEmpty = false;
   }
   return ctx;
@@ -169,7 +169,7 @@ void resetEngine(ChainEngines& engines, Engine e) {
     case Engine::Mob: engines.mob.reset(); break;
     case Engine::Lofi: engines.lofi.reset(); break;
     case Engine::Chatter: engines.chatter.reset(); break;
-    case Engine::Growl: engines.growl.reset(); break;
+    case Engine::Deepthroat: engines.deepthroat.reset(); break;
     case Engine::Count: break;
   }
 }
@@ -194,8 +194,8 @@ bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n,
     case Engine::Mob: runMob(engines, in, out, n, p, path); break;
     case Engine::Lofi: engines.lofi.process(in, out, n, p.lofi); break;
     case Engine::Chatter: runChatter(engines, in, out, n, p); break;
-    case Engine::Growl:
-      engines.growl.process(in, out, n, p.growl, path.autotuneAhead ? path.upstream : cv::UpstreamPitch{});
+    case Engine::Deepthroat:
+      engines.deepthroat.process(in, out, n, p.deepthroat, path.autotuneAhead ? path.upstream : cv::UpstreamPitch{});
       break;
     case Engine::Count: return false;  // Empty runs no engine
   }
@@ -252,7 +252,7 @@ void restSlot(ChainEngines& engines, Engine e, const float* in, int n, PitchPath
     case Engine::PitchShift: engines.pitchShift.idle(in, n); break;
     case Engine::Formant: engines.formant.idle(in, n); break;
     case Engine::Mob: engines.mob.rest(); break;
-    case Engine::Growl: engines.growl.rest(); break;  // the card keeps a ring of its own input
+    case Engine::Deepthroat: engines.deepthroat.rest(); break;  // the card keeps a ring of its own input
     default: break;
   }
   path.adjacent = false;

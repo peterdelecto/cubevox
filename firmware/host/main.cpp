@@ -1,7 +1,7 @@
 // cubevox-emulator: the box's firmware code on the Mac.
 //   cubevox-emulator                          opens the window
 //   cubevox-emulator --check                  headless check, no window and no audio device
-//   cubevox-emulator --proof f.ppm [--no-mic] [--slot3 pitch|formant|apraxia] [--slot6 distortion|growl]
+//   cubevox-emulator --proof f.ppm [--no-mic] [--slot3 pitch|formant|apraxia] [--slot6 distortion|deepthroat]
 //                                  [--slot7 gate|lofi|chatter] [--slot8 spring|chasm]
 //                                             one frame of the window as a P6 PPM, no audio device,
 //                                             with those cards in slots 3, 6, 7 and 8 (Pitch Shift, Distortion,
@@ -162,7 +162,7 @@ constexpr std::array<CardRow, 3> kSlot3Rows = {
     {{Card::FormantShift, "formant", "formant", "FORMANT", costs::kFormantShift},
      {Card::FormantFollower, "formant_follow", "apraxia", "APRAXIA", costs::kFormantFollower},
      {Card::PitchShift, "octave", "pitch", "PITCH", costs::kPitchShift}}};
-constexpr std::array<CardRow, 2> kSlot6Rows = {{{Card::Growl, "growl", "growl", "DEEPTHROAT", costs::kGrowl},
+constexpr std::array<CardRow, 2> kSlot6Rows = {{{Card::Deepthroat, "growl", "deepthroat", "DEEPTHROAT", costs::kDeepthroat},
                                                 {Card::Distortion, "distortion", "distortion", "DISTORTION",
                                                  costs::kDistortion}}};
 
@@ -246,7 +246,7 @@ void checkSlot3(const CheckClips& clips, bool swapped, std::vector<std::string>&
   }
 }
 
-// The Distortion and Growl swap through the box's switch, to Growl and back. After each swap slot 6
+// The Distortion and Deepthroat swap through the box's switch, to Deepthroat and back. After each swap slot 6
 // holds the card, the layout's cost is the rest of its rows less Distortion's plus the card's own,
 // Pitch Shift's and Gate's, and the audio through the box is finite and above the floor. `swapped` puts MOB
 // in slot 4 and Chasm in slot 8 first.
@@ -274,7 +274,7 @@ void checkSlot6(const CheckClips& clips, bool swapped, std::vector<std::string>&
 
   for (const CardRow& row : kSlot6Rows) {
     const size_t from = rig.output.size();
-    rig.box.swapDistortionGrowl();
+    rig.box.swapDistortionDeepthroat();
     rig.run(kCheckSwapMs, true);
     const LayoutCost cost = rig.box.cost();
     bool finite = true;
@@ -641,7 +641,7 @@ int runLive(const char* argv0) {
 int usage() {
   std::fprintf(stderr,
                "usage: cubevox-emulator [--check | --proof file.ppm [--no-mic] [--slot3 pitch|formant|apraxia] "
-               "[--slot6 distortion|growl] [--slot7 gate|lofi|chatter] [--slot8 spring|chasm] "
+               "[--slot6 distortion|deepthroat] [--slot7 gate|lofi|chatter] [--slot8 spring|chasm] "
                "[--on <slot 1..8>]... [--at <ms>]]\n");
   return 2;
 }

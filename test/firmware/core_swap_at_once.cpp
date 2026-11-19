@@ -263,11 +263,11 @@ void checkToggleAfterSwap() {
         "swap at once: Mob switched on the block after its swap fades in once its engine is clear, with no layout fade");
 
   Layout both = mob;
-  both.card[5] = Card::Growl;
+  both.card[5] = Card::Deepthroat;
   std::array<bool, kSlotCount> twoOff = allOnBut(3);
   twoOff[5] = false;
   const ToggleRun two = toggleAfterSwap(snapshotWith(base, twoOff), snapshotWith(both, twoOff),
-                                        snapshotWith(both, allOnBut(3)), 5, Engine::Growl);
+                                        snapshotWith(both, allOnBut(3)), 5, Engine::Deepthroat);
   check(two.heldBlocks == 2, "swap at once: Deepthroat's slot stays at the dry input with its toggle up while its engine waits");
   check(two.rises && !two.faded && two.mostClears <= kResetsPerChainBlock,
         "swap at once: then it fades in one level a block, no layout fade, one engine clear a block at most");

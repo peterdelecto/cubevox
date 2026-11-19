@@ -87,7 +87,7 @@ void checkGroups() {
   }
   check(reverbs == 2, "two reverb-group cards: Spring and Chasm");
   check(pitch == 6 && cardDesc(Card::FormantFollower).group == Group::Pitch,
-        "autotune, pitch shift, formant shift, Apraxia, the mob card and growl are the pitch group");
+        "autotune, pitch shift, formant shift, Apraxia, the mob card and deepthroat are the pitch group");
 }
 
 // The amount knob (Mix, Amount, Depth, Drive, Range) sits on knob B, the lower pot of its slot, and each parameter
@@ -95,7 +95,7 @@ void checkGroups() {
 void checkAmountKnobIsB() {
   const Card amountCards[] = {Card::Unison, Card::Slapback, Card::Distortion, Card::ReverbSpring, Card::ReverbChasm,
                               Card::Mob,  Card::FormantShift,  Card::Lofi,       Card::Chatter,       Card::FormantFollower,
-                              Card::Growl};
+                              Card::Deepthroat};
   const auto isAmount = [](const char* name) {
     return std::strcmp(name, "Mix") == 0 || std::strcmp(name, "MIX") == 0 || std::strcmp(name, "AMOUNT") == 0 ||
            std::strcmp(name, "Depth") == 0 || std::strcmp(name, "Drive") == 0 || std::strcmp(name, "DRIVE") == 0 ||
@@ -163,7 +163,7 @@ float engineValue(Card c, int knob, const ChainParams& p) {
     case Card::Lofi: return knob == 0 ? p.lofi.tone : p.lofi.amount;
     case Card::Chatter: return knob == 0 ? p.chatter.lengthMs : p.chatter.amount;
     case Card::FormantFollower: return knob == 0 ? p.follower.sensitivity : p.follower.rangeSt;
-    case Card::Growl: return knob == 0 ? p.growl.growl : p.growl.mix;
+    case Card::Deepthroat: return knob == 0 ? p.deepthroat.growl : p.deepthroat.mix;
     case Card::Empty:
     case Card::Count: break;
   }
@@ -451,13 +451,13 @@ void checkMobVoices() {
 void checkAppendedCards() {
   check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Mob) == 10 && static_cast<int>(Card::FormantShift) == 11 &&
             static_cast<int>(Card::Lofi) == 12 && static_cast<int>(Card::Chatter) == 13 &&
-            static_cast<int>(Card::FormantFollower) == 14 && static_cast<int>(Card::Growl) == 15 &&
+            static_cast<int>(Card::FormantFollower) == 14 && static_cast<int>(Card::Deepthroat) == 15 &&
             kCardCount == 16,
         "appended cards: the table appends them after the Mob card");
   check(static_cast<int>(Engine::Mob) == 9 && static_cast<int>(Engine::Lofi) == 10 && static_cast<int>(Engine::Chatter) == 11 &&
-            static_cast<int>(Engine::Growl) == 12 &&
+            static_cast<int>(Engine::Deepthroat) == 12 &&
             kEngineCount == 13,
-        "appended cards: the engine list appends Lofi, Chatter (the Chatter card's engine) and Growl after the Mob engine");
+        "appended cards: the engine list appends Lofi, Chatter (the Chatter card's engine) and Deepthroat after the Mob engine");
   const auto sameRow = [](Card c, const costs::Cost& row) {
     return cardDesc(c).cost.avg == row.avg && cardDesc(c).cost.worst == row.worst && cardDesc(c).cost.measured == row.measured;
   };
@@ -605,36 +605,36 @@ void checkChatterCard() {
         "chatter: LENGTH reads 20 to 3000 in four cells");
 }
 
-// Growl, an alternate for Distortion in slot 6, sits in the pitch group with an engine of its own, and its
+// Deepthroat, an alternate for Distortion in slot 6, sits in the pitch group with an engine of its own, and its
 // toggle keeps the pitch stage's ring and tracker running as the Mob card's does.
-void checkGrowlCard() {
-  const CardDesc& growl = cardDesc(Card::Growl);
-  check(std::strcmp(growl.id, "growl") == 0 && std::strcmp(growl.name, "Deepthroat") == 0 && growl.engine == Engine::Growl &&
-            growl.group == Group::Pitch && growl.knobCount == 2,
-        "growl: id growl, name Deepthroat, its own engine, the pitch group");
-  check(std::strcmp(knobDesc(Card::Growl, 0)->name, "GROWL") == 0 && std::strcmp(knobDesc(Card::Growl, 1)->name, "MIX") == 0 &&
-            knobSteps(Card::Growl, 0) == 0 && knobSteps(Card::Growl, 1) == 0 &&
-            std::strcmp(knobDesc(Card::Growl, 0)->unit, "%") == 0 && std::strcmp(knobDesc(Card::Growl, 1)->unit, "%") == 0,
-        "growl: knob A is GROWL and knob B is MIX, both continuous percents");
-  check(growl.cost.avg == costs::kGrowl.avg && growl.cost.worst == costs::kGrowl.worst &&
-            growl.cost.measured == costs::kGrowl.measured,
-        "growl: the registry row is its costs.h row");
+void checkDeepthroatCard() {
+  const CardDesc& deepthroat = cardDesc(Card::Deepthroat);
+  check(std::strcmp(deepthroat.id, "growl") == 0 && std::strcmp(deepthroat.name, "Deepthroat") == 0 && deepthroat.engine == Engine::Deepthroat &&
+            deepthroat.group == Group::Pitch && deepthroat.knobCount == 2,
+        "deepthroat: id growl, name Deepthroat, its own engine, the pitch group");
+  check(std::strcmp(knobDesc(Card::Deepthroat, 0)->name, "GROWL") == 0 && std::strcmp(knobDesc(Card::Deepthroat, 1)->name, "MIX") == 0 &&
+            knobSteps(Card::Deepthroat, 0) == 0 && knobSteps(Card::Deepthroat, 1) == 0 &&
+            std::strcmp(knobDesc(Card::Deepthroat, 0)->unit, "%") == 0 && std::strcmp(knobDesc(Card::Deepthroat, 1)->unit, "%") == 0,
+        "deepthroat: knob A is GROWL and knob B is MIX, both continuous percents");
+  check(deepthroat.cost.avg == costs::kDeepthroat.avg && deepthroat.cost.worst == costs::kDeepthroat.worst &&
+            deepthroat.cost.measured == costs::kDeepthroat.measured,
+        "deepthroat: the registry row is its costs.h row");
 
   ChainParams p;
-  applyKnob(Card::Growl, 0, 0.3f, p);
-  applyKnob(Card::Growl, 1, 0.8f, p);
-  check(std::fabs(p.growl.growl - 0.3f * 0.80f) < 1e-6f && std::fabs(p.growl.drive - 0.3f * 0.65f) < 1e-6f &&
-            std::fabs(p.growl.mix - 0.8f) < 1e-6f,
-        "growl: the GROWL pot sets the rasp at 0.80 and the fold at 0.65 of its position, and MIX its own field");
+  applyKnob(Card::Deepthroat, 0, 0.3f, p);
+  applyKnob(Card::Deepthroat, 1, 0.8f, p);
+  check(std::fabs(p.deepthroat.growl - 0.3f * 0.80f) < 1e-6f && std::fabs(p.deepthroat.drive - 0.3f * 0.65f) < 1e-6f &&
+            std::fabs(p.deepthroat.mix - 0.8f) < 1e-6f,
+        "deepthroat: the GROWL pot sets the rasp at 0.80 and the fold at 0.65 of its position, and MIX its own field");
   for (const float pot : {0.0f, 0.5f, 1.0f}) {
-    applyKnob(Card::Growl, 0, pot, p);
-    check(std::fabs(p.growl.growl - 0.80f * pot) < 1e-6f && std::fabs(p.growl.drive - 0.65f * pot) < 1e-6f,
-          "growl: GROWL 0 / 50 / 100 % gives rasp 0 / 0.40 / 0.80 and drive 0 / 0.325 / 0.65");
+    applyKnob(Card::Deepthroat, 0, pot, p);
+    check(std::fabs(p.deepthroat.growl - 0.80f * pot) < 1e-6f && std::fabs(p.deepthroat.drive - 0.65f * pot) < 1e-6f,
+          "deepthroat: GROWL 0 / 50 / 100 % gives rasp 0 / 0.40 / 0.80 and drive 0 / 0.325 / 0.65");
   }
-  applyToggle(Card::Growl, true, p);
-  check(p.growl.on && !p.mob.on && !p.distortion.on, "growl: its toggle turns the card on and nothing else");
-  applyToggle(Card::Growl, false, p);
-  check(!p.growl.on, "growl: and off again");
+  applyToggle(Card::Deepthroat, true, p);
+  check(p.deepthroat.on && !p.mob.on && !p.distortion.on, "deepthroat: its toggle turns the card on and nothing else");
+  applyToggle(Card::Deepthroat, false, p);
+  check(!p.deepthroat.on, "deepthroat: and off again");
 }
 
 void checkAppendedToggles() {
@@ -779,7 +779,7 @@ void checkRegistry() {
   checkApraxiaCard();
   checkLofiCard();
   checkChatterCard();
-  checkGrowlCard();
+  checkDeepthroatCard();
   checkAppendedToggles();
   checkCells();
   checkFormatCells();

@@ -1,4 +1,4 @@
-// Growl card checks: off is a bit-exact copy, the voice drops an octave, the wave's depth falls without
+// Deepthroat card checks: off is a bit-exact copy, the voice drops an octave, the wave's depth falls without
 // a pitch, the throat follows each syllable, plucks on a soft note and rests in silence, MIX 100 % is the plain card and MIX 0 is
 // the input at the voice's lag, the output stays finite at every knob corner, the level at the default
 // (GROWL 75 %, MIX 100 %) on Adam's clips, and the fold's alias level at DRIVE 100 % on a sung note. GROWL 0
@@ -26,7 +26,7 @@
 #include <string>
 #include <vector>
 
-#include "engine/growl.h"
+#include "engine/deepthroat.h"
 #include "engine/unison.h"
 
 #include "clip_util.h"
@@ -45,25 +45,25 @@ bool report(const char* name, bool ok, const char* detail) {
   return ok;
 }
 
-// The chain's order for a Growl card behind the pitch cards: Autotune, Formant and Pitch Shift run in series as
+// The chain's order for a Deepthroat card behind the pitch cards: Autotune, Formant and Pitch Shift run in series as
 // `stage` says, each on the output of the one before, and the card runs on the series' output with the
 // tracker, shift and delay the series hands it. `autotunePlaced` is true in a menu layout, where the Autotune
 // card sits ahead with its toggle on or off and its tracker serves the card, and false in a layout with no
-// Autotune card, where the Growl card runs a tracker of its own. `heard` keeps the series' output, the
+// Autotune card, where the Deepthroat card runs a tracker of its own. `heard` keeps the series' output, the
 // card's input.
 struct Rig {
   explicit Rig(bool autotunePlaced = true) : pitch(std::make_unique<PitchSeries>(autotunePlaced)) {}
 
   std::unique_ptr<PitchSeries> pitch;
-  std::unique_ptr<cv::Growl> growl = std::make_unique<cv::Growl>();
+  std::unique_ptr<cv::Deepthroat> deepthroat = std::make_unique<cv::Deepthroat>();
   cv::PitchCardParams stage;
   Signal heard;
   std::vector<float> latency;  // the series' outputLatency() after each block
 
   // One block through the series and the card.
-  void step(const float* in, float* out, int n, const cv::GrowlParams& g) {
+  void step(const float* in, float* out, int n, const cv::DeepthroatParams& g) {
     pitch->process(in, out, n, stage, g.on);
-    growl->process(out, out, n, g, pitch->upstream());
+    deepthroat->process(out, out, n, g, pitch->upstream());
   }
 
   // in through the series and the card, with the card's params from `at(sample)` per block.
@@ -74,23 +74,23 @@ struct Rig {
     latency.clear();
     for (size_t i = 0; i < in.size(); i += cv::kBlock) {
       const int n = static_cast<int>(in.size() - i < cv::kBlock ? in.size() - i : cv::kBlock);
-      const cv::GrowlParams g = at(i);
+      const cv::DeepthroatParams g = at(i);
       pitch->process(&in[i], &out[i], n, stage, g.on);
       std::copy(&out[i], &out[i] + n, &heard[i]);
       latency.push_back(pitch->outputLatency());
-      growl->process(&out[i], &out[i], n, g, pitch->upstream());
+      deepthroat->process(&out[i], &out[i], n, g, pitch->upstream());
     }
     return out;
   }
 
-  Signal run(const Signal& in, const cv::GrowlParams& g) {
+  Signal run(const Signal& in, const cv::DeepthroatParams& g) {
     return run(in, [&g](size_t) { return g; });
   }
 };
 
 // The engine's rasp and fold, not the pot. The pot map is tested with the registry.
-cv::GrowlParams growlAt(float growl, float drive, bool on = true, float mix = 1.0f) {
-  cv::GrowlParams g;
+cv::DeepthroatParams deepthroatAt(float growl, float drive, bool on = true, float mix = 1.0f) {
+  cv::DeepthroatParams g;
   g.on = on;
   g.growl = growl;
   g.drive = drive;
@@ -99,8 +99,8 @@ cv::GrowlParams growlAt(float growl, float drive, bool on = true, float mix = 1.
 }
 
 // The engine at a GROWL pot position and a MIX, through the same map the registry applies.
-cv::GrowlParams potAt(float pot, float mix) {
-  return growlAt(pot * cv::kGrowlRaspTop, pot * cv::kGrowlDriveTop, true, mix);
+cv::DeepthroatParams potAt(float pot, float mix) {
+  return deepthroatAt(pot * cv::kDeepthroatRaspTop, pot * cv::kDeepthroatDriveTop, true, mix);
 }
 
 // A sung note: harmonics at 1/k up to 5 kHz, a 5 Hz vibrato of +-20 cents and a phrase envelope.
@@ -133,14 +133,14 @@ std::vector<Signal> loadClips(bool& whole) { return ::clips::load(CUBEVOX_SAMPLE
 bool checkOff() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   Rig rig;
-  const Signal off = rig.run(in, growlAt(0.5f, 0.5f, false));
+  const Signal off = rig.run(in, deepthroatAt(0.5f, 0.5f, false));
   bool exact = off == in;
   Rig offMixed;
-  exact = exact && offMixed.run(in, growlAt(0.5f, 0.5f, false, 0.3f)) == in;
+  exact = exact && offMixed.run(in, deepthroatAt(0.5f, 0.5f, false, 0.3f)) == in;
 
   Rig flip;
   const size_t offAt = in.size() / 2;
-  const Signal out = flip.run(in, [offAt](size_t i) { return growlAt(1.0f, 1.0f, i < offAt); });
+  const Signal out = flip.run(in, [offAt](size_t i) { return deepthroatAt(1.0f, 1.0f, i < offAt); });
   const size_t settled = offAt + kRate / 10;  // the 20 ms crossfade with room to spare
   size_t differ = 0;
   for (size_t i = settled; i < in.size(); ++i) differ += out[i] != in[i] ? 1 : 0;
@@ -155,7 +155,7 @@ bool checkOff() {
 bool checkDrop() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   Rig rig;
-  const Signal out = rig.run(in, growlAt(0.0f, 0.0f));
+  const Signal out = rig.run(in, deepthroatAt(0.0f, 0.0f));
   RingedTracker heard;
   double sum = 0.0;
   int frames = 0;
@@ -183,12 +183,12 @@ bool checkDepthFade() {
   size_t lostAt = 0;
   Signal out(in.size());
   for (size_t i = 0; i < in.size(); i += cv::kBlock) {
-    const cv::GrowlParams g = growlAt(1.0f, 0.5f);
+    const cv::DeepthroatParams g = deepthroatAt(1.0f, 0.5f);
     rig.step(&in[i], &out[i], cv::kBlock, g);
-    if (i == static_cast<size_t>(kRate) - cv::kBlock) onNote = rig.growl->depthFade();
+    if (i == static_cast<size_t>(kRate) - cv::kBlock) onNote = rig.deepthroat->depthFade();
     if (i >= static_cast<size_t>(kRate) && lostAt == 0 && !rig.pitch->pitch().voiced) lostAt = i;
     if (lostAt > 0 && i >= lostAt + static_cast<size_t>(20 * kRate / 1000) + cv::kBlock) {
-      fellInTime = fellInTime && rig.growl->depthFade() == 0.0f;
+      fellInTime = fellInTime && rig.deepthroat->depthFade() == 0.0f;
     }
   }
   char detail[96];
@@ -213,7 +213,7 @@ bool checkCorners(const std::vector<Signal>& voices) {
     for (const float growl : {0.0f, 1.0f}) {
       for (const float drive : {0.0f, 1.0f}) {
         Rig rig;
-        for (const float v : rig.run(in, growlAt(growl, drive))) bad += std::isfinite(v) ? 0 : 1;
+        for (const float v : rig.run(in, deepthroatAt(growl, drive))) bad += std::isfinite(v) ? 0 : 1;
       }
     }
     Rig flip;
@@ -245,9 +245,9 @@ double meanLevelDb(const std::vector<Signal>& voices, float pot, float mix, cons
 bool checkLevel(const std::vector<Signal>& voices, bool whole) {
   if (!whole) return report("level 75/100", false, "a clip in samples/ is missing or empty");
   if (voices.empty()) return report("level 75/100", true, "SKIP, samples/ is not in this checkout");
-  const double mean = meanLevelDb(voices, cv::kGrowlDefaultPot, 1.0f, "75/100");
+  const double mean = meanLevelDb(voices, cv::kDeepthroatDefaultPot, 1.0f, "75/100");
   const double top = meanLevelDb(voices, 1.0f, 1.0f, "100/100");
-  const double half = meanLevelDb(voices, cv::kGrowlDefaultPot, 0.5f, "75/50");
+  const double half = meanLevelDb(voices, cv::kDeepthroatDefaultPot, 0.5f, "75/50");
   std::printf("NOTE level GROWL 100 %% MIX 100 %%: mean %+.2f dB\n", top);
   std::printf("NOTE level GROWL 75 %% MIX 50 %%: mean %+.2f dB\n", half);
   char detail[96];
@@ -262,15 +262,15 @@ struct ThroatTrace {
   std::vector<float> sweep;   // the syllable sweep, 0 to 1
 };
 
-ThroatTrace traceThroat(const Signal& in, const cv::GrowlParams& g) {
+ThroatTrace traceThroat(const Signal& in, const cv::DeepthroatParams& g) {
   Rig rig;
   ThroatTrace t;
   Signal out(in.size());
   for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
     rig.step(&in[i], &out[i], cv::kBlock, g);
-    t.target.push_back(rig.growl->throatTargetSt());
-    t.glided.push_back(rig.growl->throatSt());
-    t.sweep.push_back(rig.growl->sweep());
+    t.target.push_back(rig.deepthroat->throatTargetSt());
+    t.glided.push_back(rig.deepthroat->throatSt());
+    t.sweep.push_back(rig.deepthroat->sweep());
   }
   return t;
 }
@@ -291,10 +291,10 @@ Signal noteThenSilence(double dbfs = -14.0) {
   return in;
 }
 
-// The deepest throat the GROWL pot reaches: the engine's rasp tops at kGrowlRaspTop, so -5 - 7 x 0.8 st.
+// The deepest throat the GROWL pot reaches: the engine's rasp tops at kDeepthroatRaspTop, so -5 - 7 x 0.8 st.
 float throatAtPotTop() {
-  const cv::GrowlTuning t;
-  return t.formantSt + t.throatDropTop * cv::kGrowlRaspTop;
+  const cv::DeepthroatTuning t;
+  return t.formantSt + t.throatDropTop * cv::kDeepthroatRaspTop;
 }
 
 // GROWL 0: the throat stays at -5 st through a note. The GROWL pot at 100 %: an onset drops the throat to
@@ -304,11 +304,11 @@ float throatAtPotTop() {
 bool checkThroat() {
   const Signal in = noteThenSilence();
   const size_t noteEnd = static_cast<size_t>((0.3 + kNoteSec) * kRate) / cv::kBlock;
-  const float rest = cv::GrowlTuning{}.formantSt;
-  const float decayBlocks = cv::GrowlTuning{}.decayMs * cv::kSmpPerMs / cv::kBlock;
+  const float rest = cv::DeepthroatTuning{}.formantSt;
+  const float decayBlocks = cv::DeepthroatTuning{}.decayMs * cv::kSmpPerMs / cv::kBlock;
   const float deepest = throatAtPotTop();
 
-  const ThroatTrace flat = traceThroat(in, growlAt(0.0f, 0.5f));
+  const ThroatTrace flat = traceThroat(in, deepthroatAt(0.0f, 0.5f));
   float flatWorst = 0.0f;
   for (size_t b = 0; b < noteEnd; ++b) {
     if (flat.sweep[b] > 0.0f || flat.glided[b] != 0.0f) flatWorst = std::fmax(flatWorst, std::fabs(flat.glided[b] - rest));
@@ -360,7 +360,7 @@ bool checkThroatDepth() {
     const ThroatTrace t = traceThroat(in, potAt(pot, 1.0f));
     float low = 0.0f;
     for (size_t b = 0; b < noteEnd; ++b) low = std::fmin(low, t.target[b]);
-    const float want = -5.0f - 7.0f * cv::kGrowlRaspTop * pot;
+    const float want = -5.0f - 7.0f * cv::kDeepthroatRaspTop * pot;
     ok = ok && std::fabs(low - want) < 0.05f;
     used += static_cast<size_t>(std::snprintf(detail + used, sizeof detail - used, "GROWL %.0f %%: %.2f st (%.2f); ",
                                               static_cast<double>(pot * 100.0f), static_cast<double>(low),
@@ -375,9 +375,9 @@ bool checkThroatDepth() {
 bool checkThroatSoftNote() {
   const Signal in = noteThenSilence(kSoftNoteDbfs);
   const size_t noteEnd = static_cast<size_t>((0.3 + kNoteSec) * kRate) / cv::kBlock;
-  const size_t decayBlocks = static_cast<size_t>(cv::GrowlTuning{}.decayMs * cv::kSmpPerMs / cv::kBlock) + 1;
+  const size_t decayBlocks = static_cast<size_t>(cv::DeepthroatTuning{}.decayMs * cv::kSmpPerMs / cv::kBlock) + 1;
   const size_t glideBlocks = static_cast<size_t>(100 * cv::kSmpPerMs / cv::kBlock);
-  const float rest = cv::GrowlTuning{}.formantSt;
+  const float rest = cv::DeepthroatTuning{}.formantSt;
   const ThroatTrace t = traceThroat(in, potAt(1.0f, 1.0f));
   size_t start = 0;
   while (start < noteEnd && !(t.sweep[start] > 0.0f)) ++start;
@@ -405,8 +405,8 @@ bool checkThroatSilence() {
   const size_t quietFrom = static_cast<size_t>((0.3 + kNoteSec + 0.6) * kRate);
   const Signal hiss = testutil::noise(in.size() - quietFrom, 0.003f);
   std::copy(hiss.begin(), hiss.end(), in.begin() + static_cast<std::ptrdiff_t>(quietFrom));
-  const ThroatTrace t = traceThroat(in, growlAt(1.0f, 0.5f));
-  const float rest = cv::GrowlTuning{}.formantSt;
+  const ThroatTrace t = traceThroat(in, deepthroatAt(1.0f, 0.5f));
+  const float rest = cv::DeepthroatTuning{}.formantSt;
   float sweepMax = 0.0f, offRest = 0.0f;
   for (size_t b = quietFrom / cv::kBlock; b < t.target.size(); ++b) {
     sweepMax = std::fmax(sweepMax, t.sweep[b]);
@@ -426,7 +426,7 @@ bool checkThroatTuning() {
   for (const float sens : {0.0f, 1.0f}) {
     for (const float decay : {cv::kSweepMinDecayMs, cv::kSweepMaxDecayMs}) {
       for (const float drop : {-7.0f, -12.0f, 7.0f}) {
-        cv::GrowlParams g = growlAt(1.0f, 1.0f);
+        cv::DeepthroatParams g = deepthroatAt(1.0f, 1.0f);
         g.tuning.sensitivity = sens;
         g.tuning.decayMs = decay;
         g.tuning.throatDropTop = drop;
@@ -462,10 +462,10 @@ bool checkAlias() {
   const double g = std::pow(10.0, -20.0 / 20.0) / rms(x, 0, kN);
   for (float& v : x) v = static_cast<float>(v * g);
 
-  cv::growl_detail::Fold fold;
-  fold.setTuning(cv::GrowlTuning{});
-  const cv::growl_detail::FoldGains gains = fold.gainsAt(1.0f);
-  for (size_t i = 0; i < total; i += cv::kBlock) fold.run(&x[i], cv::kBlock, gains, cv::growl_detail::FoldGains{0, 0, 0, 0, 0});
+  cv::deepthroat_detail::Fold fold;
+  fold.setTuning(cv::DeepthroatTuning{});
+  const cv::deepthroat_detail::FoldGains gains = fold.gainsAt(1.0f);
+  for (size_t i = 0; i < total; i += cv::kBlock) fold.run(&x[i], cv::kBlock, gains, cv::deepthroat_detail::FoldGains{0, 0, 0, 0, 0});
 
   std::vector<std::complex<double>> spec(kN);
   for (size_t i = 0; i < kN; ++i) spec[i] = x[total - kN + i];
@@ -511,7 +511,7 @@ constexpr uint64_t kFullMixHash = 0x93b01d5392e7a07eull;
 bool checkFullMix() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   Rig rig;
-  const uint64_t h = hashOf(rig.run(in, growlAt(0.80f, 0.65f)));
+  const uint64_t h = hashOf(rig.run(in, deepthroatAt(0.80f, 0.65f)));
   std::printf("NOTE full-mix hash %016llx\n", static_cast<unsigned long long>(h));
   char detail[96];
   std::snprintf(detail, sizeof detail, "output hash %016llx", static_cast<unsigned long long>(h));
@@ -524,8 +524,8 @@ bool checkOwnTracker() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   Rig alone(false);
   Rig behind(true);
-  const Signal own = alone.run(in, growlAt(0.80f, 0.65f));
-  const Signal shared = behind.run(in, growlAt(0.80f, 0.65f));
+  const Signal own = alone.run(in, deepthroatAt(0.80f, 0.65f));
+  const Signal shared = behind.run(in, deepthroatAt(0.80f, 0.65f));
   char detail[96];
   std::snprintf(detail, sizeof detail, "own tracker %016llx, Autotune's tracker %016llx",
                 static_cast<unsigned long long>(hashOf(own)), static_cast<unsigned long long>(hashOf(shared)));
@@ -539,7 +539,7 @@ bool checkOwnTracker() {
 bool checkMixZero() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   Rig rig;
-  std::vector<float> mirror(static_cast<size_t>(cv::growl_detail::kRingLen), 0.0f);
+  std::vector<float> mirror(static_cast<size_t>(cv::deepthroat_detail::kRingLen), 0.0f);
   Signal out(in.size());
   double worst = 0.0;
   size_t compared = 0, blocks = 0;
@@ -547,22 +547,22 @@ bool checkMixZero() {
   float lag = 0.0f;
   bool lagHeld = false;
   for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
-    const cv::GrowlParams g = potAt(1.0f, 0.0f);
-    const float lagBefore = rig.growl->dryLagSamples();
+    const cv::DeepthroatParams g = potAt(1.0f, 0.0f);
+    const float lagBefore = rig.deepthroat->dryLagSamples();
     rig.step(&in[i], &out[i], cv::kBlock, g);
     for (size_t j = 0; j < static_cast<size_t>(cv::kBlock); ++j) mirror[(i + j) % mirror.size()] = in[i + j];
     if (rig.pitch->pitch().period > 0.0f) period = rig.pitch->pitch().period;
-    lag = rig.growl->dryLagSamples();
+    lag = rig.deepthroat->dryLagSamples();
     lagHeld = lag == lagBefore;
     ++blocks;
-    if (i < static_cast<size_t>(kRate) || !lagHeld || rig.growl->wet() != 1.0f) continue;
+    if (i < static_cast<size_t>(kRate) || !lagHeld || rig.deepthroat->wet() != 1.0f) continue;
     for (size_t j = 0; j < static_cast<size_t>(cv::kBlock); ++j) {
-      const float want = cv::readRing<cv::growl_detail::kRingLen>(mirror.data(), static_cast<int>((i + j) % mirror.size()), lag);
+      const float want = cv::readRing<cv::deepthroat_detail::kRingLen>(mirror.data(), static_cast<int>((i + j) % mirror.size()), lag);
       worst = std::fmax(worst, std::fabs(static_cast<double>(out[i + j] - want)));
       ++compared;
     }
   }
-  const float voiceLag = cv::formant_detail::clampLag<cv::growl_detail::kRingLen>(
+  const float voiceLag = cv::formant_detail::clampLag<cv::deepthroat_detail::kRingLen>(
       static_cast<float>(cv::PsolaVoice::kGrainDelay) + cv::PitchTracker::clampPeriod(period), period);
   char detail[128];
   std::snprintf(detail, sizeof detail, "%zu samples in %zu blocks differ by %.2e (1e-6); lag %.2f vs the voice's %.2f", compared,
@@ -574,7 +574,7 @@ bool checkMixZero() {
 // At GROWL 0 the peak is flat and the jitter is 0, and the output is pinned by hash on a sung note at
 // MIX 100 %, 50 % and 0 (the hashes move with the high-pass, the voice and the level trim). The throat
 // sits at rest there, so pulse anchoring shifts nothing.
-bool checkGrowlZero() {
+bool checkDeepthroatZero() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   constexpr uint64_t kWant[] = {0xf5892faad19f3526ull, 0x3c9227a8ea073bd7ull, 0x2c0b07b7e38985e3ull};
   const float mixes[] = {1.0f, 0.5f, 0.0f};
@@ -585,10 +585,10 @@ bool checkGrowlZero() {
     const uint64_t h = hashOf(rig.run(in, potAt(0.0f, mixes[k])));
     std::printf("NOTE GROWL 0 hash MIX %.1f %016llx\n", static_cast<double>(mixes[k]), static_cast<unsigned long long>(h));
     same = same && h == kWant[k];
-    jitter = rig.growl->jitter();
+    jitter = rig.deepthroat->jitter();
   }
-  cv::growl_detail::Fold fold;
-  fold.setTuning(cv::GrowlTuning{});
+  cv::deepthroat_detail::Fold fold;
+  fold.setTuning(cv::DeepthroatTuning{});
   const float peak = fold.gainsAt(0.0f).peak;
   char detail[112];
   std::snprintf(detail, sizeof detail, "3 MIX settings match their hashes: %s; peak gain less 1 %.1f (0), jitter %.1f (0)",
@@ -613,7 +613,7 @@ double toneAmp(const Signal& x, double hz, size_t from, size_t to) {
 bool checkHighPass() {
   const auto fundamentalDb = [](double noteHz, float hpHz) {
     const Signal in = sungNote(noteHz, 3.0, -20.0);
-    cv::GrowlParams g = potAt(0.0f, 1.0f);
+    cv::DeepthroatParams g = potAt(0.0f, 1.0f);
     g.tuning.hpHz = hpHz;
     Rig rig;
     const Signal out = rig.run(in, g);
@@ -687,7 +687,7 @@ bool checkThroatPitch() {
     const size_t onset = in.size();
     note(in, 0.6);
     in.insert(in.end(), static_cast<size_t>(0.3 * kRate), 0.0f);
-    cv::GrowlParams g = growlAt(0.3f, 0.0f);
+    cv::DeepthroatParams g = deepthroatAt(0.3f, 0.0f);
     g.tuning.throatDropTop = dropTop;
     g.tuning.hardTop = 0.0f;
     g.tuning.thirdTop = 0.0f;
@@ -710,31 +710,31 @@ bool checkThroatPitch() {
 }
 
 // The bite peak through the fold with the knee, shelf and makeup set flat: a 2.5 kHz sine comes out +6 dB
-// at DRIVE kGrowlDriveTop (GROWL 100 %), +3 dB at half that and 0 dB at 0, within 0.5 dB, and a sine two
+// at DRIVE kDeepthroatDriveTop (GROWL 100 %), +3 dB at half that and 0 dB at 0, within 0.5 dB, and a sine two
 // octaves off the peak moves less than 1 dB.
 double foldGainDb(double hz, float drive) {
-  cv::GrowlTuning t;
+  cv::DeepthroatTuning t;
   t.lowShelfDb = 0.0f;
   t.driveDb = 0.0f;
   t.snarlTrimDb = 0.0f;
-  cv::growl_detail::Fold fold;
+  cv::deepthroat_detail::Fold fold;
   fold.setTuning(t);
-  const cv::growl_detail::FoldGains gains = fold.gainsAt(drive);
+  const cv::deepthroat_detail::FoldGains gains = fold.gainsAt(drive);
   const size_t total = 4 * kRate / 10;
   Signal x(total);
   for (size_t i = 0; i < total; ++i) x[i] = static_cast<float>(0.05 * std::sin(2.0 * kPi * hz * static_cast<double>(i) / kRate));
   const Signal ref = x;
-  for (size_t i = 0; i < total; i += cv::kBlock) fold.run(&x[i], cv::kBlock, gains, cv::growl_detail::FoldGains{0, 0, 0, 0, 0});
+  for (size_t i = 0; i < total; i += cv::kBlock) fold.run(&x[i], cv::kBlock, gains, cv::deepthroat_detail::FoldGains{0, 0, 0, 0, 0});
   const size_t from = total / 2;
   return 20.0 * std::log10(rms(x, from, total) / rms(ref, from, total));
 }
 
 bool checkPeak() {
-  const double full = foldGainDb(2500.0, cv::kGrowlDriveTop);
-  const double half = foldGainDb(2500.0, 0.5f * cv::kGrowlDriveTop);
+  const double full = foldGainDb(2500.0, cv::kDeepthroatDriveTop);
+  const double half = foldGainDb(2500.0, 0.5f * cv::kDeepthroatDriveTop);
   const double none = foldGainDb(2500.0, 0.0f);
-  const double low = foldGainDb(625.0, cv::kGrowlDriveTop);
-  const double high = foldGainDb(10000.0, cv::kGrowlDriveTop);
+  const double low = foldGainDb(625.0, cv::kDeepthroatDriveTop);
+  const double high = foldGainDb(10000.0, cv::kDeepthroatDriveTop);
   char detail[160];
   std::snprintf(detail, sizeof detail, "2.5 kHz: %+.2f dB at GROWL 100 %% (+10), %+.2f at 50 %% (+5), %+.2f at 0 (0); 625 Hz %+.2f, 10 kHz %+.2f (< 1)",
                 full, half, none, low, high);
@@ -753,15 +753,15 @@ struct BiasRun {
 };
 
 BiasRun biasRun(float biasTop, double amp) {
-  cv::GrowlTuning t;
+  cv::DeepthroatTuning t;
   t.biasTop = biasTop;
-  cv::growl_detail::Fold fold;
+  cv::deepthroat_detail::Fold fold;
   fold.setTuning(t);
-  const cv::growl_detail::FoldGains gains = fold.gainsAt(cv::kGrowlDriveTop);
+  const cv::deepthroat_detail::FoldGains gains = fold.gainsAt(cv::kDeepthroatDriveTop);
   const size_t total = 3 * static_cast<size_t>(kRate);
   Signal x(total);
   for (size_t i = 0; i < total; ++i) x[i] = static_cast<float>(amp * std::sin(2.0 * kPi * 220.0 * static_cast<double>(i) / kRate));
-  for (size_t i = 0; i < total; i += cv::kBlock) fold.run(&x[i], cv::kBlock, gains, cv::growl_detail::FoldGains{0, 0, 0, 0, 0});
+  for (size_t i = 0; i < total; i += cv::kBlock) fold.run(&x[i], cv::kBlock, gains, cv::deepthroat_detail::FoldGains{0, 0, 0, 0, 0});
   const size_t from = total - static_cast<size_t>(kRate);
   double sum = 0.0;
   for (size_t i = from; i < total; ++i) sum += x[i];
@@ -773,11 +773,11 @@ bool checkBias() {
   const BiasRun on = biasRun(0.25f, kAmp);
   const BiasRun off = biasRun(0.0f, kAmp);
   const double rise = 20.0 * std::log10(on.h2 / off.h2);
-  cv::growl_detail::Fold fold;
-  fold.setTuning(cv::GrowlTuning{});
+  cv::deepthroat_detail::Fold fold;
+  fold.setTuning(cv::DeepthroatTuning{});
   const float b0 = fold.gainsAt(0.0f).bias;
-  const float bHalf = fold.gainsAt(0.5f * cv::kGrowlDriveTop).bias;
-  const float bTop = fold.gainsAt(cv::kGrowlDriveTop).bias;
+  const float bHalf = fold.gainsAt(0.5f * cv::kDeepthroatDriveTop).bias;
+  const float bTop = fold.gainsAt(cv::kDeepthroatDriveTop).bias;
 
   const Signal in = sungNote(220.0, 3.0, -20.0);
   Rig rig;
@@ -804,14 +804,14 @@ bool checkJitter() {
   const Signal outA = a.run(in, potAt(1.0f, 1.0f));
   const Signal outB = b.run(in, potAt(1.0f, 1.0f));
   const bool repeats = outA == outB;
-  cv::GrowlParams flat = potAt(1.0f, 1.0f);
+  cv::DeepthroatParams flat = potAt(1.0f, 1.0f);
   flat.tuning.jitterTop = 0.0f;
   Rig c;
   const bool active = c.run(in, flat) != outA;
-  const float jitterTop = a.growl->jitter();
+  const float jitterTop = a.deepthroat->jitter();
   Rig half;
   half.run(in, potAt(0.5f, 1.0f));
-  const float jitterHalf = half.growl->jitter();
+  const float jitterHalf = half.deepthroat->jitter();
 
   Rig watch;
   float lo = 1.0f, hi = 0.0f;
@@ -821,7 +821,7 @@ bool checkJitter() {
   for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
     watch.step(&in[i], &out[i], cv::kBlock, potAt(1.0f, 1.0f));
     if (i < static_cast<size_t>(kRate)) continue;
-    const float depth = watch.growl->periodDepth();
+    const float depth = watch.deepthroat->periodDepth();
     lo = std::fmin(lo, depth);
     hi = std::fmax(hi, depth);
     distinct += depth != last ? 1 : 0;
@@ -849,23 +849,23 @@ bool checkOnsetHolds() {
     in.push_back(static_cast<float>(0.1 * v));
   }
   Rig rig;
-  const cv::GrowlParams g = potAt(1.0f, 1.0f);
+  const cv::DeepthroatParams g = potAt(1.0f, 1.0f);
   Signal out(in.size());
   size_t counted = 0;
   const size_t want = static_cast<size_t>(150 * cv::kSmpPerMs) / cv::kBlock;
   float ratioWorst = 0.0f, rateWorst = 0.0f, lagLo = 1e9f, lagHi = 0.0f, throatLo = 0.0f, throatHi = -99.0f;
   for (size_t i = 0; i + cv::kBlock <= in.size() && counted < want; i += cv::kBlock) {
     rig.step(&in[i], &out[i], cv::kBlock, g);
-    if (rig.growl->wet() == 0.0f) continue;
+    if (rig.deepthroat->wet() == 0.0f) continue;
     ++counted;
     const float period = rig.pitch->pitch().period;
-    ratioWorst = std::fmax(ratioWorst, std::fabs(rig.growl->pitchRatio() - 0.5f));
-    rateWorst = std::fmax(rateWorst, std::fabs(rig.growl->raspRateHz() - 0.5f * static_cast<float>(kRate) / period));
+    ratioWorst = std::fmax(ratioWorst, std::fabs(rig.deepthroat->pitchRatio() - 0.5f));
+    rateWorst = std::fmax(rateWorst, std::fabs(rig.deepthroat->raspRateHz() - 0.5f * static_cast<float>(kRate) / period));
     const float lag = static_cast<float>(cv::PsolaVoice::kGrainDelay) + cv::PitchTracker::clampPeriod(period);
     lagLo = std::fmin(lagLo, lag);
     lagHi = std::fmax(lagHi, lag);
-    throatLo = std::fmin(throatLo, rig.growl->throatSt());
-    throatHi = std::fmax(throatHi, rig.growl->throatSt());
+    throatLo = std::fmin(throatLo, rig.deepthroat->throatSt());
+    throatHi = std::fmax(throatHi, rig.deepthroat->throatSt());
   }
   char detail[176];
   std::snprintf(detail, sizeof detail, "%zu blocks: pitch ratio off 0.5 by %.1e (1e-4), rasp rate off half the pitch by %.3f Hz (0.5), lag spread %.2f samples (0.5), throat %.2f..%.2f st (-12..-5)",
@@ -900,7 +900,7 @@ bool checkPitchShiftAhead() {
   rig.stage.pitchShift.on = true;
   rig.stage.pitchShift.semitones = 12;
   rig.stage.pitchShift.mix = 1.0f;
-  const Signal out = rig.run(in, growlAt(0.0f, 0.0f));
+  const Signal out = rig.run(in, deepthroatAt(0.0f, 0.0f));
   const double stageHz = trackedHz(rig.heard, static_cast<size_t>(kRate));
   const double outHz = trackedHz(out, static_cast<size_t>(kRate));
   const double stageCents = 1200.0 * std::log2(stageHz / 440.0);
@@ -961,7 +961,7 @@ bool checkFormantShiftAhead() {
     rig.stage.formant.on = true;
     rig.stage.formant.shiftSt = shift;
     rig.stage.formant.mix = 1.0f;
-    const Signal out = rig.run(in, growlAt(0.0f, 0.0f));
+    const Signal out = rig.run(in, deepthroatAt(0.0f, 0.0f));
     const size_t from = static_cast<size_t>(kRate), to = out.size();
     return Centroids{centroidHz(rig.heard, from, to), centroidHz(out, from, to)};
   };
@@ -981,16 +981,16 @@ bool checkFormantShiftAhead() {
 Signal runUnisonAhead(const Signal& in, bool unisonOn) {
   auto pitch = std::make_unique<PitchSeries>();
   auto unison = std::make_unique<cv::Unison>();
-  auto growl = std::make_unique<cv::Growl>();
+  auto deepthroat = std::make_unique<cv::Deepthroat>();
   cv::UnisonParams up;
   up.on = unisonOn;
   up.depth = 1.0f;
-  const cv::GrowlParams g = growlAt(0.0f, 0.0f);
+  const cv::DeepthroatParams g = deepthroatAt(0.0f, 0.0f);
   Signal out(in.size());
   for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
     pitch->process(&in[i], &out[i], cv::kBlock, cv::PitchCardParams{}, true);
     if (unisonOn) unison->process(&out[i], &out[i], cv::kBlock, up);
-    growl->process(&out[i], &out[i], cv::kBlock, g, pitch->upstream());
+    deepthroat->process(&out[i], &out[i], cv::kBlock, g, pitch->upstream());
   }
   return out;
 }
@@ -1061,7 +1061,7 @@ bool checkStageLatency() {
   const Signal train = pulseTrain(220.0, 2.5, -20.0);
   Rig tuned;
   tuned.stage.autotune.on = true;
-  tuned.run(train, growlAt(0.0f, 0.0f));
+  tuned.run(train, deepthroatAt(0.0f, 0.0f));
   const long autotuneLag = delayOf(train, tuned.heard, static_cast<size_t>(kRate), static_cast<size_t>(kRate) * 3 / 2, 800, 2200);
   std::vector<float> window(tuned.latency.begin() + kRate / cv::kBlock, tuned.latency.begin() + kRate * 3 / 2 / cv::kBlock);
   std::sort(window.begin(), window.end());
@@ -1077,7 +1077,7 @@ bool checkStageLatency() {
   oct.stage.pitchShift.on = true;
   oct.stage.pitchShift.semitones = 12;
   oct.stage.pitchShift.mix = 1.0f;
-  oct.run(clicks, growlAt(0.0f, 0.0f));
+  oct.run(clicks, deepthroatAt(0.0f, 0.0f));
   double centroid = 0.0;
   for (const size_t t : at) {
     double num = 0.0, den = 0.0;
@@ -1153,7 +1153,7 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
   const Signal note = sungNote(180.0, 1.5, -18.0);
   for (const size_t n : {size_t{1}, size_t{17}, size_t{200}, size_t{4000}}) {
     auto pitch = std::make_unique<PitchSeries>();
-    auto growl = std::make_unique<cv::Growl>();
+    auto deepthroat = std::make_unique<cv::Deepthroat>();
     cv::PitchCardParams pp;
     pp.pitchShift.on = true;
     pp.pitchShift.semitones = 12;
@@ -1162,7 +1162,7 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
     for (size_t i = 0; i < note.size(); i += n) {
       const int m = static_cast<int>(std::min(n, note.size() - i));
       pitch->process(&note[i], &out[i], m, pp, true);
-      growl->process(&out[i], &out[i], m, potAt(1.0f, 0.5f), pitch->upstream());
+      deepthroat->process(&out[i], &out[i], m, potAt(1.0f, 0.5f), pitch->upstream());
     }
     for (const float v : out) {
       bad += std::isfinite(v) ? 0 : 1;
@@ -1176,8 +1176,8 @@ bool checkStagesFinite(const std::vector<Signal>& voices) {
 }
 
 // True when every float of the card's ring is zero.
-bool ringIsZero(const cv::Growl& growl) {
-  for (const float v : growl.ringForTest().data()) {
+bool ringIsZero(const cv::Deepthroat& deepthroat) {
+  for (const float v : deepthroat.ringForTest().data()) {
     if (v != 0.0f) return false;
   }
   return true;
@@ -1186,40 +1186,40 @@ bool ringIsZero(const cv::Growl& growl) {
 // A stopped card clears its ring a slice a call (2 KB at most), and the reset at its switch-on then finds
 // the ring clear and clears nothing. A reset with no rest before it clears the whole ring.
 bool checkRingRest() {
-  using Ring = cv::InputRing<cv::growl_detail::kRingLen>;
+  using Ring = cv::InputRing<cv::deepthroat_detail::kRingLen>;
   const Signal in = sungNote(220.0, 1.0, -20.0);
   Rig rig;
-  rig.run(in, growlAt(0.5f, 0.5f));
-  const bool dirty = !ringIsZero(*rig.growl);
-  const uint32_t start = rig.growl->ringClearedForTest();
+  rig.run(in, deepthroatAt(0.5f, 0.5f));
+  const bool dirty = !ringIsZero(*rig.deepthroat);
+  const uint32_t start = rig.deepthroat->ringClearedForTest();
   int calls = 0;
   uint32_t worstStep = 0;
-  while (rig.growl->ringClearedForTest() - start < static_cast<uint32_t>(cv::growl_detail::kRingLen) && calls < 100) {
-    const uint32_t before = rig.growl->ringClearedForTest();
-    rig.growl->rest();
-    worstStep = std::max(worstStep, rig.growl->ringClearedForTest() - before);
+  while (rig.deepthroat->ringClearedForTest() - start < static_cast<uint32_t>(cv::deepthroat_detail::kRingLen) && calls < 100) {
+    const uint32_t before = rig.deepthroat->ringClearedForTest();
+    rig.deepthroat->rest();
+    worstStep = std::max(worstStep, rig.deepthroat->ringClearedForTest() - before);
     ++calls;
   }
-  const bool restClear = ringIsZero(*rig.growl);
-  const uint32_t beforeReset = rig.growl->ringClearedForTest();
-  rig.growl->reset();
-  const bool resetClear = ringIsZero(*rig.growl) && rig.growl->ringClearedForTest() == beforeReset;
+  const bool restClear = ringIsZero(*rig.deepthroat);
+  const uint32_t beforeReset = rig.deepthroat->ringClearedForTest();
+  rig.deepthroat->reset();
+  const bool resetClear = ringIsZero(*rig.deepthroat) && rig.deepthroat->ringClearedForTest() == beforeReset;
 
   Rig quick;
-  quick.run(in, growlAt(0.5f, 0.5f));
-  quick.growl->rest();
-  quick.growl->reset();
-  const bool quickClear = ringIsZero(*quick.growl);
+  quick.run(in, deepthroatAt(0.5f, 0.5f));
+  quick.deepthroat->rest();
+  quick.deepthroat->reset();
+  const bool quickClear = ringIsZero(*quick.deepthroat);
   Rig bare;
-  bare.run(in, growlAt(0.5f, 0.5f));
-  const uint32_t bareBefore = bare.growl->ringClearedForTest();
-  bare.growl->reset();
-  const bool bareClear = ringIsZero(*bare.growl) &&
-                         bare.growl->ringClearedForTest() - bareBefore == static_cast<uint32_t>(cv::growl_detail::kRingLen);
-  const int want = (cv::growl_detail::kRingLen + Ring::kRestClearFloats - 1) / Ring::kRestClearFloats;
+  bare.run(in, deepthroatAt(0.5f, 0.5f));
+  const uint32_t bareBefore = bare.deepthroat->ringClearedForTest();
+  bare.deepthroat->reset();
+  const bool bareClear = ringIsZero(*bare.deepthroat) &&
+                         bare.deepthroat->ringClearedForTest() - bareBefore == static_cast<uint32_t>(cv::deepthroat_detail::kRingLen);
+  const int want = (cv::deepthroat_detail::kRingLen + Ring::kRestClearFloats - 1) / Ring::kRestClearFloats;
   char detail[160];
   std::snprintf(detail, sizeof detail, "ring %d floats (%d B): clear after %d calls (%d), at most %u B a call (2048), reset after a short rest clears it: %s",
-                cv::growl_detail::kRingLen, cv::growl_detail::kRingLen * 4, calls, want, static_cast<unsigned>(worstStep * 4),
+                cv::deepthroat_detail::kRingLen, cv::deepthroat_detail::kRingLen * 4, calls, want, static_cast<unsigned>(worstStep * 4),
                 quickClear ? "yes" : "no");
   return report("ring rest", dirty && restClear && resetClear && quickClear && bareClear && calls == want && worstStep * 4 <= 2048,
                 detail);
@@ -1232,7 +1232,7 @@ bool checkAutotuneAhead(const std::vector<Signal>& voices, bool whole) {
   const Signal in = sungNote(190.0, 2.5, -20.0);
   Rig rig;
   rig.stage.autotune.on = true;
-  const Signal out = rig.run(in, growlAt(0.0f, 0.0f));
+  const Signal out = rig.run(in, deepthroatAt(0.0f, 0.0f));
   const double stageHz = trackedHz(rig.heard, static_cast<size_t>(kRate));
   const double outHz = trackedHz(out, static_cast<size_t>(kRate));
   const double cents = 1200.0 * std::log2(outHz / (0.5 * stageHz));
@@ -1240,7 +1240,7 @@ bool checkAutotuneAhead(const std::vector<Signal>& voices, bool whole) {
   for (const Signal& clip : voices) {
     Rig r;
     r.stage.autotune.on = true;
-    const Signal o = r.run(clip, potAt(cv::kGrowlDefaultPot, 1.0f));
+    const Signal o = r.run(clip, potAt(cv::kDeepthroatDefaultPot, 1.0f));
     sum += 20.0 * std::log10(rms(o, kPad, o.size()) / rms(r.heard, kPad, r.heard.size()));
   }
   const double level = voices.empty() ? 0.0 : sum / static_cast<double>(voices.size());
@@ -1285,11 +1285,11 @@ bool checkPitchShiftPulses() {
   rig.stage.pitchShift.on = true;
   rig.stage.pitchShift.semitones = 12;
   rig.stage.pitchShift.mix = 1.0f;
-  Signal out = rig.run(in, growlAt(0.0f, 0.0f));
+  Signal out = rig.run(in, deepthroatAt(0.0f, 0.0f));
   out.erase(out.begin(), out.begin() + static_cast<long>(lead));
   rig.heard.erase(rig.heard.begin(), rig.heard.begin() + static_cast<long>(lead));
   in.erase(in.begin(), in.begin() + static_cast<long>(lead));
-  const float lag = rig.growl->dryLagSamples();
+  const float lag = rig.deepthroat->dryLagSamples();
   const size_t from = static_cast<size_t>(kRate) * 3 / 2, to = in.size() - 3000;
   const std::vector<long> src = pulsesOf(rig.heard, from - 4000, to, 70, 0.3f);
   const std::vector<long> got = pulsesOf(out, from, to, 160, 0.3f);
@@ -1335,7 +1335,7 @@ int main() {
   ok &= checkFullMix();
   ok &= checkOwnTracker();
   ok &= checkMixZero();
-  ok &= checkGrowlZero();
+  ok &= checkDeepthroatZero();
   ok &= checkHighPass();
   ok &= checkThroatPitch();
   ok &= checkPeak();
@@ -1350,6 +1350,6 @@ int main() {
   ok &= checkAutotuneAhead(voices, whole);
   ok &= checkStagesFinite(voices);
   ok &= checkRingRest();
-  std::printf("%s growl\n", ok ? "PASS" : "FAIL");
+  std::printf("%s deepthroat\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

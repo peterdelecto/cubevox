@@ -19,7 +19,7 @@ ChainParams::ChainParams() {
   pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;  // until composeSnapshot reads its pot
   pitchCards.formant.on = false;
   mob.on = false;
-  growl.on = false;
+  deepthroat.on = false;
   unison.on = false;
   slapback.on = false;
   distortion.on = false;

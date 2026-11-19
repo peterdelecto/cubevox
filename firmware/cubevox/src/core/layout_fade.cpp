@@ -13,10 +13,10 @@ uint32_t engineBit(Card c) {
 
 // True when the card in slot `s` reads Autotune's tracker: the Formant engine with only Empty slots
 // between it and Autotune, Mob or Deepthroat with Autotune anywhere ahead. The chain walk (runFormant,
-// runMob, the Growl stage) reads it on the same terms, whether the Autotune slot is on or off.
+// runMob, the Deepthroat stage) reads it on the same terms, whether the Autotune slot is on or off.
 bool readsAutotune(const Layout& layout, int s) {
   const Engine e = engineOf(layout.card[static_cast<size_t>(s)]);
-  if (e != Engine::Formant && e != Engine::Mob && e != Engine::Growl) return false;
+  if (e != Engine::Formant && e != Engine::Mob && e != Engine::Deepthroat) return false;
   bool onlyEmpty = true;
   for (int a = s - 1; a >= 0; --a) {
     const Card c = layout.card[static_cast<size_t>(a)];

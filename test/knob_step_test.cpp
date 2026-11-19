@@ -103,7 +103,7 @@ Signal runCard(Card c, const Signal& in, const ChainParams& a, const ChainParams
     case Engine::Mob: return runMob(in, a, b);
     case Engine::Lofi: return runFx<cv::Lofi>(in, a, b, &ChainParams::lofi);
     case Engine::Chatter: return runFx<cv::Chatter>(in, a, b, &ChainParams::chatter);
-    case Engine::Growl:  // the audition cards have no knob-step rows yet
+    case Engine::Deepthroat:  // the audition cards have no knob-step rows yet
     case Engine::Count: break;
   }
   return in;
@@ -548,7 +548,7 @@ int main() {
   bool ok = true;
   for (int i = 0; i < kCardCount; ++i) {
     const Card c = static_cast<Card>(i);
-    if (engineOf(c) == Engine::Growl) continue;
+    if (engineOf(c) == Engine::Deepthroat) continue;
     if (c == Card::Unison) {
       ok &= unisonRows();
       continue;

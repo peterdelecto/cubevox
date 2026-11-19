@@ -250,7 +250,7 @@ class Distortion {
   }
 
  public:
-  // The rail and its parts are public because the Growl card clips with the same knee.
+  // The rail and its parts are public because the Deepthroat card clips with the same knee.
   //
   // One side of the rail. The soft edge is `edge` wide and ends at the limit; the knee starts at
   // `start` = limit - edge, runs for span = 2 edge and ends at `end` = limit + edge, and
