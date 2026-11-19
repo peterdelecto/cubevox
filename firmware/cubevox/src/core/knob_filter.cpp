@@ -45,6 +45,7 @@ void KnobFilter::reseed(int steps) {
   reported_ = snapToEnds(smoothed_);
   step_ = steps > 0 ? steppedPosition(reported_, steps, 0, 0.0f) : 0;
   tracking_ = false;
+  restReads_ = 0;
 }
 
 KnobEvent KnobFilter::restep(int steps) {
@@ -61,32 +62,74 @@ void KnobFilter::restartRest(float norm, uint32_t nowMs) {
 }
 
 // Ends the touch with the mean of the resting reads, which the one-pole would only approach. The
-// mean is where the knob rests, and the value reported from it is snapped to an end.
-KnobEvent KnobFilter::settle() {
+// mean is where the knob rests. A continuous knob reports it snapped to an end, and a stepped knob
+// takes the step under it.
+KnobEvent KnobFilter::settle(int steps) {
   tracking_ = false;
   smoothed_ = restSum_ / static_cast<float>(restReads_);
   rest_ = smoothed_;
+  restReads_ = 0;
+  if (steps > 0) {
+    const int next = steppedPosition(smoothed_, steps, step_);
+    if (next == step_) return KnobEvent::None;
+    step_ = next;
+    return KnobEvent::Moved;
+  }
   const float value = snapToEnds(smoothed_);
   if (value == reported_) return KnobEvent::None;
   reported_ = value;
   return KnobEvent::Moved;
 }
 
-KnobEvent KnobFilter::updateContinuous(float norm, uint32_t nowMs) {
-  if (!tracking_) {
-    if (fabsf(smoothed_ - rest_) <= kKnobMoveThreshold) return KnobEvent::None;
-    tracking_ = true;
+// Reports where the smoothed value has taken the knob during a touch.
+KnobEvent KnobFilter::follow(int steps) {
+  if (steps > 0) {
+    const int next = steppedPosition(smoothed_, steps, step_);
+    if (next == step_) return KnobEvent::None;
+    step_ = next;
+    return KnobEvent::Moved;
+  }
+  if (smoothed_ == reported_) return KnobEvent::None;
+  reported_ = smoothed_;
+  return KnobEvent::Moved;
+}
+
+// Opens a touch when the smoothed value has left where the knob rests by more than the threshold.
+bool KnobFilter::openTouch(float norm, uint32_t nowMs) {
+  if (fabsf(smoothed_ - rest_) <= kKnobMoveThreshold) {
+    keepStill(norm, nowMs);
+    return false;
+  }
+  tracking_ = true;
+  restartRest(norm, nowMs);
+  return true;
+}
+
+// Between touches, a knob that stays inside the rest band for kKnobReanchorMs rests at the mean of
+// those reads. The reported value and the step stay as they are.
+void KnobFilter::keepStill(float norm, uint32_t nowMs) {
+  if (restReads_ == 0 || fabsf(norm - restAnchor_) > kKnobRestBand) {
     restartRest(norm, nowMs);
+    return;
+  }
+  restSum_ += norm;
+  ++restReads_;
+  if (nowMs - restSinceMs_ < kKnobReanchorMs) return;
+  rest_ = restSum_ / static_cast<float>(restReads_);
+  restReads_ = 0;
+}
+
+KnobEvent KnobFilter::updateTouch(float norm, int steps, uint32_t nowMs) {
+  if (!tracking_) {
+    if (!openTouch(norm, nowMs)) return KnobEvent::None;
   } else if (fabsf(norm - restAnchor_) > kKnobRestBand) {
     restartRest(norm, nowMs);
   } else {
     restSum_ += norm;
     ++restReads_;
-    if (nowMs - restSinceMs_ >= kKnobRestMs) return settle();
+    if (nowMs - restSinceMs_ >= kKnobRestMs) return settle(steps);
   }
-  if (smoothed_ == reported_) return KnobEvent::None;
-  reported_ = smoothed_;
-  return KnobEvent::Moved;
+  return follow(steps);
 }
 
 KnobEvent KnobFilter::update(float norm, int steps, uint32_t nowMs) {
@@ -101,11 +144,7 @@ KnobEvent KnobFilter::update(float norm, int steps, uint32_t nowMs) {
     reseed(steps);
     return KnobEvent::Reseeded;
   }
-  if (steps == 0) return updateContinuous(norm, nowMs);
-  const int next = steppedPosition(smoothed_, steps, step_);
-  if (next == step_) return KnobEvent::None;
-  step_ = next;
-  return KnobEvent::Moved;
+  return updateTouch(norm, steps, nowMs);
 }
 
 void KnobBank::setSteps(const std::array<int, kPotCount>& steps) {

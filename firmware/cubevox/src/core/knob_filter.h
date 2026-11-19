@@ -21,6 +21,10 @@ constexpr float kKnobMoveThreshold = 0.005f;
 constexpr float kKnobRestBand = 0.005f;
 constexpr uint32_t kKnobRestMs = 200;
 
+// With no touch open, a knob that stays still this long takes the mean of those reads as where it
+// rests, so a nudge under the touch threshold is forgotten instead of being completed by noise.
+constexpr uint32_t kKnobReanchorMs = 1000;
+
 // A resting value this close to an end reads as that end (1 % of travel).
 constexpr float kKnobEndSnap = 0.01f;
 
@@ -42,11 +46,13 @@ enum class KnobEvent : uint8_t {
 };
 
 // Smooths one pot and reports when it moved. `steps` is the knob's step count, 0 for a
-// continuous knob. A continuous knob waits for a touch, then reports every change of its smoothed
-// value until it rests, and then reports once more with the mean of its resting reads. A resting
-// value within kKnobEndSnap of an end is that end, so a knob at its stop reads exactly 0 or 1. A
-// touch is travel from where the knob rests, not from the snapped value, so a knob resting inside
-// the snap stays silent.
+// continuous knob. Every knob waits for a touch, then reports every change of its smoothed value
+// (a stepped knob, every change of step) until it rests, and then reports once more from the mean
+// of its resting reads. Outside a touch the value is frozen, so a knob left alone never changes.
+// A resting value within kKnobEndSnap of an end is that end, so a knob at its stop reads exactly 0
+// or 1. A touch is travel from where the knob rests, not from the snapped value, so a knob resting
+// inside the snap stays silent. Where the knob rests follows its reads every kKnobReanchorMs, so a
+// turn slower than about 0.5 % of travel per second does not register until it speeds up.
 class KnobFilter {
  public:
   // `nowMs` times the rest that ends a touch.
@@ -62,16 +68,19 @@ class KnobFilter {
 
  private:
   void reseed(int steps);
-  KnobEvent updateContinuous(float norm, uint32_t nowMs);
+  KnobEvent updateTouch(float norm, int steps, uint32_t nowMs);
+  bool openTouch(float norm, uint32_t nowMs);
+  void keepStill(float norm, uint32_t nowMs);
   void restartRest(float norm, uint32_t nowMs);
-  KnobEvent settle();
+  KnobEvent follow(int steps);
+  KnobEvent settle(int steps);
 
   float smoothed_ = 0.0f;
   float rest_ = 0.0f;        // where the knob rests, unsnapped; a touch is travel from here
   float reported_ = 0.0f;    // value at the last Moved event
-  float restAnchor_ = 0.0f;  // raw read that opened the current rest window
-  float restSum_ = 0.0f;     // raw reads inside the rest window
-  int restReads_ = 0;
+  float restAnchor_ = 0.0f;  // raw read that opened the current still window
+  float restSum_ = 0.0f;     // raw reads inside the still window
+  int restReads_ = 0;        // 0 when no window is open
   uint32_t restSinceMs_ = 0;
   int step_ = 0;
   int stepsSeeded_ = 0;    // step count step_ was seeded for; 0 for a continuous knob
