@@ -3,6 +3,7 @@
 #include <array>
 
 #include "board/adc_setup.h"
+#include "board/fault.h"
 #include "board/pins.h"
 #include "board/serial_link.h"
 #include "board/slots.h"
@@ -27,10 +28,11 @@ constexpr uint32_t kMuxSettleUs = 500;
 // ~20 mA through U101's input clamp into the dead rail. Selects stay low until this passes.
 constexpr uint32_t kMuxSelectHoldMs = 1100;
 
-// The longest sample window (hardware spec item 10): 810.5 cycles and 12.5 to convert, about
-// 82 us at the 10 MHz ADC clock. A conversion still running after kConversionTimeoutUs is dropped.
-constexpr uint32_t kSampleTime = ADC_SAMPLETIME_810CYCLES_5;
-constexpr uint32_t kConversionTimeoutUs = 1000;
+// The pot ADC runs kAdcDefault (core/adc_mode.h): the longest sample window (hardware spec item 10),
+// 810.5 cycles and 12.5 to convert, about 82 us at the 10 MHz ADC clock. A conversion still running
+// after gConversionTimeoutUs is dropped.
+AdcSettings gAdcSettings = kAdcDefault;
+uint32_t gConversionTimeoutUs = adcTimeoutUs(kAdcDefault);
 constexpr uint32_t kDropReportMs = 1000;  // at most one dropped-sample line this often
 
 constexpr int kMuxSelectBits = 4;
@@ -97,7 +99,7 @@ void startConversion(uint32_t nowMs) {
 
 void readConversion(uint32_t nowMs) {
   if (!__HAL_ADC_GET_FLAG(&gAdc, ADC_FLAG_EOC)) {
-    if (micros() - gStepAtUs >= kConversionTimeoutUs) dropSample(nowMs, "timed out");
+    if (micros() - gStepAtUs >= gConversionTimeoutUs) dropSample(nowMs, "timed out");
     return;
   }
   const uint32_t counts = HAL_ADC_GetValue(&gAdc);
@@ -160,7 +162,7 @@ void controlsInit(bool warmStart) {
     LL_GPIO_SetPinSpeed(pins::portOf(pin), pins::maskOf(pin), LL_GPIO_SPEED_FREQ_LOW);
   }
   pinMode(pins::kPotMuxOut, INPUT_ANALOG);
-  gAdcError = adcSetup(gAdc, ADC3, pins::kPotMuxAdcChannel, kSampleTime, false);
+  gAdcError = adcSetup(gAdc, ADC3, pins::kPotMuxAdcChannel, gAdcSettings, false);
   for (int s = 0; s < kSlotCount; ++s) {
     pinMode(kSlots[s].togglePin, INPUT);  // pull-up is on the board
     gToggles[s].reset(readToggleOn(s));
@@ -214,13 +216,13 @@ noise::PotStats controlsTakePotNoise(int muxChannel) {
 
 namespace {
 
-// Points ADC3's one regular rank at `channel` with the pot scan's sample time. The ADC is disabled
+// Points ADC3's one regular rank at `channel` with the active sample time. The ADC is disabled
 // (HAL_ADC_Stop), which the HAL needs before it opens the VREFINT path.
 bool configureChannel(uint32_t channel) {
   ADC_ChannelConfTypeDef ch = {};
   ch.Channel = channel;
   ch.Rank = ADC_REGULAR_RANK_1;
-  ch.SamplingTime = kSampleTime;
+  ch.SamplingTime = adcHalSampleTime(gAdcSettings.sample);
   ch.SingleDiff = ADC_SINGLE_ENDED;
   ch.OffsetNumber = ADC_OFFSET_NONE;
   return HAL_ADC_ConfigChannel(&gAdc, &ch) == HAL_OK;
@@ -231,16 +233,22 @@ bool convertOnce(uint16_t& out) {
   if (HAL_ADC_Start(&gAdc) != HAL_OK) return false;
   const uint32_t startUs = micros();
   while (!__HAL_ADC_GET_FLAG(&gAdc, ADC_FLAG_EOC)) {
-    if (micros() - startUs >= kConversionTimeoutUs) return false;
+    if (micros() - startUs >= gConversionTimeoutUs) return false;
   }
   out = static_cast<uint16_t>(HAL_ADC_GetValue(&gAdc));
   return true;
 }
 
+// A slow adc_mode preset stretches the burst past the watchdog period, so the burst kicks it.
+constexpr int kTraceKickEvery = 16;
+
 bool traceBurst(uint16_t* out, uint32_t& us) {
   const uint32_t beginUs = micros();
   bool ok = true;
-  for (int i = 0; ok && i < kTraceReads; ++i) ok = convertOnce(out[i]);
+  for (int i = 0; ok && i < kTraceReads; ++i) {
+    ok = convertOnce(out[i]);
+    if (i % kTraceKickEvery == 0) faultWatchdogKick();
+  }
   us = micros() - beginUs;
   return ok;
 }
@@ -265,6 +273,21 @@ const char* controlsTrace(int muxChannel, uint16_t* out, uint32_t& us) {
   gScan = Scan::Select;  // the scan takes its next step with a fresh select and settle
   if (!restored) return "ADC3 channel restore failed";
   return ok ? nullptr : "ADC3 conversion failed";
+}
+
+const char* controlsSetAdc(const AdcSettings& settings) {
+  if (gAdcError != nullptr) return "ADC3 is not set up";
+  // A read in flight finishes before the stop, so the stop never cuts a conversion.
+  if (gScan == Scan::Read) {
+    const uint32_t startUs = micros();
+    while (!__HAL_ADC_GET_FLAG(&gAdc, ADC_FLAG_EOC) && micros() - startUs < gConversionTimeoutUs) {
+    }
+  }
+  gAdcSettings = settings;
+  gConversionTimeoutUs = adcTimeoutUs(settings);
+  gScan = Scan::Select;  // the next read is a fresh select, settle and conversion
+  gAdcError = adcReconfigure(gAdc, pins::kPotMuxAdcChannel, settings);
+  return gAdcError;
 }
 
 bool controlsToggleOn(int slot) { return gToggles[slot].level(); }

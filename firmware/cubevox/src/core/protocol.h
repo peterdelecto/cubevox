@@ -88,7 +88,7 @@ struct Request {
   BenchOp op = BenchOp::Report;  // Bench only
   int benchSlot = 0;             // Bench only; the slot_off, slot_on, set_knob, burn and pot_trace target, 1 to kMaxBenchSlot (pot_trace also 0)
   int benchKnob = 0;             // Bench only; set_knob, 1 to kMaxBenchKnob
-  int benchValue = 0;            // Bench only; set_knob, 0 to kMaxBenchKnobValue percent of travel
+  int benchValue = 0;            // Bench only; set_knob, 0 to kMaxBenchKnobValue percent of travel; adc_mode, the preset 0 to kAdcModeCount - 1
   int benchCycles = 0;           // Bench only; burn, 0 to kMaxBenchBurnCycles
   int benchBlocks = 0;           // Bench only; burn, 1 to kMaxBenchBurnBlocks, 0 when the request left it out
   MenuRow benchRow = MenuRow::Slot3;  // Bench only; menu_click

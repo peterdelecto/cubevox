@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "board/build_kind.h"
+#include "core/adc_mode.h"
 #include "core/layout.h"
 #include "core/noise_tally.h"
 #include "core/panel.h"
@@ -61,8 +62,15 @@ constexpr int kTraceVrefint = -1;  // the muxChannel that selects ADC3's VREFINT
 // Stops the pot scan, parks the mux on `muxChannel` (or selects VREFINT for kTraceVrefint), waits the
 // mux settle time, then stores kTraceReads raw counts into `out` and the burst's length in `us`.
 // Restores the pot channel and restarts the scan step. Returns an error text, or null. Blocks the
-// main loop for about 0.35 s. Call from the main loop.
+// main loop for kTraceReads reads (about 0.35 s in the default mode, longer with oversampling) and
+// kicks the watchdog while it runs. Call from the main loop.
 const char* controlsTrace(int muxChannel, uint16_t* out, uint32_t& us);
+
+// Applies `settings` (oversampling ratio and sample time) to ADC3 between pot reads. A conversion in
+// flight finishes first, then the ADC is stopped and reconfigured, the conversion timeout becomes
+// twice the new read time (at least 1000 us), and the scan resumes from its select step. Returns an
+// error text, or null. A failure leaves the panel unread. Call from the main loop.
+const char* controlsSetAdc(const AdcSettings& settings);
 
 // Debounced toggle state; true = on (throw to GND).
 bool controlsToggleOn(int slot);

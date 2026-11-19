@@ -43,7 +43,7 @@ RELEASE_OPS = QUERY_OPS | SERVICE_OPS                  # what a release image li
 ARG_OPS = {"slot_off", "slot_on", "set_knob", "menu_click"}        # ops with arguments and no letter of their own
 FLAG_OPS = {"bypass", "cleanup_eq", "fail_restart"}  # each call flips a forced state; no letter of their own
 MENU_ROWS = ("slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq")  # the rows menu_click takes
-DRILL_OPS ={"stream_fault", "fail_audio_start", "burn", "noise", "pot_trace"}  # drills and reads with no letter of their own
+DRILL_OPS ={"stream_fault", "fail_audio_start", "burn", "noise", "pot_trace", "adc_mode"}  # drills and reads with no letter of their own
 ALL_OPS = set(LETTER_OPS.values()) | ARG_OPS | FLAG_OPS | DRILL_OPS | SERVICE_OPS  # the bench build lists these
 
 _ids = itertools.count(1)
@@ -62,7 +62,8 @@ def op_line(op, slot=None, req_id=None, knob=None, value=None, cycles=None, bloc
 spread and the input level gathered since the previous call, then clears them, so one call starts a
 window and the next reads it. pot_trace takes a slot (1 to 8) and a knob (1 upper, 2 lower) and prints
 4096 back-to-back raw reads of that pot as "[trace]" lines; slot 0 reads the ADC's VREFINT channel
-instead and ignores the knob."""
+instead and ignores the knob. adc_mode takes only a value, the preset 0 to 8 of the pot ADC's
+oversampling ratio and sample time (0 is the release setup); the box prints one "[adc]" line."""
     req = {"id": req_id if req_id is not None else next_id(), "cmd": "bench", "op": op}
     if slot is not None:
         req["slot"] = slot

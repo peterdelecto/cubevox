@@ -39,6 +39,7 @@ int main() {
   checkRestartRule();
   checkLoadRule();
   checkNoise();
+  checkAdcMode();
   checkScreenDim();
   checkSplash();
   checkBootDecide();
