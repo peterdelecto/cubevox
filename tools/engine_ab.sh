@@ -51,7 +51,7 @@ CASES=(
   "unison|--on 1 --depth 0.5"
   "slapback|--slap 0.5"
   "distortion|--drive 0.5 --tone 0.5"
-  "growl|--growl 0.5 --gdrive 0.5"
+  "deepthroat|--growl 0.5 --gdrive 0.5"
   "gate|--gate -40"
   "lofi|--lofi 0.5 --lofi-tone 0.5"
   "chatter|--amount 0.5 --length 200"
