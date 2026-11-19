@@ -1,0 +1,32 @@
+cubevox bring-up, board 1, 2026-11-13-0309
+PASS  flash bench image: build.sh VARIANT=bench + flash.sh
+PASS  USB enumeration: /dev/cu.usbmodem327C395234341
+NOTE  image: bench
+NOTE  reset cause: software pin
+PASS  fault record: none
+PASS  silicon revision: rev V (0x2003), dev 0x450
+NOTE  ROM bootloader ID at 0x1FF1E7FE: 0x92
+PASS  crystal start-up (PLL on HSE): HSE 25 MHz
+PASS  core clock: 480 MHz
+PASS  USB clock: 48000000 Hz from PLL1Q
+PASS  SAI kernel clock: 49152008 Hz (+0.2 ppm)
+PASS  pin decode: [boot] pins XSMT C5 MUTE_N B5 SAI E2 E3 E4 E5 E6 OLED B10 B11
+PASS  caches and FPU: on, on, on
+PASS  audio init: [boot] audio running, SAI1 48 kHz
+PASS  OLED: found at 0x3C
+PASS  audio block rate (48 kHz SAI): 750.0 blocks/s against 750 blocks/s (+0.00 %)
+PASS  late blocks and overruns: 0 late, 0 overruns in 21263 blocks
+PASS  flash release image: build.sh + flash.sh VARIANT=release
+PASS  release image build: hello build "release"
+DRILL 01 PASS    Overload: burn 641058 cycles a block (100.2 %) in slot 4 (crowd) on a chain averaging 10.2 %, worst 10.5 %; slowest card by its own mean slot 7 (lofi); step 49 ms after the burn, limit 120 ms; held slot 4 (crowd), want slot 4 (crowd) alone; 1 steps in 0.5 s, want 1; never muted; the OVERLOAD row is not read [measured: 49 ms to the step]
+DRILL 02 PASS    Overload ends: the card came back 1.99 s after it went, want 2 s ± 0.5 s; the row is not read [measured: 1.99 s to return]
+DRILL 03 PASS    One late block: burn 640000 cycles for one block: 1 late, 0 steps, want 1 and 0; the tick is not heard [measured: 1 late blocks]
+DRILL 04 PASS    Save under load: 20 record_save 0.5 s apart under a burn of 446918 cycles a block, mean block 80.0 %: 0 late, 0 steps, want 0 and 0 [measured: 0 late blocks]
+DRILL 05 PASS    Overload stays: 6 steps in 60 s, the port stayed up [measured: holds 2.0, 4.0, 8.0, 16.0, 16.0 s]
+DRILL 06 PASS    Overload outside the cards: burn 704000 cycles a block (110.0 %) in no slot for 20 s: every takeable card out 0.36 s after the burn, 26 steps; every card back 14.2 s after burn 0; the port stayed up [measured: all out after 0.36 s, all back after 14.2 s]
+DRILL 07 PASS    A3: [boot] start: warm, first block 21 ms, first snapshot 82 ms, relay 87 ms after setup() began; code A3; host saw status unmuted 0.84 s after the port dropped, USB enumeration included [measured: setup() to relay 87 ms]
+DRILL 08 PASS    W1: port dropped 2.3 s after spin, want 2 s; [boot] start: warm, first block 21 ms, first snapshot 82 ms, relay 87 ms after setup() began; code W1; host saw status unmuted 0.84 s after the port dropped, USB enumeration included [measured: setup() to relay 87 ms, the watchdog after 2.3 s]
+DRILL 09 PASS    C1: [boot] start: warm, first block 21 ms, first snapshot 82 ms, relay 87 ms after setup() began; code C1; host saw status unmuted 0.84 s after the port dropped, USB enumeration included; DIAG.TXT newest boot entry #391 'C1 bus pc=0x802A9DC lr=0x802C0EF cfsr=0x8200 bfar=0xDEADBEE0' [measured: setup() to relay 87 ms]
+DRILL 10 PASS    C1 repeated: 5 restarts, each warm with C1 and the same layout, never update mode [measured: setup() to relay 87 ms; setup() to relay 87 ms; setup() to relay 87 ms; setup() to relay 87 ms; setup() to relay 87 ms]
+DRILL 11 PASS    A4: [boot] start: warm, first block 21 ms, first snapshot 82 ms, relay 87 ms after setup() began; code A4; host saw status unmuted 0.85 s after the port dropped, USB enumeration included [measured: setup() to relay 87 ms]
+DRILL 12 PASS    Bad update: the new image faulted at 3 starts (want 3), then update mode; DIAG.TXT reason BootFailed, fault bus pc=0x802A9DC lr=0x802C0EF cfsr=0x8200 hfsr=0x0 bfar=0xDEADBEE0 mmfar=0xDEADBEE0; status boot_fails at each start [0, 1, 2]; the bench image then restarted the box (0.8 s) [measured: 3 starts]

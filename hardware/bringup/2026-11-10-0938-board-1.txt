@@ -1,0 +1,23 @@
+cubevox bring-up, board 1, 2026-11-10-0938
+PASS  flash bench image: build.sh VARIANT=bench + flash.sh
+PASS  USB enumeration: /dev/cu.usbmodem327C395234341
+NOTE  image: bench
+NOTE  reset cause: software pin
+PASS  fault record: none
+PASS  silicon revision: rev V (0x2003), dev 0x450
+NOTE  ROM bootloader ID at 0x1FF1E7FE: 0x92
+PASS  crystal start-up (PLL on HSE): HSE 25 MHz
+PASS  core clock: 480 MHz
+PASS  USB clock: 48000000 Hz from PLL1Q
+PASS  SAI kernel clock: 49152008 Hz (+0.2 ppm)
+PASS  pin decode: [boot] pins XSMT C5 MUTE_N B5 SAI E2 E3 E4 E5 E6 OLED B10 B11
+PASS  caches and FPU: on, on, on
+PASS  audio init: [boot] audio running, SAI1 48 kHz
+PASS  OLED: found at 0x3C
+PASS  audio block rate (48 kHz SAI): 750.0 blocks/s against 750 blocks/s (+0.01 %)
+PASS  late blocks and overruns: 0 late, 0 overruns in 21537 blocks
+PASS  stream faults past the budget reset the box: 3 restarts, then '[ERROR] audio: another fault inside a minute of three restarts; resetting'; unmuted 5.9 s after the reset, want 5 to 10 s; DIAG.TXT: #155 boot after a software reset, #154 audio 'A1 repeated stream faults', below it 3 'stream restarted'
+PASS  a fault after the minute restarts plainly: a fault 62 s after the first restarted the stream; restarts 4
+PASS  a failed restart resets the box: '[ERROR] audio: SAI DMA start refused (bench fail_restart); resetting'; unmuted 5.9 s after the reset, want 5 to 10 s; DIAG.TXT: #164 boot after a software reset, #163 audio 'A2 stream restart failed'
+PASS  flash release image: build.sh + flash.sh VARIANT=release
+PASS  release image build: hello build "release"
