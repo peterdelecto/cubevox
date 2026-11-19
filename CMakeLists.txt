@@ -194,6 +194,7 @@ add_executable(firmware_test
                test/firmware/core_load.cpp
                test/firmware/core_noise.cpp
                test/firmware/core_panel_test.cpp
+               test/firmware/core_pot_log.cpp
                test/firmware/core_protocol.cpp
                test/firmware/core_protocol_fuzz.cpp
                test/firmware/core_record.cpp

@@ -393,6 +393,13 @@ bool checkBenchArgs(Fields& f, char* err, size_t errSize) {
     }
     if (!inBenchRange(f.req.benchValue, 0, kAdcModeCount - 1, "value", err, errSize)) return false;
   }
+  if (opTakesOnOff(f.req.op)) {
+    if (!f.hasValue) {
+      snprintf(err, errSize, "missing value");
+      return false;
+    }
+    if (!inBenchRange(f.req.benchValue, 0, 1, "value", err, errSize)) return false;
+  }
   if (opTakesRow(f.req.op)) {
     if (!f.hasRow) {
       snprintf(err, errSize, "missing row");

@@ -563,6 +563,22 @@ std::string allOps(bool benchBuild) {
   return out + "]";
 }
 
+void checkPotLogOp() {
+  protocol::Request r;
+  std::string err;
+  const BenchOp op = BenchOp::PotLog;
+  check(opClass(op) == OpClass::Bench && !opAllowed(op, false) && opAllowed(op, true) && opTakesOnOff(op) &&
+            !opTakesPreset(op) && !opTakesSlot(op) && !opTakesKnob(op) && !opTakesPotKnob(op) && !opTakesCycles(op) &&
+            !opTakesRow(op),
+        "ops: pot_log is a bench op taking a value only");
+  const std::string log = "{\"id\":4,\"cmd\":\"bench\",\"op\":\"pot_log\"";
+  check(parses((log + ",\"value\":0}").c_str(), r, err) && r.benchValue == 0, "pot_log: 0 stops");
+  check(parses((log + ",\"value\":1}").c_str(), r, err) && r.benchValue == 1, "pot_log: 1 starts");
+  check(!parses((log + ",\"value\":2}").c_str(), r, err) && err == "value must be 0 to 1", "pot_log: value 2 is refused");
+  check(!parses((log + ",\"value\":-1}").c_str(), r, err) && err == "value must be 0 to 1", "pot_log: value -1 is refused");
+  check(!parses((log + "}").c_str(), r, err) && err == "missing value", "pot_log: the value is required");
+}
+
 void checkAdcModeOp() {
   protocol::Request r;
   std::string err;
@@ -595,6 +611,7 @@ void checkOpTable() {
                              (opTakesKnob(op) ? ",\"knob\":2,\"value\":40" : "") +
                              (opTakesPotKnob(op) ? ",\"knob\":2" : "") +
                              (opTakesPreset(op) ? ",\"value\":3" : "") +
+                             (opTakesOnOff(op) ? ",\"value\":1" : "") +
                              (opTakesCycles(op) ? ",\"cycles\":1000" : "") +
                              (opTakesRow(op) ? ",\"row\":\"slot3\"" : "") + "}";
     check(parses(line.c_str(), r, err, true) && r.cmd == protocol::Command::Bench && r.op == op, "ops: every op round-trips in a bench build");
@@ -607,8 +624,9 @@ void checkOpTable() {
               (inRelease || err == std::string("op not in this build: ") + opName(op)),
           "ops: release build parse follows the class");
   }
-  check(kBenchOpCount == 36, "ops: thirty-six ops");
+  check(kBenchOpCount == 37, "ops: thirty-seven ops");
   checkAdcModeOp();
+  checkPotLogOp();
   check(opClass(BenchOp::PotTrace) == OpClass::Bench && !opAllowed(BenchOp::PotTrace, false) &&
             opAllowed(BenchOp::PotTrace, true) && opTakesSlot(BenchOp::PotTrace) && opTakesPotKnob(BenchOp::PotTrace) &&
             !opTakesKnob(BenchOp::PotTrace) && !opTakesCycles(BenchOp::PotTrace) && !opTakesRow(BenchOp::PotTrace) &&

@@ -10,6 +10,7 @@
 #include "core/debounce.h"
 #include "core/knob_filter.h"
 #include "core/noise_tally.h"
+#include "core/pot_log.h"
 #include "core/registry.h"
 #include "core/timing.h"
 
@@ -52,6 +53,14 @@ ToggleFlip gFlip;  // the last debounced flip not yet taken; slot -1 for none
 #if CUBEVOX_BENCH
 std::array<float, kPotCount> gRaw;  // last unfiltered read per mux channel
 std::array<noise::PotTally, kPotCount> gNoise;  // raw ADC reads per mux channel since the last take
+
+// pot_log. gPotRound holds this round's raw counts by pot number minus one (potNumber(), the
+// silkscreen POT01..POT16), not by mux channel. The scan visits mux channels 0..15 in order, so a
+// round starts with channel 0 and ends with channel kPotCount - 1.
+bool gPotLogOn = false;
+bool gPotRoundOpen = false;  // the round began at channel 0 after the log went on
+std::array<int16_t, kPotCount> gPotRound;
+PotLogTotals gPotLogTotals;
 #endif
 
 // One pot's turn: select its mux channel, start the conversion once the mux has settled, read it.
@@ -60,6 +69,35 @@ Scan gScan = Scan::Select;
 bool gMuxReady = false;  // kMuxSelectHoldMs has passed since power-on
 uint8_t gScanChannel = 0;
 uint32_t gStepAtUs = 0;
+
+#if CUBEVOX_BENCH
+// Queues the finished round as one line. A line the serial queue cannot take is dropped whole and
+// counted; the round number still advances, so the host sees the gap.
+void emitPotRound() {
+  char line[potlog::kMaxLineBytes];
+  const size_t n = potlog::formatLine(line, sizeof line, gPotLogTotals.rounds, micros(), gPotRound);
+  const uint32_t droppedBefore = serialDropped();
+  serialOut().write(reinterpret_cast<const uint8_t*>(line), n);
+  if (serialDropped() != droppedBefore) ++gPotLogTotals.dropped;
+  ++gPotLogTotals.rounds;
+  gPotRoundOpen = false;
+}
+
+// Stores the read (or kDroppedRead) of the scan's current channel; the round's last channel emits.
+void logPotRead(int16_t counts) {
+  if (!gPotLogOn) return;
+  if (gScanChannel == 0) {
+    gPotRound.fill(potlog::kDroppedRead);
+    gPotRoundOpen = true;
+  }
+  const int pot = potNumber(gScanChannel);
+  if (!gPotRoundOpen || pot < 1) return;
+  gPotRound[static_cast<size_t>(pot - 1)] = counts;
+  if (gScanChannel == kPotCount - 1) emitPotRound();
+}
+#else
+inline void logPotRead(int16_t) {}
+#endif
 
 void selectChannel(uint8_t channel) {
   for (int bit = 0; bit < kMuxSelectBits; ++bit) digitalWrite(kMuxSelectPins[bit], (channel >> bit) & 1);
@@ -84,6 +122,7 @@ void dropSample(uint32_t nowMs, const char* why) {
     serialOut().print(gDropped);
     serialOut().println(" since boot");
   }
+  logPotRead(potlog::kDroppedRead);
   nextChannel();
 }
 
@@ -108,6 +147,7 @@ void readConversion(uint32_t nowMs) {
   gRaw[gScanChannel] = position;
   gNoise[gScanChannel].add(counts);
 #endif
+  logPotRead(static_cast<int16_t>(counts));
   const PotOwner owner = potOwner(gScanChannel);
   gKnobs.update(gScanChannel, position, LastMoved{owner.slot, owner.knobB}, nowMs);
   nextChannel();
@@ -289,6 +329,18 @@ const char* controlsSetAdc(const AdcSettings& settings) {
   gAdcError = adcReconfigure(gAdc, pins::kPotMuxAdcChannel, settings);
   return gAdcError;
 }
+
+PotLogTotals controlsSetPotLog(bool on) {
+  if (on) {
+    gPotLogTotals = PotLogTotals{};
+    gPotLogTotals.readUs = adcReadTimeUs(gAdcSettings);
+    gPotRoundOpen = false;  // the first line is the first round that starts after this call
+  }
+  gPotLogOn = on;
+  return gPotLogTotals;
+}
+
+bool controlsPotLogOn() { return gPotLogOn; }
 
 bool controlsToggleOn(int slot) { return gToggles[slot].level(); }
 #endif
