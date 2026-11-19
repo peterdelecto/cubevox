@@ -61,7 +61,31 @@ def op_table_failures():
         failed.append(f"query ops differ: C++ {sorted(queries)}, bench_ops.py {sorted(bench_ops.QUERY_OPS)}")
     if services != bench_ops.SERVICE_OPS:
         failed.append(f"service ops differ: C++ {sorted(services)}, bench_ops.py {sorted(bench_ops.SERVICE_OPS)}")
+    with open(TABLE) as f:
+        names_block = re.search(r"kRowNames\s*=\s*\{\{(.*?)\}\}", f.read(), re.S)
+    row_names = tuple(re.findall(r'"(\w+)"', names_block.group(1))) if names_block else ()
+    if row_names != bench_ops.MENU_ROWS:
+        failed.append(f"menu_click rows differ: C++ {row_names}, bench_ops.py {bench_ops.MENU_ROWS}")
+    failed += slot_row_failures()
     return failed, len(rows)
+
+
+def slot_row_failures():
+    """bench_ops.py's SLOT_ROWS against kSwapCards of core/layout.cpp, the cards each SLOT row cycles."""
+    with open(os.path.join(SRC, "core", "registry.cpp")) as f:
+        ids = dict(re.findall(r'\{Card::(\w+),\s*"(\w+)"', f.read()))
+    with open(os.path.join(SRC, "core", "layout.cpp")) as f:
+        table = re.search(r"kSwapCards\s*=\s*\{\{(.*?)\n\}\};", f.read(), re.S)
+    if not table:
+        return ["layout.cpp: no kSwapCards table to read"]
+    cycles = []
+    for count, cards in re.findall(r"\{(\d+),\s*\{([^}]*)\}", table.group(1)):
+        names = re.findall(r"Card::(\w+)", cards)[:int(count)]
+        cycles.append(tuple(ids.get(n, n) for n in names))
+    have = [cards for _, cards in bench_ops.SLOT_ROWS.values()]
+    if sorted(cycles) != sorted(have):
+        return [f"SLOT row cards differ: C++ {cycles}, bench_ops.py {have}"]
+    return []
 
 
 def constant_failures():

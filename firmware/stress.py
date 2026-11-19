@@ -2,8 +2,9 @@
 """Autonomous CPU stress run for a cubevox box on a clip bench image. Nobody touches the panel.
 
 For each layout the script puts the layout on the box with CLEANUP EQ set to STRONG, its heaviest setting
-(set_layout carries settings.cleanup_eq "strong"; the shipped default is off, where the stage's bucket reads
-near zero and its gate would measure nothing), forces every slot on (bench all_on), plays
+(the shipped default is off, where the stage's bucket reads near zero and its gate would measure nothing).
+It clicks the menu's rows to get there (bench op menu_click, through bench_ops.reach_layout), so the box
+holds only a layout Adam can set. Then it forces every slot on (bench all_on), plays
 Adam's clip through the chain and measures the per-slot and per-block cycle counters in two passes.
 Pass 1 pins every knob at its top and reads the counters after --seconds. Pass 2 hands the knobs back
 to the panel and sweeps SEMITONES (Octave's upper knob), SHIFT (Formant's upper knob), Formant MIX
@@ -34,16 +35,16 @@ Gates (each named in the output when it fails, exit 1 if any fails):
 Each card's slot is held to its own row. A slot that runs a tracker adds the tracker row: Autotune's slot,
 a Formant or Apraxia slot that does not sit directly behind Autotune, and a Mob or Deepthroat slot with no
 Autotune ahead of it.
-A layout the box refuses is a result row ("refused: <reason>") and is not measured.
+A layout the menu's rows cannot reach stops that layout with an error naming the slot and the card.
 
 --dry-run prints the layouts, the CLEANUP EQ setting step, the sweeps, the toggle flips and the fixed-stage
 flips planned for each, with the time they take, and opens no port.
 
 Layouts, by name: default, crowd (Crowd in Unison's slot), chasm (the reverb slot runs Chasm),
-crowd-chasm, octave-alone (the default with Autotune's slot empty), formant (Formant in Octave's slot),
-formant-alone (Formant with Autotune's slot empty), chatter (Chatter in Gate's slot), lofi (Lo-fi in Gate's
-slot), apraxia (Apraxia in Octave's slot), throat (Deepthroat in Distortion's slot) and heaviest (Input gate, Formant, Unison and
-Crowd, Gate, Distortion, Chatter and the default reverb, with the reverb on Chasm) and costliest (the
+crowd-chasm, pitch-shift-autotune-off (the default with Autotune's slot switched off by slot_off, the case
+Adam makes with the bypass toggle), formant (Formant in Octave's slot), formant-shift-autotune-off (Formant
+with Autotune's slot switched off), chatter (Chatter in Gate's slot), lofi (Lo-fi in Gate's
+slot), apraxia (Apraxia in Octave's slot), throat (Deepthroat in Distortion's slot) and costliest (the
 default with Apraxia, Mob, Deepthroat and Lo-fi swapped in, the dearest card of each SLOT row). The saved layout and CLEANUP EQ setting are read first and put back at the end,
 together with slots_live,
 knobs_live, clip off and the reverb engine, even when the run fails.
@@ -101,8 +102,8 @@ SETTLE_S = 1.5       # the 50 ms fade out and in of a layout change, and the eng
 REPLY_WAIT_S = 5.0
 PORT_WAIT_S = 30.0
 TAIL_LINES = 20
-LAYOUT_NAMES = ("default", "crowd", "chasm", "crowd-chasm", "octave-alone", "formant", "formant-alone",
-                "chatter", "lofi", "apraxia", "throat", "heaviest", "costliest")
+LAYOUT_NAMES = ("default", "crowd", "chasm", "crowd-chasm", "pitch-shift-autotune-off", "formant",
+                "formant-shift-autotune-off", "chatter", "lofi", "apraxia", "throat", "costliest")
 PORT_ERRORS = (cubevox_port.PortError, cubevox_port.PortGone)
 
 # Card id to the costs.h row that bounds it.
@@ -117,7 +118,7 @@ TRACKER_ROW = "kTracker"
 FORMANT_CARDS = ("formant", "formant_follow")  # Formant and Apraxia play one voice
 READERS = ("crowd", "growl")  # cards that read Autotune's tracker when one sits ahead and run their own otherwise
 NEEDED_OPS = ("slots_live", "all_on", "slot_off", "knobs_live", "pin_knobs", "set_knob", "reset_peaks", "stats",
-              "clip", "chasm", *(lever[0] for lever in FIXED_LEVERS))
+              "clip", "chasm", "menu_click", *(lever[0] for lever in FIXED_LEVERS))
 # The fixed path's rows: CLEANUP EQ is read from its bucket, and the three add to kFixed.
 FIXED_PARTS = ("kCleanupEq", "kSoftCeiling", "kBypassMix")
 FIXED_ROW = "kFixed"
@@ -190,7 +191,7 @@ def default_layout():
 
 
 def layout_table():
-    """{name: (card ids, reverb slot runs Chasm)} for the layouts."""
+    """{name: (card ids, reverb slot runs Chasm, slots switched off)} for the layouts. The slots are 0-based."""
     base = default_layout()
     if "unison" not in base:
         raise StressError("the default layout has no unison slot for the crowd layout to replace")
@@ -200,26 +201,23 @@ def layout_table():
         raise StressError("the default layout has no gate slot for the chatter and lofi layouts to replace")
     if "distortion" not in base:
         raise StressError("the default layout has no distortion slot for the throat layout to replace")
-    reverbs = [c for c in base if c.startswith("reverb_")]
-    if not reverbs:
-        raise StressError("the default layout has no reverb slot for the heaviest layout to keep")
     crowd = ["crowd" if c == "unison" else c for c in base]
-    # Octave and Formant alone leave the stage's tracker idle, so their rows show without Autotune's.
-    octave_alone = ["empty" if c == "autotune" else c for c in base]
     formant = ["formant" if c == "octave" else c for c in base]
-    formant_alone = ["formant" if c == "octave" else ("empty" if c == "autotune" else c) for c in base]
     chatter = ["bloom" if c == "gate" else c for c in base]
     lofi = ["lofi" if c == "gate" else c for c in base]
     apraxia = ["formant_follow" if c == "octave" else c for c in base]
     throat = ["growl" if c == "distortion" else c for c in base]
-    heaviest = ["input_gate", "formant", "unison", "crowd", "gate", "distortion", "bloom", reverbs[0]]
+    # The pitch layouts with Autotune's slot switched off: its engine still runs for the tracker.
+    autotune_off = (base.index("autotune"),)
     # The costliest worst block the menu's SLOT rows can build: every swappable slot on its dearest card.
     swaps = {"octave": "formant_follow", "unison": "crowd", "distortion": "growl", "gate": "lofi"}
     costliest = [swaps.get(c, c) for c in base]
-    return {"costliest": (costliest, False),"default": (base, False), "crowd": (crowd, False), "chasm": (base, True), "crowd-chasm": (crowd, True),
-            "octave-alone": (octave_alone, False), "formant": (formant, False), "formant-alone": (formant_alone, False),
-            "chatter": (chatter, False), "lofi": (lofi, False), "apraxia": (apraxia, False), "throat": (throat, False),
-            "heaviest": (heaviest, True)}
+    return {"costliest": (costliest, False, ()), "default": (base, False, ()), "crowd": (crowd, False, ()),
+            "chasm": (base, True, ()), "crowd-chasm": (crowd, True, ()),
+            "pitch-shift-autotune-off": (base, False, autotune_off), "formant": (formant, False, ()),
+            "formant-shift-autotune-off": (formant, False, autotune_off),
+            "chatter": (chatter, False, ()), "lofi": (lofi, False, ()), "apraxia": (apraxia, False, ()),
+            "throat": (throat, False, ())}
 
 
 def slot_bounds(slots, chasm, rows):
@@ -378,7 +376,7 @@ class Box:
                 self.flip_lever(op)
 
     def get_layout(self):
-        """(name, slots, CLEANUP EQ setting word) of the box's saved state."""
+        """(slots, CLEANUP EQ setting word) of the box's saved state."""
         reply = self.ask("get_layout")
         layout = reply.get("layout")
         if reply.get("ok") is not True or not isinstance(layout, dict) or "slots" not in layout:
@@ -387,15 +385,17 @@ class Box:
         cleanup_eq = settings.get("cleanup_eq") if isinstance(settings, dict) else None
         if cleanup_eq not in CLEANUP_EQ_WORDS:
             raise StressError(f"get_layout: no cleanup_eq setting in the reply: {str(reply)[:160]}")
-        return layout["name"], layout["slots"], cleanup_eq
+        return layout["slots"], cleanup_eq
 
-    def set_layout(self, name, slots, cleanup_eq):
-        """Puts the layout and the CLEANUP EQ setting on the box. None on success, else the box's reason for refusing."""
-        reply = self.ask("set_layout", name=name, slots=slots, settings={"cleanup_eq": cleanup_eq})
-        if reply.get("ok") is True:
+    def reach_layout(self, slots, cleanup_eq):
+        """Clicks the menu's rows until the box holds the layout and the CLEANUP EQ setting. Raises StressError
+        for a layout the rows cannot reach."""
+        try:
+            clicks = bench_ops.reach_layout(self.link, slots, cleanup_eq, REPLY_WAIT_S, self.note)
+        except bench_ops.ReachError as e:
+            raise StressError(str(e)) from e
+        if clicks:
             self.wait(SETTLE_S)
-            return None
-        return str(reply.get("error", reply))
 
 
 def open_box(port, wait_s):
@@ -504,10 +504,13 @@ def pass_two(box, slots):
     return later
 
 
-def measure_run(box, slots, seconds):
-    """One run: pass 1 at the top, pass 2 swept. Returns the run's numbers."""
+def measure_run(box, slots, seconds, off=()):
+    """One run: pass 1 at the top, pass 2 swept. Returns the run's numbers. The slots in `off` (0-based)
+    are switched off after every slot is forced on."""
     box.bench_ok("slots_live")
     box.bench_ok("all_on")
+    for slot in off:
+        box.bench_ok("slot_off", slot=slot + 1)
     box.set_clip(True)
     box.bench_ok("knobs_live")
     box.bench_ok("pin_knobs")
@@ -559,19 +562,17 @@ def aggregate(runs):
     }
 
 
-def run_layout(box, name, slots, chasm, runs, seconds):
-    """A result dict for one layout. 'refused' or 'error' replaces the numbers when it applies."""
-    result = {"name": name, "slots": slots, "chasm": chasm}
+def run_layout(box, name, slots, chasm, off, runs, seconds):
+    """A result dict for one layout. 'error' replaces the numbers when it applies. `off` lists the slots
+    switched off for the run."""
+    result = {"name": name, "slots": slots, "chasm": chasm, "off": off}
     done = []
     try:
-        refusal = box.set_layout(f"stress {name}", slots, STRESS_CLEANUP_EQ)
-        if refusal:
-            result["refused"] = refusal
-            return result
+        box.reach_layout(slots, STRESS_CLEANUP_EQ)
         box.set_chasm(chasm)
         for n in range(1, runs + 1):
             say(f"{name}: run {n} of {runs}")
-            done.append(measure_run(box, slots, seconds))
+            done.append(measure_run(box, slots, seconds, off))
     except (StressError, *PORT_ERRORS) as e:
         result["error"] = str(e)
         if isinstance(e, PORT_ERRORS):
@@ -646,9 +647,6 @@ def summary_lines(results):
     for r in results:
         title = f"{r['name']} ({' '.join(r['slots'])}{', reverb on Chasm' if r['chasm'] else ''})"
         out.append(title)
-        if "refused" in r:
-            out.append(f"  refused: {r['refused']}")
-            continue
         if "error" in r:
             out.append(f"  error: {r['error']}")
         if "agg" not in r:
@@ -667,9 +665,6 @@ def report_lines(results, header):
         out.append("")
         out.append(f"Cards, slot 1 to 8: {', '.join(r['slots'])}{'; the reverb slot runs Chasm' if r['chasm'] else ''}.")
         out.append("")
-        if "refused" in r:
-            out += [f"refused: {r['refused']}", ""]
-            continue
         if "error" in r:
             out += [f"error: {r['error']}", ""]
         if "agg" not in r:
@@ -746,7 +741,7 @@ def preflight(box):
     return hello
 
 
-def restore(port, box, name, slots, cleanup_eq):
+def restore(port, box, slots, cleanup_eq):
     """Puts the box back as it was and returns the steps that failed. A lost port gets one reopen."""
     try:
         box.ask("hello")
@@ -768,7 +763,7 @@ def restore(port, box, name, slots, cleanup_eq):
         ("fixed-stage flags", box.clear_levers),
         ("clip off", lambda: box.set_clip(False)),
         ("reverb engine", lambda: restore_chasm(box)),
-        ("saved layout and CLEANUP EQ", lambda: restore_layout(box, name, slots, cleanup_eq)),
+        ("saved layout and CLEANUP EQ", lambda: restore_layout(box, slots, cleanup_eq)),
     ]
     for label, step in steps:
         try:
@@ -787,20 +782,19 @@ def restore_chasm(box):
     box.set_chasm(box.start_chasm)
 
 
-def restore_layout(box, name, slots, cleanup_eq):
-    if name is None:
+def restore_layout(box, slots, cleanup_eq):
+    if slots is None:
         return
-    if box.get_layout() == (name, slots, cleanup_eq):
-        return
-    refusal = box.set_layout(name, slots, cleanup_eq)
-    if refusal:
-        raise StressError(f"the box refused the saved layout: {refusal}")
+    box.reach_layout(slots, cleanup_eq)
 
 
-def plan_lines(name, slots, chasm, runs, seconds, rows):
+def plan_lines(name, slots, chasm, off, runs, seconds, rows):
     """What one layout's runs do, as text."""
     out = [f"{name} ({' '.join(slots)}{', reverb on Chasm' if chasm else ''}), {runs} run(s) of "
            f"{plan_seconds(slots, seconds):.0f} s"]
+    out.append("  reach: menu_click on the SLOT rows and CLEANUP EQ, from the box's saved layout")
+    for slot in off:
+        out.append(f"  switched off: slot {slot + 1} {slots[slot]} (slot_off, after all_on)")
     bounds, trackers = slot_bounds(slots, chasm, rows)
     for i, (card, bound) in enumerate(zip(slots, bounds)):
         if bound is not None:
@@ -827,8 +821,8 @@ def dry_run(wanted, runs, seconds):
         print(f"[ERROR] {e}", file=sys.stderr)
         return 1
     for name in wanted:
-        slots, chasm = table[name]
-        print("\n".join(plan_lines(name, slots, chasm, runs, seconds, rows)))
+        slots, chasm, off = table[name]
+        print("\n".join(plan_lines(name, slots, chasm, off, runs, seconds, rows)))
     return 0
 
 
@@ -852,7 +846,7 @@ def main():
     if a.dry_run:
         return dry_run(wanted, a.runs, a.seconds)
 
-    box = start_name = start_slots = start_cleanup_eq = hello = None
+    box = start_slots = start_cleanup_eq = hello = None
     results, failed_restore, code = [], [], 1
     try:
         rows = read_rows()
@@ -861,11 +855,11 @@ def main():
             flash(a.clip, a.port)
         box = open_box(a.port, PORT_WAIT_S)
         hello = preflight(box)
-        start_name, start_slots, start_cleanup_eq = box.get_layout()
-        say(f"box fw {hello.get('fw')}, saved layout {start_name!r}: {' '.join(start_slots)}, CLEANUP EQ {start_cleanup_eq}")
+        start_slots, start_cleanup_eq = box.get_layout()
+        say(f"box fw {hello.get('fw')}, saved layout {' '.join(start_slots)}, CLEANUP EQ {start_cleanup_eq}")
         for name in wanted:
-            slots, chasm = table[name]
-            result = run_layout(box, name, slots, chasm, a.runs, a.seconds)
+            slots, chasm, off = table[name]
+            result = run_layout(box, name, slots, chasm, off, a.runs, a.seconds)
             if "agg" in result:
                 judge(result, rows)
             results.append(result)
@@ -880,7 +874,7 @@ def main():
         print("[ERROR] interrupted", file=sys.stderr)
     finally:
         if box is not None and box.armed:
-            failed_restore = restore(a.port, box, start_name, start_slots, start_cleanup_eq)
+            failed_restore = restore(a.port, box, start_slots, start_cleanup_eq)
         for step in failed_restore:
             print(f"[ERROR] restore failed: {step}", file=sys.stderr)
         if box is not None:
@@ -892,11 +886,8 @@ def main():
         return 1
 
     gate_out, failed = gate_lines(results)
-    refused = [r["name"] for r in results if "refused" in r]
     errors = [r["name"] for r in results if "error" in r]
     out = summary_lines(results) + gate_out
-    if refused:
-        out.append(f"refused, not measured: {', '.join(refused)}")
     if errors:
         out.append(f"stopped early: {', '.join(errors)}")
     if box is not None and box.alerts:

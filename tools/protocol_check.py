@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Checks the cubevox serial protocol against a box on USB (spec 2026-10-12-serial-protocol-design.md).
 
-Runs hello, get_layout, a valid set_layout, three invalid ones, status, a malformed and an overlong
+Runs hello, get_layout, a set_layout that must get unknown cmd, status, a malformed and an overlong
 line, the bench op checks, a stray-bytes check, and then resets the box to see that the layout
-survived. The layout it found is put back at the end. Prints PASS or FAIL per check and exits
+survived. A bench build changes the layout with one SLOT 7 click (bench op menu_click); a release
+build has no way to change it. The layout it found is put back at the end. Prints PASS or FAIL per check and exits
 non-zero on any FAIL.
 
 The checks follow the build hello reports. A bench build runs a query op and the reset check
 (bench spin) and checks the argument errors of slot_on, set_knob and burn. A release build must refuse
-bench fault, record_erase, stop_audio, stream_fault, fail_restart, fail_audio_start, burn, slot_on, all_on, set_knob and
-knobs_live with "op not in this build", and has no reset check. Both builds must ignore raw bytes outside a line.
+bench fault, record_erase, stop_audio, stream_fault, fail_restart, fail_audio_start, burn, slot_on, all_on, set_knob,
+knobs_live and menu_click with "op not in this build", and has no reset check. Both builds must ignore raw bytes outside a line.
 
 The port handling comes from firmware/cubevox_port.py and the bench requests from
 firmware/bench_ops.py. With several cu.usbmodem* ports, name one with --port.
@@ -49,10 +50,10 @@ class Link(cubevox_port.Link):
     def ask(self, cmd, **fields):
         return super().ask(cmd, REPLY_WAIT_S, self.text.append, **fields)
 
-    def bench(self, op, slot=None, wait=REPLY_WAIT_S, knob=None, value=None, cycles=None, blocks=None):
+    def bench(self, op, slot=None, wait=REPLY_WAIT_S, knob=None, value=None, cycles=None, blocks=None, row=None):
         """Sends a bench op through bench_ops.py and returns its reply."""
         rid = self.take_id()
-        self.send_line(bench_ops.op_line(op, slot, rid, knob, value, cycles, blocks))
+        self.send_line(bench_ops.op_line(op, slot, rid, knob, value, cycles, blocks, row))
         return self.read_json(rid, wait)
 
     def drain(self, quiet=0.3):
@@ -108,8 +109,8 @@ def check_hello(link, rep):
         for c in cards)
     rep.check("hello: every card has group, cost and knob descriptors", knobs_ok)
     layout = hello.get("layout", {})
-    rep.check("hello: layout has a name and 8 known slot ids",
-              isinstance(layout.get("name"), str) and len(layout.get("slots", [])) == SLOTS
+    rep.check("hello: layout has 8 known slot ids and no name",
+              "name" not in layout and len(layout.get("slots", [])) == SLOTS
               and all(s in ids for s in layout["slots"]), str(layout))
     return hello
 
@@ -136,49 +137,23 @@ def check_status(link, rep, label):
     return st
 
 
-def check_set_valid(link, rep, orig):
-    """Reverses the slot order (same cards, so the cost sums stay put) under a new name."""
-    slots = list(reversed(orig["slots"]))
-    reply = link.ask("set_layout", name="protocol_check", slots=slots)
-    rep.check("set_layout valid: ok", ok_reply(reply), str(reply))
+def check_set_layout_gone(link, rep, current):
+    """The retired set_layout command is an unknown cmd, and it changes nothing."""
+    r = link.ask("set_layout", name="x", slots=current["slots"])
+    rep.check("set_layout: unknown cmd", err_reply(r, 'unknown cmd "set_layout"'), str(r))
     got = link.ask("get_layout")
-    rep.check("set_layout valid: get_layout returns the new layout",
-              ok_reply(got) and got["layout"] == {"name": "protocol_check", "slots": slots}, str(got)[:160])
-    return {"name": "protocol_check", "slots": slots}
+    rep.check("set_layout: the layout stayed unchanged", ok_reply(got) and got["layout"] == current, str(got)[:160])
 
 
-def check_set_invalid(link, rep, hello, current):
-    ids = [c["id"] for c in hello["cards"]]
-    reverbs = [c["id"] for c in hello["cards"] if c.get("group") == "reverb"]
-    pool = [i for i in ids if i != "empty"]
-    slots = list(current["slots"])
-
-    bad = slots[:2] + ["no_such_card"] + slots[3:]
-    r = link.ask("set_layout", name="x", slots=bad)
-    rep.check("set_layout unknown id: error naming the card and slot", err_reply(r, 'unknown card "no_such_card" in slot 3'), str(r))
-
-    if len(reverbs) >= 2:
-        two = ["empty"] * SLOTS
-        two[0], two[1] = reverbs[0], reverbs[1]
-        r = link.ask("set_layout", name="x", slots=two)
-        rep.check("set_layout two reverbs: error", err_reply(r, "two reverb"), str(r))
-    else:
-        rep.check("set_layout two reverbs: error", False, "hello lists fewer than two reverb cards")
-
-    twice = ["empty"] * SLOTS
-    twice[0] = twice[5] = pool[0]
-    r = link.ask("set_layout", name="x", slots=twice)
-    rep.check("set_layout duplicate card: error", err_reply(r, "same card twice"), str(r))
-
-    r = link.ask("set_layout", name="x", slots=slots[:3])
-    rep.check("set_layout short slots: error", err_reply(r, "8 card ids"), str(r))
-
-    for label, name in (("empty", ""), ("32 characters", "n" * 32), ("non-ASCII", "café")):
-        r = link.ask("set_layout", name=name, slots=slots)
-        rep.check(f"set_layout name {label}: error", err_reply(r, "printable ASCII"), str(r))
-
+def check_menu_click(link, rep, orig):
+    """A bench build: one SLOT 7 click changes slot 7, and get_layout shows it. Returns the layout the box holds."""
+    r = link.bench("menu_click", row="slot7")
+    rep.check("menu_click slot7: ok", ok_reply(r), str(r))
     got = link.ask("get_layout")
-    rep.check("set_layout invalid: the layout stayed unchanged", ok_reply(got) and got["layout"] == current, str(got)[:160])
+    layout = got.get("layout") if ok_reply(got) else None
+    changed = isinstance(layout, dict) and layout.get("slots") != orig["slots"] and "name" not in layout
+    rep.check("menu_click slot7: get_layout shows another slot 7 card", changed, str(got)[:160])
+    return layout if isinstance(layout, dict) else orig
 
 
 def check_bad_lines(link, rep):
@@ -236,9 +211,13 @@ def check_bench_ops(link, rep, build):
         rep.check("bench burn blocks 0: error", err_reply(r, "blocks must be 1 to 1000"), str(r))
         r = link.bench("burn", 9, cycles=1000)
         rep.check("bench burn slot 9: error", err_reply(r, "slot must be 1 to 8"), str(r))
+        r = link.bench("menu_click")
+        rep.check("bench menu_click without a row: error", err_reply(r, "missing row"), str(r))
+        r = link.bench("menu_click", row="slot5")
+        rep.check("bench menu_click row slot5: error", err_reply(r, "row must be one of"), str(r))
     else:
         for op in ("fault", "record_erase", "stop_audio", "stream_fault", "fail_restart", "fail_audio_start",
-                   "burn", "slot_on", "all_on", "set_knob", "knobs_live"):
+                   "burn", "slot_on", "all_on", "set_knob", "knobs_live", "menu_click"):
             r = link.bench(op)
             rep.check(f"release bench {op}: refused", err_reply(r, f"op not in this build: {op}"), str(r))
     r = link.ask("status")
@@ -313,11 +292,19 @@ def check_survives_reset(link, rep, expected):
     return link
 
 
-def restore(link, rep, orig):
+def restore(link, rep, orig, build):
+    """Puts the layout found back. Only a bench build changed it; SLOT 7 has three cards, so three clicks come round."""
+    if build != "bench":
+        return
     st = link.ask("status")
     before = st["seq"] if status_ok(st) else 0
-    r = link.ask("set_layout", name=orig["name"], slots=orig["slots"])
-    rep.check("restore: original layout set", ok_reply(r), str(r))
+    got = link.ask("get_layout")
+    for _ in range(3):
+        if ok_reply(got) and got["layout"] == orig:
+            break
+        link.bench("menu_click", row="slot7")
+        got = link.ask("get_layout")
+    rep.check("restore: original layout back", ok_reply(got) and got["layout"] == orig, str(got)[:160])
     wait_saved(link, rep, before, "restore")
 
 
@@ -331,14 +318,15 @@ def run(link, rep, no_reset):
 
     st = link.ask("status")
     before = st["seq"] if status_ok(st) else 0
-    new = check_set_valid(link, rep, orig)
-    check_set_invalid(link, rep, hello, new)
+    build = hello.get("build")
+    new = check_menu_click(link, rep, orig) if build == "bench" else orig
+    check_set_layout_gone(link, rep, new)
     check_status(link, rep, "after applies")
     check_bad_lines(link, rep)
-    build = hello.get("build")
     check_bench_ops(link, rep, build)
 
-    wait_saved(link, rep, before, "set_layout")
+    if build == "bench":
+        wait_saved(link, rep, before, "menu_click")
     check_stray_bytes(link, rep)  # after the save, so a changed seq can only come from the bytes
     if build != "bench":
         print("SKIP reset check: a release build has no bench spin op", flush=True)
@@ -346,7 +334,7 @@ def run(link, rep, no_reset):
         link = check_survives_reset(link, rep, new)
         if link is None:
             return
-    restore(link, rep, orig)
+    restore(link, rep, orig, build)
     check_status(link, rep, "end")
     link.close()
 
