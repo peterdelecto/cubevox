@@ -14,6 +14,10 @@
 // leaving it restores the box. Returns an error text, or null on success.
 const char* benchPanelRun(BenchOp op);
 
+// The noise op: one line per pot and one for the input, gathered since the previous call (or boot).
+// Clears the tallies.
+void benchNoiseRun();
+
 // Call every loop pass after controlsPoll(); prints moved pots and toggle edges.
 void benchPanelPoll(uint32_t nowMs);
 

@@ -43,7 +43,7 @@ RELEASE_OPS = QUERY_OPS | SERVICE_OPS                  # what a release image li
 ARG_OPS = {"slot_off", "slot_on", "set_knob", "menu_click"}        # ops with arguments and no letter of their own
 FLAG_OPS = {"bypass", "cleanup_eq", "fail_restart"}  # each call flips a forced state; no letter of their own
 MENU_ROWS = ("slot3", "slot4", "slot6", "slot7", "slot8", "cleanup_eq")  # the rows menu_click takes
-DRILL_OPS ={"stream_fault", "fail_audio_start", "burn"}               # drills with no letter of their own
+DRILL_OPS ={"stream_fault", "fail_audio_start", "burn", "noise"}      # drills and reads with no letter of their own
 ALL_OPS = set(LETTER_OPS.values()) | ARG_OPS | FLAG_OPS | DRILL_OPS | SERVICE_OPS  # the bench build lists these
 
 _ids = itertools.count(1)
@@ -58,7 +58,9 @@ def op_line(op, slot=None, req_id=None, knob=None, value=None, cycles=None, bloc
     set_knob takes a slot, a knob (1 upper, 2 lower) and a value in whole percent of travel; burn takes
     the cycles spun inside each chain block (0 is off) and, optionally, how many blocks it lasts and the
     slot whose card it belongs to (it then spins only while that card runs). menu_click takes a row, one
-    of MENU_ROWS, and clicks it as the MENU would."""
+    of MENU_ROWS, and clicks it as the MENU would. noise takes nothing: each call prints the resting pot
+spread and the input level gathered since the previous call, then clears them, so one call starts a
+window and the next reads it."""
     req = {"id": req_id if req_id is not None else next_id(), "cmd": "bench", "op": op}
     if slot is not None:
         req["slot"] = slot

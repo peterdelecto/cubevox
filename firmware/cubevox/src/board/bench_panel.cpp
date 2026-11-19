@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 
+#include "board/audio.h"
 #include "board/controls.h"
 #include "board/serial_link.h"
 #include "board/slots.h"
@@ -79,6 +80,37 @@ void panelDump() {
   }
 }
 
+void printNoisePot(int channel) {
+  const noise::PotStats s = controlsTakePotNoise(channel);
+  serialOut().print("[noise] ");
+  printPotId(channel);
+  serialOut().print("n ");
+  serialOut().print(s.reads);
+  serialOut().print(" min ");
+  serialOut().print(s.min, 1);
+  serialOut().print(" max ");
+  serialOut().print(s.max, 1);
+  serialOut().print(" mean ");
+  serialOut().print(s.mean, 1);
+  serialOut().print(" rms ");
+  serialOut().print(s.rms, 2);
+  serialOut().println(" lsb");
+}
+
+void printNoiseInput() {
+  const noise::InputStats s = audioTakeInputNoise();
+  serialOut().print("[noise] input peak ");
+  serialOut().print(s.peakDbfs, 1);
+  serialOut().print(" dBFS rms ");
+  serialOut().print(s.rmsDbfs, 1);
+  serialOut().print(" dBFS blocks ");
+  serialOut().print(s.blocks);
+  serialOut().print(' ');
+  serialOut().print(s.seconds, 2);
+  serialOut().print(" s clipped ");
+  serialOut().println(s.clipped ? "yes" : "no");
+}
+
 void panelEnd() {
   gOledPattern = false;
   gMuteHeld = false;
@@ -123,6 +155,11 @@ void showOledPattern() {
 }
 
 }  // namespace
+
+void benchNoiseRun() {
+  for (int ch = 0; ch < kPotCount; ++ch) printNoisePot(ch);
+  printNoiseInput();
+}
 
 const char* benchPanelRun(BenchOp op) {
   if (op == BenchOp::PanelTest) {
