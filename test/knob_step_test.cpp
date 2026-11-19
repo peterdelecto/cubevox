@@ -151,6 +151,11 @@ std::vector<Step> stepsFor(Card c, int knob) {
       for (int tenth = 0; tenth < 10; ++tenth) s.push_back({0.1f * static_cast<float>(tenth), 0.1f * static_cast<float>(tenth) + kContinuousStep});
     } else {
       for (float p : {0.2f, 0.5f, 0.8f}) s.push_back({p, p + kContinuousStep});
+      // Echo's Time law is log, so a touch moves the delay by a fixed ratio; the ends and the quarters
+      // are stepped too.
+      if (c == Card::Slapback && knob == 0) {
+        for (float p : {0.0f, 0.25f, 0.75f, 1.0f - kContinuousStep}) s.push_back({p, p + kContinuousStep});
+      }
     }
     if (c == Card::Chatter) s.push_back({1.0f - kContinuousStep, 1.0f});
     // The Spring card's knobs also move the whole travel in one step each way, as a fast turn would.

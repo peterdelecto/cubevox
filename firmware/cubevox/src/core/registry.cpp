@@ -29,7 +29,7 @@ constexpr KnobDesc kInputThreshold = {"Threshold", KnobKind::Continuous, 0, cv::
 constexpr KnobDesc kInputDecay = {"Decay", KnobKind::Continuous, 0, cv::kInputGateDecayMinMs,
                                   cv::kInputGateDecayMaxMs, "ms", Curve::Log};
 constexpr KnobDesc kSlapbackTime = {"Time", KnobKind::Continuous, 0, cv::Slapback::kTimeMinMs,
-                                    cv::Slapback::kTimeMaxMs, "ms"};
+                                    cv::Slapback::kTimeMaxMs, "ms", Curve::Log};
 constexpr KnobDesc kDecay = {"Decay", KnobKind::Continuous, 0, cv::kGateDecayMinMs, cv::kGateDecayMaxMs, "ms",
                              Curve::Log};
 constexpr KnobDesc kResponse = {"Response", KnobKind::Continuous, 0, cv::AutotuneVoice::kMinResponseMs,

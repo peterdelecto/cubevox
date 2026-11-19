@@ -15,8 +15,8 @@
 // together. The dry voice passes at unity at every Amount; the trim scales the echo alone. Repeats
 // land on the tuned feedback at Amount 25 % and grow as sqrt(Amount), capped at kFeedbackMax.
 //
-// A knob touch on Time glides the delay with a 50 ms time constant, so the repeat bends in pitch
-// while it moves.
+// A knob touch on Time glides the delay with a 75 ms time constant on the log of the delay, so a
+// touch bends the repeat by the same ratio at any Time.
 
 namespace cv {
 
@@ -37,8 +37,9 @@ struct SlapbackParams {
 class Slapback {
  public:
   // The Time knob's range. The registry and the tests read it from here.
-  static constexpr float kTimeMinMs = 60.0f;
-  static constexpr float kTimeMaxMs = 250.0f;
+  // The registry gives the knob a log law, so equal travel is an equal ratio of time.
+  static constexpr float kTimeMinMs = 30.0f;
+  static constexpr float kTimeMaxMs = 500.0f;
 
   // The ranges the engine clamps the other tuning values to.
   static constexpr float kCutoffMinHz = 500.0f;
@@ -63,7 +64,7 @@ class Slapback {
 
  private:
   static constexpr float kFeedbackRefAmount = 0.25f;  // Amount where the tuned feedback applies
-  static constexpr float kTimeSec = 0.050f;
+  static constexpr float kTimeSec = 0.075f;
 
   // The line holds the longest delay, one chunk for the segment loops to stay clear of the write
   // head, and the four taps of the cubic read. The guard repeats the first samples past the end so
@@ -78,9 +79,12 @@ class Slapback {
   static_assert(kTimeMinMs * kSmpPerMs > kBlock + kGuard, "the shortest delay keeps a chunk and its taps behind the write head");
   static_assert(kLen - kMaxDelaySmp >= kBlock, "a segment read never reaches the segment it writes");
 
-  // Per-sample decay of the Time glide's error: what the 50 ms smoother keeps in one sample.
-  static_assert(kTimeSec == 0.050f, "kTimeDecay is the 50 ms keep factor");
-  static constexpr float kTimeDecay = smooth::kKeep50msSample;
+  // log2 of the per-sample decay of the Time glide's error, so a chunk of n samples keeps
+  // 2^(n x this).
+  static constexpr float kTimeDecayLog2 = -1.0f / (kTimeSec * kSampleRate) * kLog2E;
+
+  // The glide is done when its error, in octaves of delay, falls under this.
+  static constexpr float kTimeSnapLog2 = 1.0e-6f;
 
   // log2 of the per-sample decay of the Amount smoother, so a chunk of n samples decays by 2^(n x this).
   static constexpr float kAmountDecayLog2 = -1.0f / (smooth::kSmoothSec * kSampleRate) * kLog2E;
@@ -156,20 +160,21 @@ class Slapback {
     const SlapbackTuning& t = p.tuning;
     const float target = p.on ? smooth::clamp01(p.amount) : 0.0f;
     // The target is a whole number of samples, so a settled read is one tap with no interpolation.
-    // The knob steps 2 samples at a time, and the delay is off the knob's value by at most half a sample.
+    // The delay is off the knob's value by at most half a sample.
     const float timeTarget = std::nearbyint(fminf(fmaxf(t.timeMs, kTimeMinMs), kTimeMaxMs) * kSmpPerMs);
     setLowPass(clampf(t.lowpassHz, kCutoffMinHz, kCutoffMaxHz));
 
-    // The delay is timeBase_ + timeErr_. The first chunk after reset lands on the tuned time, and a
-    // new target moves the base and carries the difference in the error, so the delay stays put and
-    // then glides. The error decays to exactly 0, so the delay lands on the target.
+    // The delay is timeBase_ x 2^timeErr_, so the error is in octaves and a touch bends the repeat by
+    // the same ratio at any Time. The first chunk after reset lands on the tuned time, and a new
+    // target moves the base and carries the difference in the error, so the delay stays put and then
+    // glides. The error decays to exactly 0, so the delay lands on the target.
     if (!timeValid_) {
       timeBase_ = timeTarget;
       timeErr_ = 0.0f;
       timeValid_ = true;
     }
     if (timeTarget != timeBase_) {
-      timeErr_ += timeBase_ - timeTarget;
+      timeErr_ += log2Fast(timeBase_ / timeTarget);
       timeBase_ = timeTarget;
     }
 
@@ -283,8 +288,12 @@ class Slapback {
   template <bool Warm>
   void moving(const float* CV_RESTRICT in, float* CV_RESTRICT out, int n, const SlapbackTuning& t, float target) {
     Filter lp = lp_;
-    float timeErr = timeErr_;
-    const float timeBase = timeBase_;
+    // The delay runs from its value at the chunk's start to its value at the end in n equal steps.
+    const float timeErrEnd = timeErr_ * exp2Fast(kTimeDecayLog2 * static_cast<float>(n));
+    const bool timeLands = fabsf(timeErrEnd) < kTimeSnapLog2;
+    const float delayEnd = timeLands ? timeBase_ : timeBase_ * exp2Fast(timeErrEnd);
+    float delay = timeBase_ * exp2Fast(timeErr_);
+    const float dDelay = (delayEnd - delay) / static_cast<float>(n);
     float* const line = line_.data();
     int w = writePos_;
     int count = w;  // Warm: samples recorded since reset
@@ -312,8 +321,7 @@ class Slapback {
       const float x = in[i];
       feedback += dFeedback;
       wetGain += dWet;
-      timeErr *= kTimeDecay;
-      const float delay = timeBase + timeErr;
+      delay += dDelay;
       float raw;
       if constexpr (Warm) {
         raw = readWarm(line, count, delay);
@@ -326,8 +334,7 @@ class Slapback {
       w = w + 1 == kLen ? 0 : w + 1;
       if constexpr (Warm) ++count;
     }
-    if (timeBase + timeErr == timeBase) timeErr = 0.0f;
-    timeErr_ = timeErr;
+    timeErr_ = timeLands ? 0.0f : timeErrEnd;
     lp_ = lp;
     writePos_ = w;
     amount_ = amountEnd;
@@ -368,7 +375,7 @@ class Slapback {
   bool edgeValid_ = false;
   float amount_ = 0.0f;
   float timeBase_ = 0.0f;  // the Time target in samples
-  float timeErr_ = 0.0f;   // the glide's distance from the target, in samples
+  float timeErr_ = 0.0f;   // the glide's distance from the target, in octaves of delay
   bool timeValid_ = false;
   int writePos_ = 0;
   bool filled_ = false;  // the write head has wrapped since reset

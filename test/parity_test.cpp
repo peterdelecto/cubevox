@@ -69,8 +69,8 @@ constexpr float kEmuDecayLoMs = 5.0f, kEmuDecayHiMs = 1000.0f;
 // emulator/main.cpp kInputGatePots (the engine's kInputGate* ranges): -80..-30 dB, 20..2000 ms log.
 constexpr float kEmuInThresholdLoDb = -80.0f, kEmuInThresholdHiDb = -30.0f;
 constexpr float kEmuInDecayLoMs = 20.0f, kEmuInDecayHiMs = 2000.0f;
-// emulator/main.cpp drawSlapbackBlock and drawPedals: 60..250 ms linear.
-constexpr float kEmuSlapLoMs = 60.0f, kEmuSlapHiMs = 250.0f;
+// emulator/main.cpp drawSlapbackBlock and drawPedals: 30..500 ms log.
+constexpr float kEmuSlapLoMs = 30.0f, kEmuSlapHiMs = 500.0f;
 // emulator/main.cpp drawPedals: KEY 0..11, SEMITONES -12..12.
 constexpr int kEmuKeys = cv::kKeyCount, kEmuSemiLo = -12, kEmuSemiHi = 12;
 
@@ -307,7 +307,7 @@ ChainParams fwAtEmuStart(const EmuState& em) {
   applyKnob(Card::Mob, 1, static_cast<float>(em.mob.voicesStep), fw);
   applyKnob(Card::Unison, 0, mc::kDefaultPos[mc::UnisonMotion] / 100.0f, fw);
   applyKnob(Card::Unison, 1, em.unison.depth, fw);
-  applyKnob(Card::Slapback, 0, posLinear(kEmuSlapLoMs, kEmuSlapHiMs, em.slapback.tuning.timeMs), fw);
+  applyKnob(Card::Slapback, 0, posLog(kEmuSlapLoMs, kEmuSlapHiMs, em.slapback.tuning.timeMs), fw);
   applyKnob(Card::Slapback, 1, em.slapback.amount, fw);
   applyKnob(Card::Distortion, 0, em.distortion.tone, fw);
   applyKnob(Card::Distortion, 1, em.distortion.drive, fw);
@@ -427,7 +427,7 @@ void sweepSlapback() {
     EmuState em2 = emuStart();
     ChainParams fw2 = fwAtEmuStart(em2);
     applyKnob(Card::Slapback, 0, p, fw2);
-    em2.slapback.tuning.timeMs = emuLinear(kEmuSlapLoMs, kEmuSlapHiMs, p);  // drawPedals TIME
+    em2.slapback.tuning.timeMs = emuLog(kEmuSlapLoMs, kEmuSlapHiMs, p);  // drawPedals TIME
     cmpSlapback("sweep.slapback.time", p, fw2.slapback, em2.slapback, false);
   }
 }
