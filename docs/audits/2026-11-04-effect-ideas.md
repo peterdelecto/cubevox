@@ -99,7 +99,7 @@ voice this way today.
 
 Item 4 was built three times on 2026-11-04 and became the Yawn card; its spec is
 `docs/specs/2026-11-04-yawn-design.md`. Growl (item 2) was built once for audition
-(`build/audit/report-growl-audition.md`, on main at v2.01.19) and is not yet judged.
+(`build/audit/report-growl-audition.md`, on main at v2.01.19) and is now the Deepthroat card, the SLOT 6 alternate to Distortion; it has no spec of its own.
 
 ## Mob 2, audition build (owner 2026-11-04)
 

@@ -10,8 +10,8 @@ a part without a code is not a part).
 cubevox: a tabletop vocal effects board for Adam Keith. One SM58 or pedal in
 on a combo jack, through an analog preamp into an STM32H743 at 48 kHz, out a
 buffered 1/4" jack, with a relay bypass that keeps the preamp path alive when
-the digital is off. 9 V Boss supply, USB-C for firmware and the slot layout, 15 pots, 3
-encoders, toggles and an OLED on one JLC-assembled board inside a printed box.
+the digital is off. 9 V Boss supply, USB-C for firmware and the slot layout, 15 pots, one
+encoder, toggles and an OLED on one JLC-assembled board inside a printed box.
 
 ## Plan
 
