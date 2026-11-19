@@ -40,7 +40,7 @@ constexpr int kStepWindow = cv::kSampleRate / 10;
 
 // A steady output reaches its own peak in every window, so a clean step reads 1.0 give or take the
 // grain engines' window-to-window wobble (about 0.02 %). The smallest click the engine audit
-// measured, an octave voice reset at 10 % MIX, read 1.6.
+// measured, a Pitch Shift voice reset at 10 % MIX, read 1.6.
 constexpr double kMaxRatio = 1.05;
 static_assert(kStepAt % cv::kBlock == 0, "the step lands on a block edge");
 

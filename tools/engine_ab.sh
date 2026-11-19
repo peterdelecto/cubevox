@@ -44,8 +44,8 @@ B="$REPO/build/cubevox-render"
 CASES=(
   "ingate|--ingate -40"
   "autotune|--autotune --response 1"
-  "pitch_shift|--octave -12 --omix 0.5"
-  "formant_shift|--formant -3 --fmix 0.5"
+  "pitch_shift|--pitch-shift -12 --pitch-shift-mix 0.5"
+  "formant_shift|--formant-shift -3 --formant-shift-mix 0.5"
   "apraxia|--follower 12 --sensitivity 0.5"
   "mob|--mob --width 0.5 --voices 4"
   "unison|--on 1 --depth 0.5"
@@ -58,7 +58,7 @@ CASES=(
   "spring|--reverb spring --time 0.5 --mix 0.5"
   "chasm|--reverb chasm --time 0.5 --mix 0.5"
   "cleanup_eq|--cleanup-eq strong"
-  "full_chain|--ingate -40 --autotune --response 100 --octave -12 --omix 0.5 --formant -3 --fmix 0.5 --follower 12 --sensitivity 0.5 --mob --width 0.5 --voices 4 --on 1 --depth 0.5 --slap 0.5 --drive 0.5 --tone 0.5 --growl 0.5 --gdrive 0.5 --gate -40 --lofi 0.5 --lofi-tone 0.5 --amount 0.5 --length 200 --reverb spring --time 0.5 --mix 0.5"
+  "full_chain|--ingate -40 --autotune --response 100 --pitch-shift -12 --pitch-shift-mix 0.5 --formant-shift -3 --formant-shift-mix 0.5 --follower 12 --sensitivity 0.5 --mob --width 0.5 --voices 4 --on 1 --depth 0.5 --slap 0.5 --drive 0.5 --tone 0.5 --growl 0.5 --gdrive 0.5 --gate -40 --lofi 0.5 --lofi-tone 0.5 --amount 0.5 --length 200 --reverb spring --time 0.5 --mix 0.5"
 )
 for c in "${CASES[@]}"; do
   name="${c%%|*}"

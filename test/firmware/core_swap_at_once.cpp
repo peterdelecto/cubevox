@@ -166,9 +166,9 @@ bool fades(const ChainSnapshot& before, const ChainSnapshot& after) {
 // Formant Shift card it shares a grain cut with.
 void checkHeardSwapsFade() {
   const Layout base = defaultLayout();
-  Layout formant = base;
-  formant.card[2] = Card::FormantShift;
-  check(fades(snapshotWith(base, allOnBut(-1)), snapshotWith(formant, allOnBut(-1))),
+  Layout formantShift = base;
+  formantShift.card[2] = Card::FormantShift;
+  check(fades(snapshotWith(base, allOnBut(-1)), snapshotWith(formantShift, allOnBut(-1))),
         "swap at once: a swap in a slot that is on keeps the fade");
 
   Layout mob = base;
@@ -276,10 +276,10 @@ void checkToggleAfterSwap() {
 // Runs Pitch Shift's slot from off: placed by a swap at block 50 (`swap`) or placed from the start, its toggle
 // up at block 51. `stale` writes a loud ring into the Pitch Shift engine at blocks 40 to 49.
 std::array<Block, 100> pitchShiftFromOff(bool swap, bool stale) {
-  Layout formant = defaultLayout();
-  formant.card[2] = Card::FormantShift;
+  Layout formantShift = defaultLayout();
+  formantShift.card[2] = Card::FormantShift;
   const Layout pitchShift = defaultLayout();
-  auto box = std::make_unique<Box>(snapshotWith(swap ? formant : pitchShift, allOnBut(2)));
+  auto box = std::make_unique<Box>(snapshotWith(swap ? formantShift : pitchShift, allOnBut(2)));
   Block loud{};
   for (int i = 0; i < kN; ++i) loud[static_cast<size_t>(i)] = (i & 8) ? 0.9f : -0.9f;
   std::array<Block, 100> out{};

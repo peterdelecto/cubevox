@@ -513,9 +513,9 @@ void checkApraxiaCard() {
 }
 
 void checkFormantShiftCard() {
-  const CardDesc& formant = cardDesc(Card::FormantShift);
-  check(std::strcmp(formant.id, "formant") == 0 && std::strcmp(formant.name, "Formant Shift") == 0 &&
-            formant.engine == Engine::Formant && formant.group == Group::Pitch && formant.knobCount == 2,
+  const CardDesc& formantShift = cardDesc(Card::FormantShift);
+  check(std::strcmp(formantShift.id, "formant") == 0 && std::strcmp(formantShift.name, "Formant Shift") == 0 &&
+            formantShift.engine == Engine::Formant && formantShift.group == Group::Pitch && formantShift.knobCount == 2,
         "formant shift: id formant, name Formant Shift, the Formant engine and the pitch group");
   const KnobDesc& shift = *knobDesc(Card::FormantShift, 0);
   check(std::strcmp(shift.name, "SHIFT") == 0 && shift.kind == KnobKind::Stepped && shift.positions == 15 &&

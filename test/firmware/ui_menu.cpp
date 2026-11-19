@@ -621,23 +621,23 @@ void checkMenuPitchFormantValue() {
     const char* label;
     const char* value;
   };
-  Layout formant = defaultLayout();
-  formant.card[kPitchShiftSlot] = Card::FormantShift;
+  Layout formantShift = defaultLayout();
+  formantShift.card[kPitchShiftSlot] = Card::FormantShift;
   Layout moved = defaultLayout();  // Pitch Shift in slot 1, with Empty where it was
   moved.card[0] = Card::PitchShift;
   moved.card[kPitchShiftSlot] = Card::Empty;
-  Layout movedFormant = moved;
-  movedFormant.card[0] = Card::FormantShift;
+  Layout movedFormantShift = moved;
+  movedFormantShift.card[0] = Card::FormantShift;
   Layout none = defaultLayout();
   none.card[kPitchShiftSlot] = Card::Empty;
   Layout follower = defaultLayout();
   follower.card[kPitchShiftSlot] = Card::FormantFollower;
   const Case cases[] = {
       {"Pitch Shift in slot 3", defaultLayout(), "SLOT 3", "PITCH"},
-      {"Formant Shift in slot 3", formant, "SLOT 3", "FORMANT"},
+      {"Formant Shift in slot 3", formantShift, "SLOT 3", "FORMANT"},
       {"Apraxia in slot 3", follower, "SLOT 3", "APRAXIA"},
       {"Pitch Shift in slot 1", moved, "SLOT 1", "PITCH"},
-      {"Formant Shift in slot 1", movedFormant, "SLOT 1", "FORMANT"},
+      {"Formant Shift in slot 1", movedFormantShift, "SLOT 1", "FORMANT"},
       {"a layout with neither card", none, "SLOT -", "PITCH"},
   };
   for (const Case& c : cases) {
@@ -668,13 +668,13 @@ void checkMenuPitchFormantRedraw() {
 // slot and setting alone. The default layout has room for Formant Shift, so the first swap is taken. A swap
 // is refused in a layout the box would not load, and the row then still reads the card the layout holds.
 void checkMenuPitchFormantClick() {
-  Layout formant = defaultLayout();
-  formant.card[kPitchShiftSlot] = Card::FormantShift;
+  Layout formantShift = defaultLayout();
+  formantShift.card[kPitchShiftSlot] = Card::FormantShift;
   MenuRig m;
   m.openListAt(kPitchFormant);
   const UiAction a = m.step(0, true);
   check(a == UiAction::SwapPitchFormant, "menu: a click on the Pitch Shift and Formant Shift row asks for the swap");
-  check(ui::applyAction(a, m.settings, m.layout) == ui::ApplyResult::LayoutChanged && m.layout == formant,
+  check(ui::applyAction(a, m.settings, m.layout) == ui::ApplyResult::LayoutChanged && m.layout == formantShift,
         "menu: Pitch Shift becomes Formant Shift in its slot with the other slots as they were");
   m.draw();
   check(cursorRowIs(m.canvas, m.row(kPitchFormant), kPitchFormant, "FORMANT"),

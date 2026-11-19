@@ -283,17 +283,17 @@ void checkEnginesToReset() {
 void checkEnginesToResetAtSlot7() {
   const Layout base = defaultLayout();
   auto bit = [](Engine e) { return 1u << static_cast<int>(e); };
-  Layout formant = base;
-  formant.card[2] = Card::FormantShift;
+  Layout formantShift = base;
+  formantShift.card[2] = Card::FormantShift;
   Layout lofi = base;
   lofi.card[6] = Card::Lofi;
   Layout chatter = base;
   chatter.card[6] = Card::Chatter;
   Layout apraxia = base;
   apraxia.card[2] = Card::FormantFollower;
-  check(enginesToReset(base, formant) == (bit(Engine::PitchShift) | bit(Engine::Formant)),
+  check(enginesToReset(base, formantShift) == (bit(Engine::PitchShift) | bit(Engine::Formant)),
         "reset: Pitch Shift to Formant Shift in slot 3 resets the Pitch Shift and Formant engines");
-  check(enginesToReset(formant, apraxia) == bit(Engine::Formant),
+  check(enginesToReset(formantShift, apraxia) == bit(Engine::Formant),
         "reset: Formant Shift to Apraxia in slot 3 resets the Formant engine once, which both cards share");
   check(enginesToReset(base, lofi) == (bit(Engine::Gate) | bit(Engine::Lofi)) &&
             enginesToReset(base, chatter) == (bit(Engine::Gate) | bit(Engine::Chatter)) &&

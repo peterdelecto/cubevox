@@ -1,4 +1,4 @@
-// cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant + pitch shift + mob +
+// cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant shift + pitch shift + mob +
 // unison + slapback + growl + distortion + gate + lofi + chatter + reverb, then the back half of CLEANUP EQ
 // and the output ceiling like the box, processed mono 48 kHz f32 WAV out.
 
@@ -35,7 +35,7 @@ struct TuningField {
 struct RenderParams {
   bool inGateOn = false;
   bool gateOn = false;
-  bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant, mob and growl cards
+  bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant shift, mob and growl cards
   bool formantOn = false;   // also true for Apraxia
   bool pitchShiftOn = false;
   bool mobOn = false;
@@ -72,8 +72,8 @@ int usage() {
                "usage: cubevox-render <in> <out.wav> [--depth <0..1>] [--on 0|1] "
                "[--tuning k=v ...]\n"
                "       [--autotune] [--atkey <0..11>] [--response <1..500 ms>]\n"
-               "       [--octave <-12..12>] [--omix <0..1>, default 0.1, the box's start]\n"
-               "       [--formant <-7..7>] [--fmix <0..1>]\n"
+               "       [--pitch-shift <-12..12>] [--pitch-shift-mix <0..1>, default 0.1, the box's start]\n"
+               "       [--formant-shift <-7..7>] [--formant-shift-mix <0..1>]\n"
                "       [--follower <-12..12>, RANGE] [--sensitivity <0..1>] [--follower-drive <drive.wav>]\n"
                "       [--follower-shift <shift.wav>]\n"
                "       [--mob] [--width <0..1>] [--voices <0..9>]\n"
@@ -85,14 +85,14 @@ int usage() {
                "       [--amount <0..1>] [--length <20..3000 ms>]\n"
                "       [--cleanup-eq off|light|strong] [--ceiling-stats]\n"
                "       [--eqdip <150..600 hz>,<-6..0 db>] [--eqpres <2000..6000 hz>,<0..6 db>]\n"
-               "  autotune runs with --autotune, formant with --formant, pitch shift with --octave, in that order, each on the\n"
+               "  autotune runs with --autotune, formant shift with --formant-shift, pitch shift with --pitch-shift, in that order, each on the\n"
                "  output of the one before it\n"
-               "  formant sets SHIFT in whole semitones with --formant and the MIX with --fmix (default 1); with --autotune it\n"
+               "  formant shift sets SHIFT in whole semitones with --formant-shift and the MIX with --formant-shift-mix (default 1); with --autotune it\n"
                "  sits directly behind it, reads its tracker and cuts its voice from the tuned note\n"
                "  --follower runs the Apraxia card, the formant voice alone with SHIFT swept on each syllable, down for a\n"
                "  negative RANGE and up for a positive one; its value is RANGE in semitones, any value from -12 to +12 (the\n"
                "  box's default is -5), and --sensitivity is the SENSITIVITY pot (default 0.4); the card pins the voice's\n"
-               "  MIX at 1 and overrides --formant's SHIFT and --fmix.\n"
+               "  MIX at 1 and overrides --formant-shift's SHIFT and --formant-shift-mix.\n"
                "  --follower-drive writes the card's drive, 0 to 1, and --follower-shift the voice's glided SHIFT at 1/12\n"
                "  of full scale a semitone (-12 st at -1, +12 st at +1), each as a mono WAV beside the render; the tuning\n"
                "  key decayMs sets the sweep's fall\n"
@@ -103,7 +103,7 @@ int usage() {
                "  cuts its voice from a ring of its own input, which is also its dry path, and reads Autotune's tracker\n"
                "  with --autotune and a tracker of its own without it\n"
                "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where the gate sits\n"
-               "  at least one stage must run; order is eq front, ingate, autotune, formant, pitch shift, mob, unison, slapback,\n"
+               "  at least one stage must run; order is eq front, ingate, autotune, formant shift, pitch shift, mob, unison, slapback,\n"
                "  growl, distortion,\n"
                "  gate, lofi, chatter, reverb, eq back\n"
                "  chatter, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
@@ -587,21 +587,21 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
           ap.responseMs < cv::AutotuneVoice::kMinResponseMs ||
           ap.responseMs > cv::AutotuneVoice::kMaxResponseMs)
         return false;
-    } else if (std::strcmp(a, "--octave") == 0 && i + 1 < argc) {
+    } else if (std::strcmp(a, "--pitch-shift") == 0 && i + 1 < argc) {
       float s = 0.0f;
       const float top = static_cast<float>(cv::PitchShiftVoice::kMaxSemis);
       if (!parseFloat(argv[++i], &s) || s < -top || s > top || s != std::floor(s)) return false;
       op.semitones = static_cast<int>(s);
       havePitchShift = true;
-    } else if (std::strcmp(a, "--omix") == 0 && i + 1 < argc) {
+    } else if (std::strcmp(a, "--pitch-shift-mix") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &op.mix) || op.mix < 0.0f || op.mix > 1.0f) return false;
-    } else if (std::strcmp(a, "--formant") == 0 && i + 1 < argc) {
+    } else if (std::strcmp(a, "--formant-shift") == 0 && i + 1 < argc) {
       float s = 0.0f;
       const float top = static_cast<float>(cv::kFormantMaxShiftSt);
       if (!parseFloat(argv[++i], &s) || s < -top || s > top || s != std::floor(s)) return false;
       fp.shiftSt = static_cast<int>(s);
       haveFormant = true;
-    } else if (std::strcmp(a, "--fmix") == 0 && i + 1 < argc) {
+    } else if (std::strcmp(a, "--formant-shift-mix") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &fp.mix) || fp.mix < 0.0f || fp.mix > 1.0f) return false;
     } else if (std::strcmp(a, "--follower") == 0 && i + 1 < argc) {
       float& range = rp.follower.rangeSt;
@@ -645,7 +645,7 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
     rp.reverb.mix = mix;
     cv::applyKnobs(rp.reverb);
   }
-  // Each pitch card runs only when asked for, in the order autotune, formant, pitch shift, so the formant
+  // Each pitch card runs only when asked for, in the order autotune, formant shift, pitch shift, so the formant
   // engine sits directly behind Autotune and reads its tracker. The Mob and Growl cards read Autotune's
   // tracker when Autotune runs and run a tracker of their own otherwise. Apraxia plays the formant voice,
   // so it switches that on too.
