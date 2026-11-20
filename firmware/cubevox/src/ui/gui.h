@@ -23,7 +23,6 @@ constexpr uint32_t kWalkStepMs = 60000;
 enum class Screen : uint8_t {
   Voice,    // the input level bar beside the output's scope trace
   Readout,  // the knob that moved last, or the toggle that flipped last
-  Muted,    // the word MUTED, full screen
   Menu,
 };
 
@@ -41,6 +40,14 @@ Walk walkAt(uint32_t step);
 // being active, and under BYPASS it is the debounced switch.
 constexpr bool topSwitchEngaged(TopSwitch role, bool muteActive, bool bypassOn) {
   return role == TopSwitch::Bypass ? bypassOn : muteActive;
+}
+
+// The word on the banner over the voice screen. None shows no banner.
+enum class Banner : uint8_t { None, Muted, Bypass };
+
+// The banner for a top switch role, which shows only while the switch is engaged.
+constexpr Banner bannerFor(TopSwitch role, bool engaged) {
+  return !engaged ? Banner::None : role == TopSwitch::Bypass ? Banner::Bypass : Banner::Muted;
 }
 
 // What one tick shows.
@@ -61,8 +68,8 @@ struct GuiFrame {
   bool toggle = false;
   bool on = false;
 
-  // Voice only. `banner` draws the BYPASS banner over the voice screen.
-  bool banner = false;
+  // Voice only. `banner` draws that word's banner over the voice screen.
+  Banner banner = Banner::None;
   Walk walk = {0, 0};
 };
 
@@ -85,20 +92,19 @@ class Gui {
   // something else drew on the panel.
   void forceChange() { force_ = true; }
 
-  // One UI tick. The open menu wins, then a live readout, then the top switch, then the voice.
-  // `switchOn` shows MUTED. `banner` keeps the voice screen and sets GuiFrame::banner; it changes
-  // the screen by the same dissolve.
-  GuiFrame tick(uint32_t nowMs, bool switchOn, bool menuOpen, bool banner = false);
+  // One UI tick. The open menu wins, then a live readout, then the voice. `banner` keeps the voice
+  // screen and sets GuiFrame::banner; a change in it starts the same dissolve as a change of screen.
+  GuiFrame tick(uint32_t nowMs, Banner banner, bool menuOpen);
 
  private:
   struct Id {
     Screen screen;
     uint8_t slot;
     uint8_t knob;
-    bool banner = false;
+    Banner banner = Banner::None;
   };
 
-  Id wanted(bool switchOn, bool menuOpen, bool banner) const;
+  Id wanted(Banner banner, bool menuOpen) const;
   void advanceDissolve(Id want);
 
   float ease_;  // share of the gap the value closes each tick

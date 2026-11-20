@@ -419,7 +419,11 @@ The bar, font, rows, lowered rows, draw order and motion are those of section 12
 
 ### 13.4 Code and tests
 
-1. `ui/gui`: `Screen::Muted` is gone. The banner flag carries which word shows.
-2. `ui/screens`: `renderMuted` is gone. One banner function draws either word.
-3. Goldens `voice-muted` and `voice-muted-overload` replace `muted-3` and the MUTED dissolve frames.
-   The checks of section 12.4 item 3 run for both words.
+1. `ui/gui`: `Screen::Muted` is gone. `Banner` (None, Muted, Bypass) replaces the banner flag, and
+   `bannerFor(role, engaged)` picks it from the top switch. `Gui::tick(nowMs, banner, menuOpen)`.
+2. `ui/screens`: `renderMuted` is gone. `drawTopSwitchBanner(canvas, role, walk, topY)` draws either
+   word, taken from `topSwitchWord(role)`.
+3. Goldens `voice-muted` and `voice-muted-overload` join `voice-bypass` and `voice-bypass-overload`.
+   The checks of section 12.4 item 3 run for both words (`checkTopSwitchBanner`,
+   `checkLoweredBanner` in `ui_screens`; `checkFaceBanner`, `checkBannerUnderReadout` in `ui_face`).
+   `muted-1` to `muted-3` stay for the canvas dissolve check in `core_canvas`.

@@ -47,14 +47,14 @@ void Face::render(const GuiFrame& frame, const UiContext& ctx, Menu& menu) {
   switch (frame.screen) {
     case Screen::Voice:
       renderVoice(target_, scope_, meterSegments_, clipLit_, frame.walk);
-      if (frame.banner) {
+      if (frame.banner != Banner::None) {
         char row[kDisplayCols + 1];
         overloadText(ctx.layout, ctx.heldMask, row, sizeof(row));
-        drawBypassBanner(target_, frame.walk, row[0] != '\0' ? kBannerLoweredTopY : kBannerTopY);
+        const TopSwitch role = frame.banner == Banner::Bypass ? TopSwitch::Bypass : TopSwitch::Mute;
+        drawTopSwitchBanner(target_, role, frame.walk, row[0] != '\0' ? kBannerLoweredTopY : kBannerTopY);
       }
       break;
     case Screen::Readout: renderReadout(target_, readoutView(frame, ctx)); break;
-    case Screen::Muted: renderMuted(target_); break;
     case Screen::Menu:
       if (!targetHoldsMenu_) menu.invalidate();
       menu.draw(ctx, target_);
@@ -79,8 +79,7 @@ void Face::tick(uint32_t nowMs, const UiContext& ctx, const level::InputEnergy& 
   const float dtMs = static_cast<float>(sinceMs);
   meterSegments_ = meterSegments(inputMeter_.update(input, dtMs));
   clipLit_ = clipHold_.update(input.clipped, sinceMs);
-  const bool bypassRole = ctx.settings.topSwitch == TopSwitch::Bypass;
-  const GuiFrame frame = gui_.tick(nowMs, ctx.topSwitchOn && !bypassRole, menu.open(), ctx.topSwitchOn && bypassRole);
+  const GuiFrame frame = gui_.tick(nowMs, bannerFor(ctx.settings.topSwitch, ctx.topSwitchOn), menu.open());
   if (frame.screen != Screen::Voice) {
     scope_ = ScopeFrame{};
   } else if (ring.read(samples_.data())) {

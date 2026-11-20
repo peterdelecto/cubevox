@@ -1464,7 +1464,7 @@ Canvas toggleReadout(int slot, bool on);
 // The screens that are not the voice screen carry no meter. The box's left side is column 5 and its
 // first segments start at column 6, so a screen without the meter leaves columns 0 to 5 dark below
 // its title bar. A key name starts at column 6 or later, so the readout is held to that. The toggle
-// readout and MUTED hold their word further in, so they are held to the box's left side and no further.
+// readout holds its word further in, so it is held to the box's left side and no further.
 void checkMeterAbsentOffVoice() {
   const Layout layout = defaultLayout();
   const int clearTo = kMeterBoxLeftX + 1;  // exclusive bound: columns 0 to kMeterBoxLeftX
@@ -1476,10 +1476,7 @@ void checkMeterAbsentOffVoice() {
     }
     dark = dark && darkIn(toggleReadout(slot, true), 0, clearTo, kBarRows, kCanvasHeight);
   }
-  Canvas muted;
-  renderMuted(muted);
-  dark = dark && darkIn(muted, 0, clearTo, 0, kCanvasHeight);
-  check(dark, "meter: the readouts, the toggle and MUTED leave columns 0 to 5 dark, through the box's left side");
+  check(dark, "meter: the readouts and the toggle leave columns 0 to 5 dark, through the box's left side");
 }
 
 // The frame is drawn fresh each tick. The same frame draws the same picture whatever was on the
@@ -1531,11 +1528,13 @@ void checkVoiceWalk() {
 // ---------------------------------------------------------------------------------------------
 // Muted
 
-// The BYPASS banner is a dark bar over the scope's columns, rows 1 to 14, with the word lit in it and
-// one dark row 15 under it. Every pixel outside the bar and that row is the voice screen's own, at
-// every step of the walk, and the whole bar stays on the panel.
-void checkBypassBanner() {
-  check(kBannerTopY == 1 && kBannerBarRows == 14 && kBannerGapRows == 1, "banner: the bar is rows 1 to 14 with a dark row 15 under it");
+// The top switch banner is a dark bar over the scope's columns, rows 1 to 14, with the word lit in it
+// and one dark row 15 under it. Every pixel outside the bar and that row is the voice screen's own, at
+// every step of the walk, and the whole bar stays on the panel. Runs for the word of `role`.
+void checkTopSwitchBanner(TopSwitch role, const char* golden, const char* pgm) {
+  const char* const text = topSwitchWord(role);
+  const std::string name = std::string("banner (") + text + "): ";
+  check(kBannerTopY == 1 && kBannerBarRows == 14 && kBannerGapRows == 1, (name + "the bar is rows 1 to 14 with a dark row 15 under it").c_str());
   const ScopeFrame f = sampleFrame(5);
   bool outside = true;
   bool barIsWord = true;
@@ -1549,14 +1548,13 @@ void checkBypassBanner() {
     Canvas with;
     renderVoice(base, f, 9, true, w);
     renderVoice(with, f, 9, true, w);
-    drawBypassBanner(with, w);
+    drawTopSwitchBanner(with, role, w);
     const int left = kScopeLeftX + w.x;
     const int top = kBannerTopY + w.y;
     onPanel = onPanel && top >= 0 && top + kBannerBarRows + kBannerGapRows <= kCanvasHeight && left + kScopeColumns <= kCanvasWidth;
     // The word alone, drawn where the banner puts it.
     Canvas word;
     word.clear();
-    const char* const text = topSwitchWord(TopSwitch::Bypass);
     word.drawText(left + (kScopeColumns - Canvas::textWidth(font7x12(), text)) / 2, top + kScreenPad, font7x12(), text);
     int inkLeft = kCanvasWidth;
     int inkRight = -1;
@@ -1577,46 +1575,30 @@ void checkBypassBanner() {
     }
     inkCentred = inkCentred && inkRight >= 0 && std::abs((inkLeft - left) - (left + kScopeColumns - 1 - inkRight)) <= 1;
   }
-  check(onPanel, "banner: the bar and its dark row stay on the panel at every walk step");
-  check(outside, "banner: every pixel outside the bar and its dark row is the voice screen's own, at every walk step");
-  check(barIsWord && wordClear, "banner: the bar is dark and its lit pixels are the word BYPASS alone, 1 px clear of the bar's top and bottom rows");
-  check(gapDark, "banner: the row under the bar is dark");
-  check(inkCentred, "banner: the word is centred in the bar");
+  check(onPanel, (name + "the bar and its dark row stay on the panel at every walk step").c_str());
+  check(outside, (name + "every pixel outside the bar and its dark row is the voice screen's own, at every walk step").c_str());
+  check(barIsWord && wordClear, (name + "the bar is dark and its lit pixels are the word alone, 1 px clear of the bar's top and bottom rows").c_str());
+  check(gapDark, (name + "the row under the bar is dark").c_str());
+  check(inkCentred, (name + "the word is centred in the bar").c_str());
 
   Canvas c;
   renderVoice(c, f, 9, true, Walk{0, 0});
-  drawBypassBanner(c, Walk{0, 0});
+  drawTopSwitchBanner(c, role, Walk{0, 0});
   check(!lit(c, kScopeLeftX - 1, 5) && !lit(c, kScopeLeftX, 1) && !lit(c, kScopeRightX, 14) && !lit(c, kScopeRightX, 15) && !lit(c, kScopeLeftX, 8) &&
             !lit(c, kScopeRightX, 8),
-        "banner: the dark bar spans columns 24 to 126 and leaves the clip mark and the meter box alone");
-  check(matchesGolden(c, "voice-bypass"), "banner: the voice screen with the banner matches the proof frame");
-  writePgm(c, "oled-voice-bypass.pgm");
+        (name + "the dark bar spans columns 24 to 126 and leaves the clip mark and the meter box alone").c_str());
+  check(matchesGolden(c, golden), (name + "the voice screen with the banner matches the proof frame").c_str());
+  writePgm(c, pgm);
 }
 
-void checkMuted() {
-  Canvas c;
-  renderMuted(c);
-  check(matchesGolden(c, "muted-3"), "muted: the word matches the proof frame");
-  writePgm(c, "oled-muted.pgm");
+void checkBanners() {
+  checkTopSwitchBanner(TopSwitch::Bypass, "voice-bypass", "oled-voice-bypass.pgm");
+  checkTopSwitchBanner(TopSwitch::Mute, "voice-muted", "oled-voice-muted.pgm");
+}
 
-  int first = kCanvasWidth;
-  int last = -1;
-  int top = kCanvasHeight;
-  int bottom = -1;
-  for (int y = 0; y < kCanvasHeight; ++y) {
-    for (int x = 0; x < kCanvasWidth; ++x) {
-      if (!lit(c, x, y)) continue;
-      first = std::min(first, x);
-      last = std::max(last, x);
-      top = std::min(top, y);
-      bottom = std::max(bottom, y);
-    }
-  }
-  check(std::abs(first - (kCanvasWidth - 1 - last)) <= 1 && edgesDark(c), "muted: MUTED is centred sideways with the edges dark");
-  check(top >= 20 && bottom <= 43 && std::abs(top - (kCanvasHeight - 1 - bottom)) <= 3, "muted: the word sits mid-panel in 16X24, nothing else on it");
-
+void checkTopSwitchWord() {
   check(std::strcmp(topSwitchWord(TopSwitch::Mute), "MUTED") == 0 && std::strcmp(topSwitchWord(TopSwitch::Bypass), "BYPASS") == 0,
-        "muted: the word follows the top switch setting");
+        "banner: the word follows the top switch setting");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1878,11 +1860,15 @@ void checkOverloadRow() {
   drawOverload(several, layout, slotBit(2) | slotBit(3) | slotBit(5), Walk{0, 0});
   writePgm(several, "oled-overload-3-several-cards.pgm");
 
-  // With the banner up the row sits on text row 2, y 16, under the banner's dark row, and every
-  // banner pixel stays as it was.
-  // With the OVERLOAD row up the banner is lowered to rows 9 to 22 with its dark row 23. The row, the
-  // meter box, its segments and the bar are all intact, and the row is the one drawn without the banner.
-  check(kBannerLoweredTopY == 9, "overload: the lowered banner's bar starts at row 9");
+}
+
+// With the OVERLOAD row up the banner is lowered to rows 9 to 22 with its dark row 23. The row, the
+// meter box, its segments and the bar are all intact, and the row is the one drawn without the banner.
+// Runs for the word of `role`.
+void checkLoweredBanner(TopSwitch role, const char* golden, const char* pgm) {
+  const Layout layout = defaultLayout();
+  const std::string name = std::string("overload (") + topSwitchWord(role) + "): ";
+  check(kBannerLoweredTopY == 9, (name + "the lowered banner's bar starts at row 9").c_str());
   const ScopeFrame f = sampleFrame(5);
   bool rowSame = true;
   bool barIntact = true;
@@ -1892,7 +1878,7 @@ void checkOverloadRow() {
     Canvas plain;
     renderVoice(plain, f, 9, true, w);
     Canvas lowered = plain;
-    drawBypassBanner(lowered, w, kBannerLoweredTopY);
+    drawTopSwitchBanner(lowered, role, w, kBannerLoweredTopY);
     Canvas barOnly = lowered;
     drawOverload(lowered, layout, slotBit(7), w);
     Canvas rowOnly = plain;
@@ -1908,16 +1894,21 @@ void checkOverloadRow() {
       }
     }
   }
-  check(rowSame, "overload: with the banner up the row's pixels are the ones of the frame without the banner");
-  check(barIntact, "overload: with the banner up the lowered bar and its dark row stay intact");
-  check(meterIntact, "overload: with the banner up the meter box and its segments stay intact");
+  check(rowSame, (name + "with the banner up the row's pixels are the ones of the frame without the banner").c_str());
+  check(barIntact, (name + "with the banner up the lowered bar and its dark row stay intact").c_str());
+  check(meterIntact, (name + "with the banner up the meter box and its segments stay intact").c_str());
 
-  Canvas golden;
-  renderVoice(golden, f, 9, true, Walk{0, 0});
-  drawBypassBanner(golden, Walk{0, 0}, kBannerLoweredTopY);
-  drawOverload(golden, layout, slotBit(7), Walk{0, 0});
-  check(matchesGolden(golden, "voice-bypass-overload"), "overload: the voice screen with the banner and the row matches the proof frame");
-  writePgm(golden, "oled-voice-bypass-overload.pgm");
+  Canvas frame;
+  renderVoice(frame, f, 9, true, Walk{0, 0});
+  drawTopSwitchBanner(frame, role, Walk{0, 0}, kBannerLoweredTopY);
+  drawOverload(frame, layout, slotBit(7), Walk{0, 0});
+  check(matchesGolden(frame, golden), (name + "the voice screen with the banner and the row matches the proof frame").c_str());
+  writePgm(frame, pgm);
+}
+
+void checkLoweredBanners() {
+  checkLoweredBanner(TopSwitch::Bypass, "voice-bypass-overload", "oled-voice-bypass-overload.pgm");
+  checkLoweredBanner(TopSwitch::Mute, "voice-muted-overload", "oled-voice-muted-overload.pgm");
 }
 
 }  // namespace
@@ -1951,11 +1942,12 @@ void checkScreens() {
   checkMeterAbsentOffVoice();
   checkVoiceRefresh();
   checkVoiceWalk();
-  checkBypassBanner();
-  checkMuted();
+  checkBanners();
+  checkTopSwitchWord();
   checkToggle();
   checkReadoutTitleBar();
   checkLoad();
   checkOverloadText();
   checkOverloadRow();
+  checkLoweredBanners();
 }

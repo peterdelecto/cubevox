@@ -43,10 +43,9 @@ void Gui::toggleFlipped(int slot, bool on, uint32_t nowMs) {
   touchedMs_ = nowMs;
 }
 
-Gui::Id Gui::wanted(bool switchOn, bool menuOpen, bool banner) const {
-  if (menuOpen) return {Screen::Menu, 0, 0, false};
-  if (readoutLive_) return {Screen::Readout, slot_, toggle_ ? kToggleId : knob_, false};
-  if (switchOn) return {Screen::Muted, 0, 0, false};
+Gui::Id Gui::wanted(Banner banner, bool menuOpen) const {
+  if (menuOpen) return {Screen::Menu, 0, 0, Banner::None};
+  if (readoutLive_) return {Screen::Readout, slot_, toggle_ ? kToggleId : knob_, Banner::None};
   return {Screen::Voice, 0, 0, banner};
 }
 
@@ -63,7 +62,7 @@ void Gui::advanceDissolve(Id want) {
   }
 }
 
-GuiFrame Gui::tick(uint32_t nowMs, bool switchOn, bool menuOpen, bool banner) {
+GuiFrame Gui::tick(uint32_t nowMs, Banner banner, bool menuOpen) {
   if (!started_) {
     started_ = true;
     startMs_ = nowMs;
@@ -71,7 +70,7 @@ GuiFrame Gui::tick(uint32_t nowMs, bool switchOn, bool menuOpen, bool banner) {
   if (readoutLive_ && nowMs - touchedMs_ >= kReadoutHoldMs) readoutLive_ = false;
   if (readoutLive_ && !toggle_) value_ += (target_ - value_) * ease_;
 
-  advanceDissolve(wanted(switchOn, menuOpen, banner));
+  advanceDissolve(wanted(banner, menuOpen));
 
   GuiFrame frame;
   frame.screen = shown_.screen;

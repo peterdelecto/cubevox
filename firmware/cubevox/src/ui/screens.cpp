@@ -177,9 +177,9 @@ void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool cli
   }
 }
 
-void drawBypassBanner(Canvas& canvas, Walk walk, int topY) {
+void drawTopSwitchBanner(Canvas& canvas, TopSwitch role, Walk walk, int topY) {
   const FontDesc& font = font7x12();
-  const char* const word = topSwitchWord(TopSwitch::Bypass);
+  const char* const word = topSwitchWord(role);
   const int left = kScopeLeftX + walk.x;
   const int top = topY + walk.y;
   canvas.fillRect(left, top, kScopeColumns, kBannerBarRows + kBannerGapRows, false);
@@ -206,11 +206,6 @@ void renderReadout(Canvas& canvas, const ReadoutView& view) {
 }
 
 const char* topSwitchWord(TopSwitch role) { return role == TopSwitch::Bypass ? "BYPASS" : "MUTED"; }
-
-void renderMuted(Canvas& canvas) {
-  canvas.clear();
-  drawCentred(canvas, (kCanvasHeight - font16x24().height) / 2, font16x24(), topSwitchWord(TopSwitch::Mute));
-}
 
 void overloadText(const Layout& layout, uint8_t held, char* out, size_t size) {
   if (size == 0) return;
