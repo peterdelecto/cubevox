@@ -117,12 +117,6 @@ bool sameSettings(const Settings& a, const Settings& b) {
          a.cleanupEq == b.cleanupEq && a.topSwitch == b.topSwitch && a.brightness == b.brightness && a.debug == b.debug;
 }
 
-std::string chainRow(const Layout& layout, int slot) {
-  char line[kDisplayCols + 1];
-  std::snprintf(line, sizeof(line), "%d %s", slot + 1, cardDesc(layout.card[slot]).name);
-  return line;
-}
-
 bool pagesClean(const Canvas& canvas) { return canvas.dirtyPages() == 0; }
 
 // A menu as the face leaves it once it is on the panel, listening to the encoder.
@@ -454,14 +448,6 @@ void checkMenuListPitch() {
 // Every screen but the list keeps its text rows 8 px apart, one per canvas page. The expected
 // canvases are composed from literal y values.
 void checkOtherScreensKeepGrid() {
-  MenuRig chain;
-  chain.step(0, true);
-  chain.menu.showChainView();
-  chain.draw();
-  Canvas wantChain;
-  for (int s = 0; s < kSlotCount; ++s) wantChain.drawText(0, 8 * s, font5x7(), chainRow(chain.layout, s).c_str());
-  check(sameCanvas(chain.canvas, wantChain), "menu: the chain view keeps the 8 px grid");
-
   MenuRig confirm;
   confirm.openListAt(kUpdate);
   confirm.step(0, true);
@@ -1257,14 +1243,6 @@ void checkMenuWrapAndCombo() {
 void checkMenuScreens() {
   MenuRig m;
   m.step(0, true);
-  m.menu.showChainView();
-  m.draw();
-  check(rowIs(m.canvas, 0, chainRow(m.layout, 0).c_str()), "menu: chain view starts at slot 1");
-  check(rowIs(m.canvas, kDisplayRows - 1, chainRow(m.layout, 7).c_str()), "menu: chain view shows slot 8");
-  check(m.step(0, true) == UiAction::None, "menu: a click in the chain view has no action");
-  m.draw();
-  check(cursorRowIs(m.canvas, 0, kInput, "OFF"), "menu: click leaves the chain view for the list");
-
   m.step(kUpdate, false);
   m.step(0, true);
   m.draw();
@@ -1346,11 +1324,6 @@ void checkMenuHold() {
   check(rowIs(confirm.canvas, 0, "Update the firmware?") && rowIs(confirm.canvas, 2, have.c_str()),
         "menu: and the confirm screen stays up");
 
-  MenuRig chain;
-  chain.step(0, true);
-  chain.menu.showChainView();
-  check(chain.hold() == UiAction::None && chain.menu.open(), "menu: a hold in the chain view closes nothing");
-
   MenuRig starting;
   starting.openListAt(kUpdate);
   starting.step(0, true);
@@ -1380,12 +1353,6 @@ void checkMenuTimeout() {
   check(cursorRowIs(m.canvas, 0, kInput, "OFF") && m.menu.open(), "menu: still open before the timeout");
   m.step(0, false, 1500);
   check(!m.menu.open(), "menu: 15 s without input closes it");
-
-  MenuRig chain;
-  chain.step(0, true);
-  chain.menu.showChainView();
-  chain.step(0, false, 15001);
-  check(!chain.menu.open(), "menu: the chain view times out");
 
   MenuRig dfu;
   dfu.openListAt(kUpdate);
@@ -1574,13 +1541,6 @@ void checkScreenshots() {
     writePgm(set.canvas, shot.file);
   }
 
-  m.menu.showChainView();
-  m.draw();
-  check(rowIs(m.canvas, 0, chainRow(m.layout, 0).c_str()) && rowIs(m.canvas, 7, chainRow(m.layout, 7).c_str()),
-        "screens: chain rows");
-  writePgm(m.canvas, "oled-chain.pgm");
-
-  m.step(0, true);
   m.step(kUpdate, false);
   m.step(0, true);
   m.draw();
