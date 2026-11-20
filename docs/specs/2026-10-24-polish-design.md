@@ -60,7 +60,7 @@ The pad rows are named after the pads. Their value says whether the pad is in th
 
 What can go wrong:
 1. A hold that ends just under 600 ms (599 ms) reads as a click and acts on the row under the cursor. The menu closes only once the full 600 ms has passed.
-2. A hold on the update confirm screen does nothing: EXIT is not on that screen, a click there starts the update, and a long press must not start it. A turn cancels, as before. The starting screen takes no input, as before. The chain view, which no row opens, ignores a hold too.
+2. A hold on the update confirm screen does nothing: EXIT is not on that screen, a click there starts the update, and a long press must not start it. A turn cancels, as before. The starting screen takes no input, as before.
 3. A hold with the menu closed opens the list, once the 600 ms is up, as a click does.
 4. The bootloader reads no MENU at a start (v0.09, `2026-10-24-field-update-design.md`), so a hold at power-on is not this either. A button still down when the firmware starts reports nothing when it is let go.
 5. The press itself, a hold and a click each count as activity for the 15 s menu timeout and for the screen dimming. So a press that starts just before the timeout keeps the list open: the click acts on its row, and a hold closes the list and does not open it again.
@@ -80,8 +80,8 @@ registry's `crowd` id under its display name Mob (`2026-10-31-crowd-design.md`).
 proofs `build/proofs/menu/01-menu-slot4-unison.png` and `02-menu-slot4-mob.png`.
 
 The owner's `[A \ B]` notation names the value set. A row shows the current value and a click
-cycles it. The list has no CHAIN ORDER row (owner 2026-10-24, no-op for now). `drawChainView` and
-its proof stay in the firmware, and no row opens the view. Turn moves the cursor. Four rows show
+cycles it. The list has no CHAIN ORDER row (owner 2026-10-24), and the firmware
+has no screen that lists the chain (owner 2026-11-20, removed). Turn moves the cursor. Four rows show
 at a time, so the list is three pages (owner 2026-10-30, "its ok to have 2 or 3 pages"); when the
 cursor moves past the top or bottom of the window the list scrolls by one row, only as far as the
 cursor needs, and there is no scroll mark. The window starts at row 1 each time the menu opens, and
