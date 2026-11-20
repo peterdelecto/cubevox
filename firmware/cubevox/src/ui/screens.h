@@ -125,8 +125,8 @@ int upperText(const char* in, char* out, int size);
 // The word the top switch shows while it is engaged.
 const char* topSwitchWord(TopSwitch role);
 
-// The word centred on the panel, nothing else.
-void renderMuted(Canvas& canvas, const char* word);
+// The MUTED screen. It shows the MUTED word centred on the panel, nothing else.
+void renderMuted(Canvas& canvas);
 
 // The OVERLOAD row on the voice screen, in 5x7 on text row 0, rows 1 to 7. One held card reads
 // `OVERLOAD: ` and its word (the menu's SLOT word, or the card's name in capitals when it has none),

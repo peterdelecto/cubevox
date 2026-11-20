@@ -207,9 +207,9 @@ void renderReadout(Canvas& canvas, const ReadoutView& view) {
 
 const char* topSwitchWord(TopSwitch role) { return role == TopSwitch::Bypass ? "BYPASS" : "MUTED"; }
 
-void renderMuted(Canvas& canvas, const char* word) {
+void renderMuted(Canvas& canvas) {
   canvas.clear();
-  drawCentred(canvas, (kCanvasHeight - font16x24().height) / 2, font16x24(), word);
+  drawCentred(canvas, (kCanvasHeight - font16x24().height) / 2, font16x24(), topSwitchWord(TopSwitch::Mute));
 }
 
 void overloadText(const Layout& layout, uint8_t held, char* out, size_t size) {

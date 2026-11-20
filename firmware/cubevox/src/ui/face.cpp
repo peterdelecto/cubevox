@@ -54,7 +54,7 @@ void Face::render(const GuiFrame& frame, const UiContext& ctx, Menu& menu) {
       }
       break;
     case Screen::Readout: renderReadout(target_, readoutView(frame, ctx)); break;
-    case Screen::Muted: renderMuted(target_, topSwitchWord(TopSwitch::Mute)); break;
+    case Screen::Muted: renderMuted(target_); break;
     case Screen::Menu:
       if (!targetHoldsMenu_) menu.invalidate();
       menu.draw(ctx, target_);

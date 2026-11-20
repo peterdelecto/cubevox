@@ -1464,8 +1464,7 @@ Canvas toggleReadout(int slot, bool on);
 // The screens that are not the voice screen carry no meter. The box's left side is column 5 and its
 // first segments start at column 6, so a screen without the meter leaves columns 0 to 5 dark below
 // its title bar. A key name starts at column 6 or later, so the readout is held to that. The toggle
-// readout, MUTED and BYPASS hold their word further in, BYPASS from column 11, which lies inside the
-// box's span, so they are held to the box's left side and no further.
+// readout and MUTED hold their word further in, so they are held to the box's left side and no further.
 void checkMeterAbsentOffVoice() {
   const Layout layout = defaultLayout();
   const int clearTo = kMeterBoxLeftX + 1;  // exclusive bound: columns 0 to kMeterBoxLeftX
@@ -1478,11 +1477,9 @@ void checkMeterAbsentOffVoice() {
     dark = dark && darkIn(toggleReadout(slot, true), 0, clearTo, kBarRows, kCanvasHeight);
   }
   Canvas muted;
-  renderMuted(muted, "MUTED");
-  Canvas bypass;
-  renderMuted(bypass, "BYPASS");
-  dark = dark && darkIn(muted, 0, clearTo, 0, kCanvasHeight) && darkIn(bypass, 0, clearTo, 0, kCanvasHeight);
-  check(dark, "meter: the readouts, the toggle, MUTED and BYPASS leave columns 0 to 5 dark, through the box's left side");
+  renderMuted(muted);
+  dark = dark && darkIn(muted, 0, clearTo, 0, kCanvasHeight);
+  check(dark, "meter: the readouts, the toggle and MUTED leave columns 0 to 5 dark, through the box's left side");
 }
 
 // The frame is drawn fresh each tick. The same frame draws the same picture whatever was on the
@@ -1598,28 +1595,25 @@ void checkBypassBanner() {
 
 void checkMuted() {
   Canvas c;
-  renderMuted(c, "MUTED");
+  renderMuted(c);
   check(matchesGolden(c, "muted-3"), "muted: the word matches the proof frame");
   writePgm(c, "oled-muted.pgm");
 
-  Canvas bypass;
-  renderMuted(bypass, "BYPASS");
   int first = kCanvasWidth;
   int last = -1;
   int top = kCanvasHeight;
   int bottom = -1;
   for (int y = 0; y < kCanvasHeight; ++y) {
     for (int x = 0; x < kCanvasWidth; ++x) {
-      if (!lit(bypass, x, y)) continue;
+      if (!lit(c, x, y)) continue;
       first = std::min(first, x);
       last = std::max(last, x);
       top = std::min(top, y);
       bottom = std::max(bottom, y);
     }
   }
-  check(std::abs(first - (kCanvasWidth - 1 - last)) <= 1 && edgesDark(bypass), "muted: BYPASS is centred sideways with the edges dark");
+  check(std::abs(first - (kCanvasWidth - 1 - last)) <= 1 && edgesDark(c), "muted: MUTED is centred sideways with the edges dark");
   check(top >= 20 && bottom <= 43 && std::abs(top - (kCanvasHeight - 1 - bottom)) <= 3, "muted: the word sits mid-panel in 16X24, nothing else on it");
-  writePgm(bypass, "oled-bypass.pgm");
 
   check(std::strcmp(topSwitchWord(TopSwitch::Mute), "MUTED") == 0 && std::strcmp(topSwitchWord(TopSwitch::Bypass), "BYPASS") == 0,
         "muted: the word follows the top switch setting");
