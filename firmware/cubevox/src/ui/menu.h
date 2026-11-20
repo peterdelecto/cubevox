@@ -1,6 +1,6 @@
 // MENU state machine and its OLED screens. Input events go in, actions come out, and the screens
 // are drawn onto a Canvas that a Display backend pushes to the panel. The list draws in Myrtle 7X12
-// with a label at the left edge and a value at the right; the confirm, chain and update screens
+// with a label at the left edge and a value at the right; the confirm and update screens
 // draw 5x7 text rows. The code is pure. The screens shown while the menu is closed (voice, readout,
 // muted) live in ui/screens, and ui/face picks between them.
 
@@ -84,11 +84,8 @@ class Menu {
   // after something else drew on the canvas.
   void invalidate() { shownValid_ = false; }
 
-  // Opens the read-only chain view. No list row opens it, so only the menu tests call this.
-  void showChainView() { mode_ = Mode::ChainView; }
-
  private:
-  enum class Mode : uint8_t { Idle, List, ChainView, ConfirmDfu, Starting };
+  enum class Mode : uint8_t { Idle, List, ConfirmDfu, Starting };
 
   // Everything a draw puts on the canvas. A draw that builds the same screen as the last one is
   // skipped. The list sets cursor and top, which stay zero on the other screens.
