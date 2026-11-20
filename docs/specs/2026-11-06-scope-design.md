@@ -377,3 +377,49 @@ output otherwise, one write per block. The chain still runs under bypass.
    dissolve in and out, the pixels outside the bar, the live meter, clip mark and trace, the return
    from a readout, MUTED unchanged, and every walk step. `core_block_tail` checks the ring under
    bypass.
+
+## 13. MUTED as a banner (owner 2026-11-20)
+
+Owner: "we dont want full-screen MUTE and BYPASS", and yes to MUTED as the same kind of banner over
+the scope. This supersedes the full-screen MUTED word of `2026-10-24-oled-gui-design.md` and the
+last line of section 12's opening. The box has no full-screen word left.
+
+### 13.1 Adam's walk
+
+1. The top switch is set to MUTE in the menu. Adam flips it on. The output goes silent. The voice
+   screen stays, and a dark bar with the word MUTED in lit letters comes in across the top of the
+   scope through the usual dissolve.
+2. He sings. The meter shows his input, the clip mark still lights on a clip, and the trace draws
+   the chain's output, which is what the output plays once he unmutes. He can check his sound with
+   the output silent.
+3. He turns a knob. The readout covers the screen as always and falls back to the voice screen with
+   the banner.
+4. He opens the menu. It covers the screen as always and closes back to the voice screen with the
+   banner.
+5. He flips the switch off. The banner leaves through the dissolve and the output plays.
+6. Goes wrong, a card is held for overload while muted. The OVERLOAD row stays at the top left and
+   the banner sits one row under it, as under bypass.
+7. Goes wrong, the box mutes itself for a fault. Whatever showed the full-screen MUTED before shows
+   the banner now, over the voice screen.
+8. At power-on the splash covers the wait for the relay, so the banner never shows for that wait.
+
+### 13.2 The banner
+
+The bar, font, rows, lowered rows, draw order and motion are those of section 12.2. The word is
+`MUTED`. The top switch has one role at a time, so the two words never show together.
+
+### 13.3 What changes from the full screen
+
+| Item | Before | Now |
+|---|---|---|
+| Resting screen while muted | the MUTED word alone | the voice screen with the banner |
+| Burn-in walk | MUTED did not walk | the banner walks with the voice screen |
+| Dimming | as every screen | unchanged |
+| Trace while muted | not shown | the chain's output |
+
+### 13.4 Code and tests
+
+1. `ui/gui`: `Screen::Muted` is gone. The banner flag carries which word shows.
+2. `ui/screens`: `renderMuted` is gone. One banner function draws either word.
+3. Goldens `voice-muted` and `voice-muted-overload` replace `muted-3` and the MUTED dissolve frames.
+   The checks of section 12.4 item 3 run for both words.
