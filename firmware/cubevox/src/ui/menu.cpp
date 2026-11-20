@@ -205,16 +205,6 @@ void paintRows(Canvas& canvas, const MenuFrame& f) {
   }
 }
 
-// The slots fill every row, so the numbered rows stand in for a title.
-void drawChainView(MenuFrame& f, const Layout& layout) {
-  static_assert(kSlotCount <= kDisplayRows, "the chain view shows one slot per row");
-  for (int i = 0; i < kSlotCount; ++i) {
-    char line[kDisplayCols + 1];
-    snprintf(line, sizeof(line), "%d %s", i + 1, cardDesc(layout.card[i]).name);
-    putRow(f, i, line);
-  }
-}
-
 // Names the version on the box so Adam can compare it with the file he downloaded.
 void drawConfirmDfu(MenuFrame& f) {
   char have[kDisplayCols + 1];
@@ -258,7 +248,6 @@ UiAction Menu::onClick(const Layout& layout) {
         case Item::Count: break;
       }
       break;
-    case Mode::ChainView: mode_ = Mode::List; break;
     case Mode::ConfirmDfu:
       mode_ = Mode::Starting;
       return UiAction::EnterDfu;
@@ -268,7 +257,7 @@ UiAction Menu::onClick(const Layout& layout) {
 }
 
 // A hold on the list closes it, as the EXIT row does. A hold with the menu closed opens it, as a click
-// does. The confirm, chain and starting screens ignore it, so a long press never starts the update.
+// does. The confirm and starting screens ignore it, so a long press never starts the update.
 void Menu::onHold(const Layout& layout) {
   if (mode_ == Mode::Idle) {
     onClick(layout);
@@ -312,7 +301,6 @@ void Menu::draw(const UiContext& ctx, Canvas& canvas) {
       now.top = top_;
       listRows(now.text, ctx, top_);
       break;
-    case Mode::ChainView: drawChainView(now.text, ctx.layout); break;
     case Mode::ConfirmDfu: drawConfirmDfu(now.text); break;
     case Mode::Starting: drawStarting(now.text); break;
   }

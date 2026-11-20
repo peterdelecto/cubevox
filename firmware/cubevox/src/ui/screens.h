@@ -63,7 +63,7 @@ constexpr int kClipMarkTopY = 4;
 constexpr int kClipMarkRows = 3;
 static_assert(kMeterBoxTopY - (kClipMarkTopY + kClipMarkRows) == 1, "one blank row lies between the clip mark and the box");
 
-// The BYPASS banner is a dark bar over the scope's columns, kScopeLeftX to kScopeRightX, with the word
+// The top switch banner is a dark bar over the scope's columns, kScopeLeftX to kScopeRightX, with the word
 // in lit 7X12 centred in it. The bar is kBannerBarRows tall, the text height plus kScreenPad above and
 // below, and its top row is kBannerTopY. While the OVERLOAD row shows (5x7, rows kScreenPad to
 // kScreenPad + 6), the bar starts one blank row under it, at kBannerLoweredTopY. One dark row lies
@@ -81,9 +81,9 @@ static_assert(kBannerLoweredTopY + kBannerBarRows + kBannerGapRows + kBannerWalk
               "the lowered bar and its dark row stay on the panel at the lowest walk");
 static_assert(kScopeRightX + kBannerWalkMax < kCanvasWidth, "the bar stays on the panel at the widest walk");
 
-// The banner over a drawn voice screen with its top row at `topY` (kBannerTopY or
-// kBannerLoweredTopY), shifted by `walk`.
-void drawBypassBanner(Canvas& canvas, Walk walk, int topY = kBannerTopY);
+// The banner with the word of `role` (MUTED or BYPASS) over a drawn voice screen with its top row at
+// `topY` (kBannerTopY or kBannerLoweredTopY), shifted by `walk`.
+void drawTopSwitchBanner(Canvas& canvas, TopSwitch role, Walk walk, int topY = kBannerTopY);
 
 // Lit segments of the level meter, 0 to kMeterSegments, for a level of 0..1.
 int meterSegments(float level);
@@ -124,9 +124,6 @@ int upperText(const char* in, char* out, int size);
 
 // The word the top switch shows while it is engaged.
 const char* topSwitchWord(TopSwitch role);
-
-// The MUTED screen. It shows the MUTED word centred on the panel, nothing else.
-void renderMuted(Canvas& canvas);
 
 // The OVERLOAD row on the voice screen, in 5x7 on text row 0, rows 1 to 7. One held card reads
 // `OVERLOAD: ` and its word (the menu's SLOT word, or the card's name in capitals when it has none),

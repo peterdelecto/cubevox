@@ -74,6 +74,13 @@ Canvas lineScreen(int dx = 0, int dy = 0) {
   return c;
 }
 
+// The silent voice screen with the banner of `role` over it.
+Canvas lineBanner(TopSwitch role) {
+  Canvas c = lineScreen();
+  drawTopSwitchBanner(c, role, Walk{0, 0});
+  return c;
+}
+
 Canvas fullScreen() {
   Canvas c;
   c.fillRect(0, 0, kCanvasWidth, kCanvasHeight, true);
@@ -224,19 +231,15 @@ Canvas readoutScreen(const Layout& layout, int slot, int knob, float shown) {
   return screen;
 }
 
-void checkMuteDissolveAgainstProof() {
+void checkMuteShowsBanner() {
   FaceRig r;
   r.tick();
   check(sameCanvas(r.live, lineScreen()), "face: a silent voice is the horizon line");
   r.switchOn = true;
-  r.tick();
-  check(matchesGolden(r.live, "muted-1"), "face: mute on, dissolve step 1 matches the proof frame");
-  r.tick();
-  check(matchesGolden(r.live, "muted-2"), "face: mute on, dissolve step 2 matches the proof frame");
-  r.tick();
-  check(matchesGolden(r.live, "muted-3"), "face: mute on, the dissolve ends on the MUTED frame");
+  r.ticks(3);
+  check(sameCanvas(r.live, lineBanner(TopSwitch::Mute)), "face: mute shows the banner over the voice screen");
   r.ticks(10);
-  check(matchesGolden(r.live, "muted-3"), "face: MUTED holds still");
+  check(sameCanvas(r.live, lineBanner(TopSwitch::Mute)), "face: the MUTED banner holds still on the voice screen");
 }
 
 void checkReadoutReplacedAgainstProof() {
@@ -319,7 +322,7 @@ void checkToggleOverMuted() {
   check(sameCanvas(r.live, toggleScreen(r.layout, 3, false)), "face: a flip while muted shows its readout");
   r.runUntil(flipped, kReadoutHoldMs);
   r.ticks(3);
-  check(sameCanvas(r.live, word), "face: the toggle readout falls back to MUTED");
+  check(sameCanvas(r.live, word), "face: the toggle readout falls back to the voice screen with the MUTED banner");
 }
 
 void checkToggleGuards() {
@@ -354,7 +357,7 @@ void checkMutedReadout() {
   FaceRig r;
   r.switchOn = true;
   r.ticks(5);
-  check(matchesGolden(r.live, "muted-3"), "face: muted rests on the word");
+  check(sameCanvas(r.live, lineBanner(TopSwitch::Mute)), "face: muted rests on the voice screen with the banner");
   const Canvas word = r.live;
   r.turn(6, 0, 0.5f);
   const uint32_t touched = r.now;
@@ -362,45 +365,46 @@ void checkMutedReadout() {
   check(sameCanvas(r.live, readoutScreen(r.layout, 6, 0, -40.0f)), "face: a knob turned while muted shows its readout");
   r.runUntil(touched, kReadoutHoldMs);
   r.ticks(3);
-  check(sameCanvas(r.live, word), "face: the readout falls back to MUTED, not to the voice");
+  check(sameCanvas(r.live, word), "face: the readout falls back to the voice screen with the MUTED banner");
 }
 
 bool meterShows(const Canvas& c, int segments);
 
-// The drive of checkBypassBanner: a tone at -12 dBFS on the scope and -23 dBFS on the meter.
+// The drive of checkFaceBanner: a tone at -12 dBFS on the scope and -23 dBFS on the meter.
 constexpr int kBannerSettleTicks = 10;
 
-// A rig on the BYPASS role, settled on the drive with the switch at `engaged`.
-void driveBannerRig(FaceRig& r, bool engaged, int ticks) {
-  r.settings.topSwitch = TopSwitch::Bypass;
+// A rig on `role`, settled on the drive with the switch at `engaged`.
+void driveBannerRig(FaceRig& r, TopSwitch role, bool engaged, int ticks) {
+  r.settings.topSwitch = role;
   r.switchOn = engaged;
   r.ticks(ticks, dbToLinear(-12.0f), dbToLinear(-23.0f));
 }
 
-// Bypass on keeps the voice screen: the meter, the clip mark and the trace stay live and the banner
-// covers only its bar and the dark row under it. It comes and goes by the dissolve.
-void checkBypassBanner() {
+// The switch on keeps the voice screen: the meter, the clip mark and the trace stay live and the banner
+// covers only its bar and the dark row under it. It comes and goes by the dissolve. Runs for `role`.
+void checkFaceBanner(TopSwitch role, const char* pgm) {
+  const std::string name = std::string("banner (") + topSwitchWord(role) + "): ";
   FaceRig off;
-  driveBannerRig(off, false, kBannerSettleTicks);
+  driveBannerRig(off, role, false, kBannerSettleTicks);
   FaceRig on;
-  driveBannerRig(on, false, kBannerSettleTicks);
+  driveBannerRig(on, role, false, kBannerSettleTicks);
   const Canvas before = on.live;
-  check(sameCanvas(before, off.live), "banner: with the switch off the BYPASS role shows the plain voice screen");
+  check(sameCanvas(before, off.live), (name + "with the switch off the role shows the plain voice screen").c_str());
 
   // The dissolve from the voice to the banner, 2 frames and then settled.
   on.switchOn = true;
   on.tick(dbToLinear(-12.0f), dbToLinear(-23.0f));
   FaceRig target;
-  driveBannerRig(target, false, kBannerSettleTicks);
+  driveBannerRig(target, role, false, kBannerSettleTicks);
   target.switchOn = true;
   target.ticks(3, dbToLinear(-12.0f), dbToLinear(-23.0f));
-  check(sameCanvas(on.live, blend(before, target.live, kStep1Level)), "banner: the banner's first dissolve frame blends the voice toward the banner");
+  check(sameCanvas(on.live, blend(before, target.live, kStep1Level)), (name + "the banner's first dissolve frame blends the voice toward the banner").c_str());
   on.tick(dbToLinear(-12.0f), dbToLinear(-23.0f));
-  check(sameCanvas(on.live, blend(before, target.live, kStep2Level)), "banner: the second dissolve frame blends further");
+  check(sameCanvas(on.live, blend(before, target.live, kStep2Level)), (name + "the second dissolve frame blends further").c_str());
   on.tick(dbToLinear(-12.0f), dbToLinear(-23.0f));
-  check(sameCanvas(on.live, target.live), "banner: the dissolve ends on the banner frame");
+  check(sameCanvas(on.live, target.live), (name + "the dissolve ends on the banner frame").c_str());
   on.ticks(10, dbToLinear(-12.0f), dbToLinear(-23.0f));
-  check(sameCanvas(on.live, target.live), "banner: the banner holds still");
+  check(sameCanvas(on.live, target.live), (name + "the banner holds still").c_str());
 
   // Same drive without the switch: the banner changes only the bar and the dark row under it.
   off.ticks(14, dbToLinear(-12.0f), dbToLinear(-23.0f));
@@ -418,31 +422,32 @@ void checkBypassBanner() {
       }
     }
   }
-  check(outside && wordLit && barEdgeDark, "banner: outside the bar and its dark row the frame is the one without the banner");
-  check(meterShows(on.live, 9), "banner: the meter box and its 9 segments stay live under bypass");
-  check(traceReach(on.live).down == expectedRows(-12.0f, peakDb(-12.0f)) && traceReach(on.live).up >= kBannerTopY, "banner: the trace stays live under bypass");
+  check(outside && wordLit && barEdgeDark, (name + "outside the bar and its dark row the frame is the one without the banner").c_str());
+  check(meterShows(on.live, 9), (name + "the meter box and its 9 segments stay live").c_str());
+  check(traceReach(on.live).down == expectedRows(-12.0f, peakDb(-12.0f)) && traceReach(on.live).up >= kBannerTopY, (name + "the trace stays live").c_str());
 
   // The banner leaves by the dissolve and the voice screen returns.
   on.switchOn = false;
   on.tick(dbToLinear(-12.0f), dbToLinear(-23.0f));
-  check(!sameCanvas(on.live, target.live) && !sameCanvas(on.live, off.live), "banner: leaving starts a dissolve");
+  check(!sameCanvas(on.live, target.live) && !sameCanvas(on.live, off.live), (name + "leaving starts a dissolve").c_str());
   on.ticks(2, dbToLinear(-12.0f), dbToLinear(-23.0f));
-  check(sameCanvas(on.live, off.live), "banner: the voice screen returns once the dissolve ends");
-  writePgm(target.live, "oled-bypass-face.pgm");
+  check(sameCanvas(on.live, off.live), (name + "the voice screen returns once the dissolve ends").c_str());
+  writePgm(target.live, pgm);
 }
 
-// MUTE keeps the full-screen word, and a knob readout covers the banner and gives it back.
-void checkBannerUnderReadout() {
+// A knob readout covers the banner and gives it back. Runs for `role`.
+void checkBannerUnderReadout(TopSwitch role, const char* pgm) {
+  const std::string name = std::string("banner (") + topSwitchWord(role) + "): ";
   FaceRig r;
-  driveBannerRig(r, true, kBannerSettleTicks);
+  driveBannerRig(r, role, true, kBannerSettleTicks);
   const uint32_t touched = r.now;
   r.turn(4, 0, kTime160);
   r.ticks(3);
-  check(sameCanvas(r.live, readoutScreen(r.layout, 4, 0, 160.0f)), "banner: a readout covers the voice screen and its banner");
+  check(sameCanvas(r.live, readoutScreen(r.layout, 4, 0, 160.0f)), (name + "a readout covers the voice screen and its banner").c_str());
   r.runUntil(touched, kReadoutHoldMs);
   r.ticks(4, dbToLinear(-12.0f), dbToLinear(-23.0f));
   FaceRig want;
-  driveBannerRig(want, true, kBannerSettleTicks + 4);
+  driveBannerRig(want, role, true, kBannerSettleTicks + 4);
   // The trace never reaches the bar's pixels, so the bar and its dark row are the same in both frames.
   bool band = true;
   for (int y = kBannerTopY; y <= kBannerTopY + kBannerBarRows; ++y) {
@@ -452,11 +457,11 @@ void checkBannerUnderReadout() {
   for (int y = kBannerTopY; y < kBannerTopY + kBannerBarRows; ++y) {
     for (int x = kScopeLeftX; x <= kScopeRightX; ++x) wordBack = wordBack || lit(r.live, x, y);
   }
-  check(band && wordBack && !lit(r.live, kScopeLeftX, kBannerTopY), "banner: after the readout the voice screen returns with the banner");
+  check(band && wordBack && !lit(r.live, kScopeLeftX, kBannerTopY), (name + "after the readout the voice screen returns with the banner").c_str());
 
   // With an OVERLOAD held the banner drops one blank row under the row and the meter box stays whole.
   FaceRig held;
-  driveBannerRig(held, true, kBannerSettleTicks);
+  driveBannerRig(held, role, true, kBannerSettleTicks);
   held.heldMask = 1u << 7;
   held.ticks(4, dbToLinear(-12.0f), dbToLinear(-23.0f));
   bool barRows = true;
@@ -472,19 +477,15 @@ void checkBannerUnderReadout() {
   for (int x = kScopeLeftX; x <= kScopeRightX; ++x) darkRow = darkRow && !lit(held.live, x, kBannerLoweredTopY + kBannerBarRows);
   bool boxWhole = true;
   for (int y = kMeterBoxTopY; y <= kMeterBoxBottomY; ++y) boxWhole = boxWhole && lit(held.live, kMeterBoxLeftX, y) && lit(held.live, kMeterBoxRightX, y);
-  check(barRows && darkRow && boxWhole, "banner: with an OVERLOAD held the bar sits on rows 9 to 22 and the meter stays whole");
+  check(barRows && darkRow && boxWhole, (name + "with an OVERLOAD held the bar sits on rows 9 to 22 and the meter stays whole").c_str());
   Canvas rowOnly;
   rowOnly.drawText(1, 1, font5x7(), "OVERLOAD: SPRING");
   bool rowShows = true;
   for (int y = 1; y <= 7; ++y) {
     for (int x = 1; x < 1 + Canvas::textWidth(font5x7(), "OVERLOAD: SPRING"); ++x) rowShows = rowShows && lit(held.live, x, y) == lit(rowOnly, x, y);
   }
-  check(rowShows, "banner: with an OVERLOAD held the row stays on rows 1 to 7");
-
-  FaceRig mute;
-  mute.switchOn = true;
-  mute.ticks(5);
-  check(matchesGolden(mute.live, "muted-3"), "banner: the MUTE role still shows the full-screen word");
+  check(rowShows, (name + "with an OVERLOAD held the row stays on rows 1 to 7").c_str());
+  writePgm(held.live, pgm);
 }
 
 UiInput clickInput() {
@@ -769,7 +770,7 @@ void checkLoadFigure() {
 }
 
 // With DEBUG off nothing is drawn, and with it on only the voice screen shows the figure. The readout,
-// the toggle readout, MUTED, BYPASS and the menu keep their own frames.
+// the toggle readout and the menu keep their own frames.
 void checkLoadFigureAbsent() {
   FaceRig off;
   off.loadPercent = 42;
@@ -792,26 +793,22 @@ void checkLoadFigureAbsent() {
   toggle.ticks(4);
   check(sameCanvas(toggle.live, toggleScreen(toggle.layout, 5, true)), "face: the toggle readout has no figure with DEBUG on");
 
-  FaceRig muted;
-  muted.settings.debug = true;
-  muted.loadPercent = 42;
-  muted.switchOn = true;
-  muted.ticks(5);
-  check(matchesGolden(muted.live, "muted-3"), "face: the MUTED screen has no figure with DEBUG on");
-
-  FaceRig bypass;
-  bypass.settings.debug = true;
-  bypass.settings.topSwitch = TopSwitch::Bypass;
-  bypass.loadPercent = 42;
-  bypass.switchOn = true;
-  bypass.ticks(5);
-  FaceRig bypassNoFigure;
-  bypassNoFigure.settings.topSwitch = TopSwitch::Bypass;
-  bypassNoFigure.switchOn = true;
-  bypassNoFigure.ticks(5);
-  Canvas withFigure = bypassNoFigure.live;
-  drawLoad(withFigure, 42);
-  check(sameCanvas(bypass.live, withFigure), "face: the voice screen with the BYPASS banner shows the figure with DEBUG on");
+  for (const TopSwitch role : {TopSwitch::Mute, TopSwitch::Bypass}) {
+    FaceRig banner;
+    banner.settings.debug = true;
+    banner.settings.topSwitch = role;
+    banner.loadPercent = 42;
+    banner.switchOn = true;
+    banner.ticks(5);
+    FaceRig bannerNoFigure;
+    bannerNoFigure.settings.topSwitch = role;
+    bannerNoFigure.switchOn = true;
+    bannerNoFigure.ticks(5);
+    Canvas withFigure = bannerNoFigure.live;
+    drawLoad(withFigure, 42);
+    check(sameCanvas(banner.live, withFigure),
+          (std::string("face: the voice screen with the ") + topSwitchWord(role) + " banner shows the figure with DEBUG on").c_str());
+  }
 
   FaceRig menu;
   Menu ref;
@@ -861,12 +858,6 @@ void checkOverloadRow() {
   toggle.flip(5, true);
   toggle.ticks(4);
   check(sameCanvas(toggle.live, toggleScreen(toggle.layout, 5, true)), "face: the toggle readout has no OVERLOAD row");
-
-  FaceRig muted;
-  muted.heldMask = 1u << 7;
-  muted.switchOn = true;
-  muted.ticks(5);
-  check(matchesGolden(muted.live, "muted-3"), "face: the MUTED screen has no OVERLOAD row");
 }
 
 // True when the panel's last column, which the trace leaves blank, holds no lit pixel.
@@ -1038,7 +1029,6 @@ void checkNoBarOffTheVoice() {
   const Scene scenes[] = {
       {"readout", [](FaceRig& r) { r.turn(4, 0, kTime160); }, 14},
       {"toggle", [](FaceRig& r) { r.flip(5, true); }, 14},
-      {"MUTED", [](FaceRig& r) { r.switchOn = true; }, 8},
       {"menu", [](FaceRig& r) { r.menu.update(clickInput(), r.now, r.layout); }, -1},
   };
   const float loud = dbToLinear(-6.0f);
@@ -1060,15 +1050,17 @@ void checkNoBarOffTheVoice() {
 }  // namespace
 
 void checkFace() {
-  checkMuteDissolveAgainstProof();
+  checkMuteShowsBanner();
   checkReadoutReplacedAgainstProof();
   checkReadoutInAndOut();
   checkToggleAgainstProof();
   checkToggleOverMuted();
   checkToggleGuards();
   checkMutedReadout();
-  checkBypassBanner();
-  checkBannerUnderReadout();
+  checkFaceBanner(TopSwitch::Bypass, "oled-bypass-face.pgm");
+  checkFaceBanner(TopSwitch::Mute, "oled-muted-face.pgm");
+  checkBannerUnderReadout(TopSwitch::Bypass, "oled-bypass-face-overload.pgm");
+  checkBannerUnderReadout(TopSwitch::Mute, "oled-muted-face-overload.pgm");
   checkMenuOnTop();
   checkMenuMovesAndCloses();
   checkMenuListensOnceFaceDraws();

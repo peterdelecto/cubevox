@@ -19,7 +19,7 @@ and fonts. The menu is `2026-10-24-polish-design.md` and does not change.
 | Voice | (superseded 2026-11-06 by `2026-11-06-scope-design.md`: the output is a scope trace, not a ribbon) the output as a ribbon scrolling right to left, each tick's amplitude over the recent peak, steady noise under a tracked floor drawn as the line, with the input level as a boxed segment meter at the left and the DEBUG load figure bottom right | ribbon columns 13 to 126, horizon at row 32, up to 22 px each side, 1 px rim; meter box columns 5 to 20, rows 8 to 56, 16 segments inside (owner 2026-11-01) |
 | Readout | the knob that moved last | title bar rows 0 to 13 with the slot and card name black in 7X12 centred, name 9X12 top at 16, value 16X24 top at 34 |
 | Muted | the word of the top switch, nothing else | 16X24 centred both ways, top at 20 |
-| Menu | the list, chain view or update confirm | as the menu spec, unchanged |
+| Menu | the list or update confirm | as the menu spec, unchanged |
 
 ## Priority
 1. The open menu wins over everything, then a live readout, then the top switch, then the voice.

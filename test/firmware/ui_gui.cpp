@@ -16,12 +16,12 @@ namespace {
 struct GuiRig {
   Gui gui;
   uint32_t now = 1000;
-  bool switchOn = false;
+  Banner banner = Banner::None;
   bool menuOpen = false;
 
   GuiFrame tick() {
     now += kUiTickMs;
-    return gui.tick(now, switchOn, menuOpen);
+    return gui.tick(now, banner, menuOpen);
   }
 
   GuiFrame ticks(int n) {
@@ -52,6 +52,17 @@ bool dissolvesInto(GuiRig& g, Screen s) {
   return isScreen(a, s, 1) && isScreen(b, s, 2) && isScreen(c, s, 0);
 }
 
+// The voice screen with `banner` on it, at dissolve step `dissolve`.
+bool isBanner(const GuiFrame& f, Banner banner, int dissolve) { return isScreen(f, Screen::Voice, dissolve) && f.banner == banner; }
+
+// A banner change shows dissolve steps 1 and 2 on the voice screen, then settles at 0.
+bool dissolvesIntoBanner(GuiRig& g, Banner banner) {
+  const GuiFrame a = g.tick();
+  const GuiFrame b = g.tick();
+  const GuiFrame c = g.tick();
+  return isBanner(a, banner, 1) && isBanner(b, banner, 2) && isBanner(c, banner, 0);
+}
+
 bool sameWalk(Walk a, Walk b) { return a.x == b.x && a.y == b.y; }
 
 void checkConstants() {
@@ -65,11 +76,24 @@ void checkResting() {
   check(isScreen(g.tick(), Screen::Voice, 0), "gui: the first tick shows the voice with no dissolve");
   check(isScreen(g.ticks(10), Screen::Voice, 0), "gui: the voice stays settled");
 
-  g.switchOn = true;
-  check(dissolvesInto(g, Screen::Muted), "gui: the switch on dissolves from the voice to MUTED in 2 frames");
-  check(isScreen(g.ticks(100), Screen::Muted, 0), "gui: MUTED stays settled");
-  g.switchOn = false;
+  g.banner = Banner::Muted;
+  check(dissolvesIntoBanner(g, Banner::Muted), "gui: the switch on dissolves from the voice to the MUTED banner in 2 frames");
+  check(isBanner(g.ticks(100), Banner::Muted, 0), "gui: the MUTED banner stays settled on the voice screen");
+  g.banner = Banner::None;
   check(dissolvesInto(g, Screen::Voice), "gui: the switch off dissolves back to the voice");
+  check(g.ticks(3).banner == Banner::None, "gui: the voice has no banner once the switch is off");
+
+  g.banner = Banner::Bypass;
+  check(dissolvesIntoBanner(g, Banner::Bypass), "gui: the BYPASS banner dissolves in over the voice in 2 frames");
+  g.banner = Banner::Muted;
+  check(dissolvesIntoBanner(g, Banner::Muted), "gui: a change of word dissolves from one banner to the other");
+}
+
+void checkBannerFor() {
+  check(bannerFor(TopSwitch::Mute, true) == Banner::Muted && bannerFor(TopSwitch::Bypass, true) == Banner::Bypass,
+        "banner: an engaged switch shows the word of its role");
+  check(bannerFor(TopSwitch::Mute, false) == Banner::None && bannerFor(TopSwitch::Bypass, false) == Banner::None,
+        "banner: a switch that is not engaged shows no banner");
 }
 
 void checkReadoutLifecycle() {
@@ -106,15 +130,16 @@ void checkHoldRestarts() {
 
 void checkMuteAndReadout() {
   GuiRig g;
-  g.switchOn = true;
+  g.banner = Banner::Muted;
   g.ticks(5);
   g.move(2, 0, 7.0f);
   const uint32_t touched = g.now;
-  check(isScreen(g.tick(), Screen::Readout, 1), "gui: a knob turned while muted raises the readout");
+  const GuiFrame raised = g.tick();
+  check(isScreen(raised, Screen::Readout, 1) && raised.banner == Banner::None, "gui: a knob turned while muted raises the readout with no banner");
   const GuiFrame still = g.runUntil(touched, kReadoutHoldMs);
   check(isScreen(still, Screen::Readout, 0), "gui: muted does not shorten the hold");
-  check(isScreen(g.tick(), Screen::Muted, 1), "gui: after the hold the readout dissolves to MUTED, not the voice");
-  check(isScreen(g.tick(), Screen::Muted, 2) && isScreen(g.tick(), Screen::Muted, 0), "gui: and settles on MUTED");
+  check(isBanner(g.tick(), Banner::Muted, 1), "gui: after the hold the readout dissolves to the voice with the MUTED banner");
+  check(isBanner(g.tick(), Banner::Muted, 2) && isBanner(g.tick(), Banner::Muted, 0), "gui: and settles on the MUTED banner");
 }
 
 void checkMenuWins() {
@@ -132,12 +157,12 @@ void checkMenuWins() {
   GuiRig h;
   h.menuOpen = true;
   h.ticks(5);
-  h.switchOn = true;
-  check(isScreen(h.ticks(3), Screen::Menu, 0), "gui: the open menu also wins over MUTED");
+  h.banner = Banner::Muted;
+  check(isScreen(h.ticks(3), Screen::Menu, 0), "gui: the open menu also wins over the MUTED banner");
   h.move(1, 0, 4.0f);
   h.menuOpen = false;
   h.ticks(kReadoutHoldMs / kUiTickMs + 5);
-  check(isScreen(h.tick(), Screen::Muted, 0), "gui: closing the menu after the hold lands on MUTED");
+  check(isBanner(h.tick(), Banner::Muted, 0), "gui: closing the menu after the hold lands on the voice with the MUTED banner");
 }
 
 void checkReadoutReplaced() {
@@ -183,14 +208,14 @@ void checkToggleLifecycle() {
   check(isScreen(g.tick(), Screen::Voice, 2) && isScreen(g.tick(), Screen::Voice, 0), "gui: and the voice settles");
 
   GuiRig m;
-  m.switchOn = true;
+  m.banner = Banner::Muted;
   m.ticks(5);
   m.flip(0, false);
   const uint32_t mutedFlip = m.now;
   const GuiFrame over = m.tick();
-  check(isScreen(over, Screen::Readout, 1) && over.toggle && !over.on, "gui: a flip raises the readout over MUTED");
-  check(isScreen(m.runUntil(mutedFlip, kReadoutHoldMs), Screen::Readout, 0) && isScreen(m.tick(), Screen::Muted, 1),
-        "gui: after the hold the toggle readout dissolves to MUTED, not the voice");
+  check(isScreen(over, Screen::Readout, 1) && over.toggle && !over.on, "gui: a flip raises the readout over the MUTED banner");
+  check(isScreen(m.runUntil(mutedFlip, kReadoutHoldMs), Screen::Readout, 0) && isBanner(m.tick(), Banner::Muted, 1),
+        "gui: after the hold the toggle readout dissolves to the voice with the MUTED banner");
 }
 
 void checkToggleRefresh() {
@@ -347,6 +372,7 @@ void checkTopSwitchEngaged() {
 void checkGui() {
   checkConstants();
   checkResting();
+  checkBannerFor();
   checkReadoutLifecycle();
   checkHoldRestarts();
   checkMuteAndReadout();
