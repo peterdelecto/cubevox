@@ -1,6 +1,6 @@
 # Protector
 
-One printed cup of Siraya Tech TPU-GF with two jobs. In use the box stands in it and the cup
+One printed cup of plain 64D TPU with two jobs. In use the box stands in it and the cup
 lies flat on the desk under the boot. For travel the same cup turns over, side to side, goes
 down over the knobs and snaps into the seam between the lid and the dish. The boot, lid and
 dish carry no feature for it and do not change (owner 2026-11-11: the boot does not grow).
@@ -60,8 +60,8 @@ face, which is the face the boot's underside lies on.
 | Shaft axes (the 6 mm cylinder of each pot and of MENU) | pots x 8.5 + 24 k, k 0 to 7, y -108.5 and -134.5; gain (176.5, -31.5); MENU (117.94, -40.75) | Fusion, 2026-11-11. Earlier figures (y -107.8, -133.8, -30.8) were a detail at the shaft tip, 0.7 mm off the axis |
 | Rear openings in the dish and lid, x and height above the boot's underside | 1/4" jack x 13.5 to 23.7; combo jack x 105.1 to 131.5 from 4.6 mm; switch x 141.1 to 157.3 from 26.5 mm; barrel jack x 160.7 to 172.6 from 22.1 mm; USB-C x 52.5 to 65.5 from 35.2 mm | Fusion, rear faces |
 | Jacks past the boot's rear wall | 1/4" jack 2.2 mm, combo jack 1.1 mm | Fusion |
-| Material | Siraya Tech TPU-GF (Fibreheart TPU-GF, 15 % glass fibre), the owner's 68D; rigid, bends by hand | owner 2026-11-05, 2026-11-11 |
-| Material figures | bending modulus 450 MPa (ISO 178), Young's modulus 445 MPa along the layers, Shore 67D, 1.32 g/cm³; no figure across the layers | Siraya Tech data sheet |
+| Material | plain 64D TPU, no glass fibre; the first print is in it. The earlier rows here named Siraya Tech TPU-GF, which was wrong | owner 2026-11-30 |
+| Material figures | Young's modulus 168 to 392 MPa by maker: Siraya Tech Flex TPU 64D 392 MPa (ASTM D638), 1.23 g/cm³; BASF Ultrafuse TPU 64D 205 MPa along the layers and 168 MPa across them (ISO 527), 1.16 g/cm³. The maker of the owner's spool is not recorded | data sheets, 2026-11-30 |
 | Printer bed | 254 x 254 mm | owner |
 
 ## Geometry
@@ -102,7 +102,7 @@ face, which is the face the boot's underside lies on.
    2.17 mm tall.
 8. Rim. 0.5 mm round, inside and outside, carried round every rear notch.
 9. Inside corner. 1.5 mm fillet where the walls meet the plate.
-10. Outer size. 200.8 x 160.9 x 38.6 mm. Fits the 254 mm bed flat. 136.3 cm³, 180 g.
+10. Outer size. 200.8 x 160.9 x 38.6 mm. Fits the 254 mm bed flat. 136.3 cm³, 158 to 168 g.
 
 ## What holds it
 
@@ -115,11 +115,12 @@ face, which is the face the boot's underside lies on.
 3. Why the ribs are on the solid wall. A cover that clicks onto a box carries its snap on the
    wall and lets the wall flex. At mid-length the 2.0 mm side wall is as soft as a slotted
    finger and strains about 0.7 % when the boot passes, so no slots are needed.
-4. Forces, estimates from the data sheet's 450 MPa and the wall taken as a strip fixed at the
-   plate. The wall gives about 2.65 N per mm at a rib. The boot pushes each wall out 2.25 mm,
-   about 6 N a side, so the box takes about 28 N to push in or pull out. Leaving the seam
-   takes 0.25 mm, so the hold for travel is about 4 to 7 N, two to four times the cup's
-   weight. The walls bend across the layers, where the data sheet gives no figure.
+4. Forces, estimates with the wall taken as a strip fixed at the plate, at the 168 to 392 MPa
+   of plain 64D TPU. The wall gives about 1.0 to 2.3 N per mm at a rib. The boot pushes each
+   wall out 2.25 mm, about 2 to 5 N a side, so the box takes about 10 to 24 N to push in or
+   pull out. Leaving the seam takes 0.25 mm, so the hold for travel is about 1.5 to 6 N, one
+   to four times the cup's weight. The walls bend across the layers, where the lower figure
+   applies. The walk's 28 N was worked out at 450 MPa, the TPU-GF figure.
 5. The snap is 0.25 mm, about one layer. The first print's hold could be off by a factor of
    two either way. `snapStand` tunes it.
 
@@ -150,7 +151,7 @@ face, which is the face the boot's underside lies on.
 
 ## Print
 
-1. Siraya Tech TPU-GF, 0.4 mm nozzle, 0.2 mm layers.
+1. Plain 64D TPU, 0.4 mm nozzle, 0.2 mm layers.
 2. Plate down on a textured sheet, walls up. The textured face is the travel top.
 3. No supports. The face on the bed is flat. Each rib's underside is a 45 degree slope.
 4. Plate, walls and ribs are explicit solids. No infill volume.
@@ -214,3 +215,25 @@ Written 2026-11-11 from the owner's words and the Fusion model, and rewritten th
 match the model after the owner's choices: formed rear wall, no fingers, snap into the seam,
 38.6 mm. Built. The Fusion document is not saved. The walk above was checked against the
 model's numbers; no separate UX audit was run on this last form.
+
+First print, owner 2026-11-30, in plain 64D TPU. Over the knobs the cup is much too roomy and
+not snug: it is sized to the boot, which leaves 2.4 mm of air on every side of the lid, and
+only the two ribs touch the box. The walls are far more pliable than the owner expected.
+
+Owner 2026-11-30: nesting is dropped. The protector only covers the knobs for travel, and the
+box no longer stands in it in use. The boot stays on the box for good. The Geometry, walk and
+forces above describe the nesting cup and are due a rewrite once the new form is chosen.
+
+Owner 2026-11-30: the cover's rim comes down to just before the top of the boot. It does not
+rest on the boot.
+
+Owner 2026-11-30: the rear notches were allowances for plugs in use and are dropped. The rear
+wall has no openings. Measured in Fusion the same day, three parts stand past the dish's rear
+wall (y 3.5) inside the height the cover reaches: the 1/4" jack 4.9 mm (x 13.8 to 23.4,
+z -11.3 to -1.7), the combo jack 1.9 mm (x 110.5 to 126.2, up to z -4.7) and the power switch
+1.0 mm (x 147.3 to 151.2, z -5.3 to -1.4). The barrel jack stands 0.2 mm past and the USB-C
+does not stand past.
+
+Owner 2026-11-30: the rear wall sits 0.4 mm off the dish like the other three walls, with a
+closed bump over each of the three parts. Each bump runs down to the rim so the cover slides
+on from above. A flat wall set back 5.3 mm was the other choice and is out.
