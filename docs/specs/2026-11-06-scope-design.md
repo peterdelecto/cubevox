@@ -434,7 +434,7 @@ Owner: "it would be useful for the vu meter to show an optimal input volume rang
 that". The meter says how close the input is to clipping and nothing says "loud enough". Input Gain
 is the one control that sets the level every level-driven card sees (Deepthroat, Apraxia, Distortion,
 the two gates), so the meter gets a steady mark beside the segments that shows where the level
-belongs.
+belongs. Built at v2.02.23.
 
 ### 14.1 Adam's walk
 
