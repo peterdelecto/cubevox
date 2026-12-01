@@ -71,8 +71,8 @@ a card only when it would repeat a card already placed.
 
 ## 8. Feedback Tame, and Lo-fi moves to slot 6 (owner 2026-12-01, v2.02.25)
 
-Owner: "rename 'gate' in slot 7 to something like 'safety gate' or extra gate. move 'lo-fi' to slot 6
-with distortion", then "Feedback Tame it is", and `FDBK TAME` for the short word. The card is meant
+Owner: slot 7's gate gets a name of its own, "Feedback Tame it is", with `FDBK TAME` for the short
+word, and "move 'lo-fi' to slot 6 with distortion". The card is meant
 for feedback in a small loud room, above all with Distortion on. It is still the Gate engine on its
 own input; nothing in it detects feedback.
 
