@@ -53,8 +53,11 @@ constexpr int kStep2Level = 43;
 
 // The input meter, drawn from its definition. The box is columns 5 to 20 and rows 8 to 56, 1 px wide.
 // Each segment is 2 rows tall at columns 6 to 19, the lowest on rows 54 and 55, with 1 row of gap
-// above it. The walk moves the whole meter by (dx, dy).
+// above it. The range mark is columns 4 and 21 over rows 21 to 34. The walk moves the whole meter by
+// (dx, dy).
 void addMeterBox(Canvas& c, int dx = 0, int dy = 0) {
+  c.fillRect(4 + dx, 21 + dy, 1, 14, true);
+  c.fillRect(21 + dx, 21 + dy, 1, 14, true);
   c.fillRect(5 + dx, 8 + dy, 16, 1, true);
   c.fillRect(5 + dx, 56 + dy, 16, 1, true);
   c.fillRect(5 + dx, 8 + dy, 1, 49, true);

@@ -741,10 +741,12 @@ void checkDissolveInPlace() {
 
 // The proof renderer's dissolve from the silent voice line to MUTED, byte for byte. The line is
 // the scope in silence, which runs from column 24 to column 126, with the level meter's empty box at
-// the left (columns 5 to 20, rows 8 to 56).
+// the left (columns 5 to 20, rows 8 to 56) and its range mark (columns 4 and 21, rows 21 to 34).
 void checkDissolveAgainstProof() {
   Canvas line;
   line.fillRect(24, 32, 103, 1, true);
+  line.fillRect(4, 21, 1, 14, true);
+  line.fillRect(21, 21, 1, 14, true);
   line.fillRect(5, 8, 16, 1, true);
   line.fillRect(5, 56, 16, 1, true);
   line.fillRect(5, 8, 1, 49, true);
