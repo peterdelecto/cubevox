@@ -4,11 +4,12 @@
 // voice, a quick off and on keeps the running voice, MIX leaves 0 and 100 % without a click or a dip,
 // the toggle holds steady-state curvature, the MIX level, the trim, any call length, and no
 // allocation. The voice's silence skip returns the plain voice's samples, SHIFT starts at the knob
-// when the card comes up, a Formant Shift that starts beside a running Autotune lines up, the tracker's range
-// flags put the card aside and it comes back on fresh grains, and a NaN does not stay in the level gain. A pitch step reaches the output
-// behind Autotune with Autotune's own, and Autotune's toggle under the card holds the largest step and the
-// pitch of a 440 Hz sine. SHIFT and MIX steps are knob_step_test's, the default level is level_test's. No
-// window, no audio device.
+// when the card comes up, a Formant Shift that starts beside a running Autotune lines up, the card stays on
+// through the tracker's range flags on the last period read inside the range, and a NaN does not stay in the
+// level gain. A pitch step reaches the output behind Autotune with Autotune's own, and Autotune's toggle under
+// the card holds the largest step and the pitch of a 440 Hz sine. Switched on over noise and drums the card
+// works at once on the stand-in pitch, and its hand-over to a vowel's period holds the vowel's curvature and
+// level. SHIFT and MIX steps are knob_step_test's, the default level is level_test's. No window, no audio device.
 
 #include <algorithm>
 #include <array>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "alloc_guard.h"
+#include "drum_util.h"
 #include "pitch_series.h"
 #include "signal_util.h"
 
@@ -400,6 +402,22 @@ bool testOffExact() {
   for (size_t i = 0; i < in.size(); ++i) differs += mixZero[i] != in[i] ? 1u : 0u;
   ok &= report("mix 0 exact", differs == 0, "%.0f of %.0f samples differ (0)", static_cast<double>(differs),
                static_cast<double>(in.size()));
+
+  // On noise the card runs on the stand-in the whole second it is on, and settles off on a plain copy all the same.
+  const Signal hiss = testutil::noise(static_cast<size_t>(3 * kRate), 0.3f);
+  for (bool placed : {true, false}) {
+    auto fx = std::make_unique<PitchSeries>(placed);
+    Signal out(hiss.size());
+    for (int i = 0; i < 3 * kRate; i += cv::kBlock) {
+      const size_t k = static_cast<size_t>(i);
+      fx->process(&hiss[k], &out[k], cv::kBlock, i < kRate ? formantOn(kShift) : formantOff());
+    }
+    differs = 0;
+    for (int i = 2 * kRate; i < 3 * kRate; ++i) differs += out[static_cast<size_t>(i)] != hiss[static_cast<size_t>(i)] ? 1u : 0u;
+    ok &= report(placed ? "off exact, after the stand-in, behind Autotune" : "off exact, after the stand-in, own tracker",
+                 fx->formantFade() == 0.0f && differs == 0, "on noise: %.0f of the last second's samples differ (0)",
+                 static_cast<double>(differs));
+  }
   return ok;
 }
 
@@ -790,38 +808,43 @@ bool testLateStart() {
                 "level within %.3f dB (Formant Shift beside Autotune) of both starting together (0.05)", worst);
 }
 
-// A voiced frame on the tracker's edge or past it reads the edge, not the note, so the card steps
-// aside for the dry voice, and stays aside through the unvoiced frames after it, until a frame
-// inside the range returns. 70 Hz and 1000 Hz sit on the edges, 1300 Hz past the top.
+// A voiced frame on the tracker's edge or past it reads the edge, not the note. The card stays on through it,
+// on the last period it read inside the range, or on the stand-in when it has read none.
+// 1. From a fresh card, a note the tracker reads on the edge or past it (50, 70, 1000 and 1500 Hz) and kicks
+//    gliding from 150 to 50 Hz: once the ring holds the stand-in's deepest read and the card has risen (150 ms),
+//    the fade never leaves 1 and the output is never the input. On the card's own tracker and behind Autotune.
+// 2. A 110 Hz vowel, 0.4 s of a 70 or 1500 Hz note, the vowel again: the fade never leaves 1, and from 40 ms
+//    into the note to its end the period holds still (the vowel's through 70 Hz, the note's in-range onset
+//    estimate through 1500 Hz) and the voice reads no further back than its lag, two periods and a block.
 bool testRangeFlags() {
+  constexpr int kRisen = kRate * 15 / 100;
   bool ok = true;
-  for (double hz : {70.0, 1000.0, 1300.0}) {
-    Signal in = sawtooth(hz, kRate);
-    in.insert(in.end(), static_cast<size_t>(kRate * 3 / 10), 0.0f);
-    const Signal back = vowel(kSungHz, kRate);
-    in.insert(in.end(), back.begin(), back.end());
-    Signal out(in.size());
-    gFx.reset();
-    float edgeFade = 0.0f;
-    size_t edgeDiffers = 0;
-    for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
-      gFx.process(&in[static_cast<size_t>(i)], &out[static_cast<size_t>(i)], cv::kBlock, formantOn(kShift));
-      if (i >= kRate / 2 && i < kRate * 13 / 10) edgeFade = std::max(edgeFade, gFx.formantFade());
-      if (i >= kRate / 2 && i < kRate) {
-        for (int j = 0; j < cv::kBlock; ++j) edgeDiffers += out[static_cast<size_t>(i + j)] != in[static_cast<size_t>(i + j)] ? 1u : 0u;
+  std::vector<Signal> notes;
+  for (double hz : {50.0, 70.0, 1000.0, 1500.0}) notes.push_back(sawtooth(hz, 2 * kRate));
+  notes.push_back(drums::kicks(2.0));
+  const char* names[] = {"50 Hz", "70 Hz", "1000 Hz", "1500 Hz", "kicks 150 to 50 Hz"};
+  for (size_t k = 0; k < notes.size(); ++k) {
+    for (bool placed : {false, true}) {
+      const Signal& in = notes[k];
+      auto fx = std::make_unique<PitchSeries>(placed);
+      Signal out(in.size());
+      float low = 1.0f;
+      size_t same = 0;
+      for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
+        const size_t at = static_cast<size_t>(i);
+        fx->process(&in[at], &out[at], cv::kBlock, formantOn(kShift));
+        if (i < kRisen) continue;
+        low = std::min(low, fx->formantFade());
+        for (size_t j = at; j < at + cv::kBlock; ++j) same += out[j] == in[j] && in[j] != 0.0f ? 1u : 0u;
       }
+      char name[80];
+      std::snprintf(name, sizeof name, "range flags, %s, %s", names[k], placed ? "behind Autotune" : "own tracker");
+      ok &= report(name, low == 1.0f && same < static_cast<size_t>(kRate / 100),
+                   "card on through the note: lowest fade from 150 ms %.4f (1), %.0f samples equal a sounding input (< 480)",
+                   static_cast<double>(low), static_cast<double>(same));
     }
-    const bool back_on = gFx.formantFade() > 0.99f;
-    char name[48];
-    std::snprintf(name, sizeof name, "range flags, %.0f Hz", hz);
-    ok &= report(name, edgeFade == 0.0f && edgeDiffers == 0 && back_on,
-                 "card aside through the note and the silence after it: fade peak %.3f (0), %.0f samples differ from the input (0); back on for the vowel: %.0f (1)",
-                 static_cast<double>(edgeFade), static_cast<double>(edgeDiffers), back_on ? 1.0 : 0.0);
   }
 
-  // The card on for a 110 Hz vowel steps aside for 0.4 s of a note past the range, then comes back. For the
-  // 60 ms after its fade leaves 0 its voice reads no further back than its lag, two periods and a block, so
-  // no grain from before the note plays.
   constexpr double kBackHz = 110.0;
   for (double hz : {70.0, 1500.0}) {
     Signal in = vowel(kBackHz, kRate);
@@ -835,26 +858,129 @@ bool testRangeFlags() {
     fp.shiftSt = -5;
     fp.mix = 1.0f;
     Signal out(cv::kBlock);
-    bool wasAside = false;
-    int returned = -1;
-    int worst = 0;
-    float allowed = 0.0f;
-    const int returnFrom = kRate * 7 / 5;
+    float low = 1.0f;
+    float held = 0.0f;
+    bool still = true;
+    int worst = -cv::kBlock;
     for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
-      const float before = fx->fade();
       fx->process(&in[static_cast<size_t>(i)], out.data(), cv::kBlock, fp);
-      if (i >= kRate && i < returnFrom) wasAside = wasAside || fx->fade() == 0.0f;
-      if (i >= returnFrom && returned < 0 && before == 0.0f && fx->fade() > 0.0f) returned = i;
-      if (returned >= 0 && i < returned + kRate * 6 / 100) {
-        allowed = fx->lagForTest() + 2.0f * static_cast<float>(kRate / kBackHz) + cv::kBlock;
-        worst = std::max(worst, fx->voiceReachForTest());
-      }
+      if (i < kRisen) continue;
+      low = std::min(low, fx->fade());
+      if (i < kRate + kRate / 25 || i >= kRate * 7 / 5) continue;
+      if (held == 0.0f) held = fx->periodForTest();
+      still = still && fx->periodForTest() == held;
+      const float reach = fx->lagForTest() + 2.0f * fx->periodForTest() + cv::kBlock;
+      worst = std::max(worst, fx->voiceReachForTest() - static_cast<int>(reach));
     }
     char name[48];
-    std::snprintf(name, sizeof name, "range return, %.0f Hz", hz);
-    ok &= report(name, wasAside && returned >= 0 && static_cast<float>(worst) <= allowed,
-                 "card aside: %.0f (1), back at %.0f ms; for 60 ms its voice reads %.0f samples back at most (%.0f)",
-                 wasAside ? 1.0 : 0.0, returned / (kRate / 1000.0), static_cast<double>(worst), static_cast<double>(allowed));
+    std::snprintf(name, sizeof name, "range hold, %.0f Hz", hz);
+    ok &= report(name, low == 1.0f && still && worst <= 0,
+                 "lowest fade %.4f (1); period through the note %.1f samples, held still: %.0f (1); voice reads %.0f samples past its lag, two periods and a block (<= 0)",
+                 static_cast<double>(low), static_cast<double>(held), still ? 1.0 : 0.0, static_cast<double>(worst));
+  }
+  return ok;
+}
+
+// The series' output with the card switched on at `onAt` (off before it), and the same series with the card
+// never on, which is the card's input. `autotune` puts Autotune on ahead.
+struct SwitchRun {
+  Signal out;
+  Signal ref;
+  float periodAt = 0.0f;  // the period the card cut on 30 ms after the toggle
+};
+
+SwitchRun switchOn(const Signal& in, int onAt, bool placed, bool autotune) {
+  auto fx = std::make_unique<PitchSeries>(placed);
+  auto dry = std::make_unique<PitchSeries>(placed);
+  cv::PitchCardParams on = formantOn(kShift);
+  cv::PitchCardParams off = formantOff();
+  if (autotune) {
+    autotuneOn(on);
+    autotuneOn(off);
+  }
+  SwitchRun r{Signal(in.size()), Signal(in.size())};
+  for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
+    const size_t k = static_cast<size_t>(i);
+    fx->process(&in[k], &r.out[k], cv::kBlock, i < onAt ? off : on);
+    dry->process(&in[k], &r.ref[k], cv::kBlock, off);
+    if (i == onAt + kRate * 3 / 100 / cv::kBlock * cv::kBlock) r.periodAt = fx->formant.periodForTest();
+  }
+  return r;
+}
+
+// Switched on over sound the tracker reads no period from, white noise and a drum pattern, the card cuts on the
+// stand-in at once: its output leaves its input (the series with the card never on) within kMaxMs of the toggle,
+// on its own tracker, behind a settled-off Autotune and behind a running one. On noise it still cuts on the
+// stand-in 30 ms on.
+bool testStandInSwitchOn() {
+  constexpr double kMaxMs = 30.0;
+  const int onAt = kRate;
+  const Signal hiss = testutil::noise(static_cast<size_t>(2 * kRate), 0.3f);
+  const Signal kit = drums::pattern(2.0);
+  bool ok = true;
+  for (int input = 0; input < 2; ++input) {
+    for (int ahead = 0; ahead < 3; ++ahead) {  // own tracker, behind Autotune off, behind Autotune on
+      const SwitchRun r = switchOn(input == 0 ? hiss : kit, onAt, ahead > 0, ahead == 2);
+      const double ms = drums::effectMs(r.ref, r.out, static_cast<size_t>(onAt), static_cast<size_t>(onAt + kRate / 2));
+      const bool standIn = input == 1 || r.periodAt == cv::formant_detail::kStandInPeriod;
+      char name[96];
+      std::snprintf(name, sizeof name, "stand-in switch-on, %s, %s", input == 0 ? "noise" : "drums",
+                    ahead == 0 ? "own tracker" : ahead == 1 ? "behind Autotune off" : "behind Autotune on");
+      ok &= report(name, ms >= 0.0 && ms <= kMaxMs && standIn, "effect %.0f ms after the toggle (<= 30), period at 30 ms %.1f samples",
+                   ms, static_cast<double>(r.periodAt));
+    }
+  }
+  return ok;
+}
+
+// A 150 Hz vowel that starts after 0.5 s of low-passed noise, the card on from the start: it cuts on the stand-in
+// through the noise and hands over to the vowel's period once the tracker reads it. For 100 ms from the hand-over
+// the output bends no harder than in its last half second on the vowel (the toggle's bound), and from 20 ms after
+// the voice's lag has passed the noise no period-long window falls more than 1 dB under that half second's level.
+bool testHandOverTone() {
+  constexpr int kNoise = kRate / 2;
+  constexpr int kTotal = 3 * kRate;
+  Signal in(static_cast<size_t>(kTotal), 0.0f);
+  const Signal hiss = testutil::noise(static_cast<size_t>(kNoise), 1.0f);
+  float a = 0.0f;
+  float b = 0.0f;
+  for (int i = 0; i < kNoise; ++i) {
+    a += 0.03f * (hiss[static_cast<size_t>(i)] - a);
+    b += 0.03f * (a - b);
+    const float fadeOut = i < kNoise - kRate / 50 ? 1.0f : static_cast<float>(kNoise - i) / static_cast<float>(kRate / 50);
+    in[static_cast<size_t>(i)] = 0.3f * b * fadeOut;
+  }
+  const Signal note = vowel(kSungHz, kTotal - kNoise);
+  for (int i = 0; i < kTotal - kNoise; ++i) {
+    const float fadeIn = i < kRate / 50 ? static_cast<float>(i) / static_cast<float>(kRate / 50) : 1.0f;
+    in[static_cast<size_t>(kNoise + i)] = note[static_cast<size_t>(i)] * fadeIn;
+  }
+  bool ok = true;
+  for (bool placed : {false, true}) {
+    auto fx = std::make_unique<PitchSeries>(placed);
+    Signal out(in.size());
+    int handOver = -1;
+    float lag = 0.0f;
+    for (int i = 0; i < kTotal; i += cv::kBlock) {
+      const size_t k = static_cast<size_t>(i);
+      fx->process(&in[k], &out[k], cv::kBlock, formantOn(kShift));
+      if (handOver < 0 && fx->formant.periodForTest() != cv::formant_detail::kStandInPeriod) handOver = i;
+      lag = fx->formant.lagForTest();
+    }
+    const double steady = peakCurvature(out, kTotal - kRate / 2, kTotal);
+    const double level = testutil::rmsOf(out, static_cast<size_t>(kTotal - kRate / 2), static_cast<size_t>(kTotal));
+    const double bend = handOver < 0 ? 1e9 : peakCurvature(out, handOver, handOver + kRate / 10) / steady;
+    double dip = 0.0;
+    const int from = kNoise + static_cast<int>(lag) + kRate / 50;
+    for (int at = from; handOver >= 0 && at + kPeriodSamples <= handOver + kRate / 5; at += kPeriodSamples) {
+      const double got = testutil::rmsOf(out, static_cast<size_t>(at), static_cast<size_t>(at + kPeriodSamples));
+      dip = std::max(dip, 20.0 * std::log10(level / got));
+    }
+    char name[64];
+    std::snprintf(name, sizeof name, "hand-over on a vowel after noise, %s", placed ? "behind Autotune" : "own tracker");
+    ok &= report(name, handOver > kNoise && bend <= 1.01 && dip <= 1.0,
+                 "hands over %.0f ms into the vowel; peak curvature x%.4f of steady state (<= 1.01), deepest period %.2f dB under the steady level (1)",
+                 (handOver - kNoise) / (kRate / 1000.0), bend, dip);
   }
   return ok;
 }
@@ -1076,6 +1202,8 @@ int main() {
   ok &= testShiftOnSwitchOn();
   ok &= testLateStart();
   ok &= testRangeFlags();
+  ok &= testStandInSwitchOn();
+  ok &= testHandOverTone();
   ok &= testNanGuard();
   ok &= testAlignmentVibrato();
   ok &= testGroupLatency();

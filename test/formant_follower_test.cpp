@@ -6,9 +6,9 @@
 // next note fires it again; a soft note that fires no onset still dips and rests at 0; a +12 st sweep opens to +12 st and comes back to 0; silence rests at 0; at
 // -12 st the grains play at half speed and at +12 st at double speed, their window sum holds unity and
 // every read stays in the ring and behind the newest sample, and the output stays finite and under 0 dBFS on a tone and on Adam's clips; the output stays finite
-// on the clips at every knob corner; and the card at its default holds the level rule on them. The card
-// is set through the registry, as the box sets it. The clip rows skip when samples/ is absent. No
-// window, no audio device.
+// on the clips at every knob corner; and the card at its default holds the level rule on them. Switched on
+// over noise and drums it works at once on the stand-in pitch. The card is set through the registry, as the
+// box sets it. The clip rows skip when samples/ is absent. No window, no audio device.
 
 #include <algorithm>
 #include <array>
@@ -29,6 +29,8 @@
 #include "engine/formant_fx.h"
 
 #include "clip_util.h"
+#include "drum_util.h"
+#include "pitch_series.h"
 #include "signal_util.h"
 
 namespace {
@@ -163,6 +165,69 @@ bool testOffExact() {
     }
   }
   ok &= report("off: on for 1 s, then off, ends on a plain copy", heard && copy, "");
+
+  // On noise the card cuts on the stand-in while it is on, and still ends on a plain copy.
+  const Signal hiss = testutil::noise(static_cast<size_t>(kRate), 0.3f);
+  auto n = std::make_unique<Stage>();
+  heard = false;
+  copy = true;
+  for (int pass = 0; pass < 2; ++pass) {
+    for (size_t i = 0; i < hiss.size(); i += cv::kBlock) {
+      n->run(&hiss[i], &out[i], cv::kBlock, pass == 0 ? on : offAgain);
+      for (size_t j = i; j < i + cv::kBlock; ++j) {
+        if (pass == 0) heard = heard || out[j] != hiss[j];
+        if (pass == 1 && i >= hiss.size() / 2) copy = copy && out[j] == hiss[j];
+      }
+    }
+  }
+  ok &= report("off: on noise for 1 s on the stand-in, then off, ends on a plain copy", heard && copy, "");
+  return ok;
+}
+
+// Switched on over noise and a drum pattern, which give the tracker no period, Apraxia at its default cuts on the
+// stand-in at once: its output leaves its input within 30 ms of the toggle, on its own tracker and in the series
+// behind Autotune, settled off and running. The follower reads the series' input.
+bool testStandInSwitchOn() {
+  constexpr double kMaxMs = 30.0;
+  const int onAt = kRate;
+  const Signal inputs[] = {testutil::noise(static_cast<size_t>(2 * kRate), 0.3f), drums::pattern(2.0)};
+  const ChainParams on = boxDefault();
+  ChainParams off = on;
+  off.pitchCards.formant.on = false;
+  bool ok = true;
+  for (int input = 0; input < 2; ++input) {
+    const Signal& in = inputs[input];
+    for (int ahead = 0; ahead < 3; ++ahead) {  // own tracker, behind Autotune off, behind Autotune on
+      Signal out(in.size());
+      Signal ref(in.size());
+      auto own = std::make_unique<Stage>();
+      auto series = std::make_unique<PitchSeries>(true);
+      auto dry = std::make_unique<PitchSeries>(true);
+      cv::FormantFollower follower;
+      follower.reset();
+      for (int i = 0; i + cv::kBlock <= static_cast<int>(in.size()); i += cv::kBlock) {
+        const size_t k = static_cast<size_t>(i);
+        const ChainParams& p = i < onAt ? off : on;
+        if (ahead == 0) {
+          own->run(&in[k], &out[k], cv::kBlock, p);
+          std::copy(&in[k], &in[k] + cv::kBlock, &ref[k]);
+          continue;
+        }
+        cv::PitchCardParams pc = p.pitchCards;
+        cv::PitchCardParams pcOff = off.pitchCards;
+        pc.autotune.on = ahead == 2;
+        pcOff.autotune.on = ahead == 2;
+        pc.formant = follower.follow(&in[k], cv::kBlock, p.pitchCards.formant, p.follower);
+        series->process(&in[k], &out[k], cv::kBlock, pc);
+        dry->process(&in[k], &ref[k], cv::kBlock, pcOff);
+      }
+      const double ms = drums::effectMs(ref, out, static_cast<size_t>(onAt), static_cast<size_t>(onAt + kRate / 2));
+      char name[96];
+      std::snprintf(name, sizeof name, "stand-in switch-on, %s, %s", input == 0 ? "noise" : "drums",
+                    ahead == 0 ? "own tracker" : ahead == 1 ? "behind Autotune off" : "behind Autotune on");
+      ok &= report(name, ms >= 0.0 && ms <= kMaxMs, "effect %.0f ms after the toggle (<= 30)", ms);
+    }
+  }
   return ok;
 }
 
@@ -220,8 +285,9 @@ bool testRangeMap() {
 }
 
 // RANGE +12 st, the pot's top, at SENSITIVITY 50 % on a -14 dBFS note held 0.6 s after 0.1 s of silence, which
-// fills the card's ring: the card hands the stage +12 st on the onset, the glided SHIFT opens past +10.5 st,
-// and from 150 ms past the decay's end it rests within 0.01 st of 0.
+// fills the card's ring: the card hands the stage +12 st on the onset, the glided SHIFT opens past +10.25 st,
+// and from 150 ms past the decay's end it rests within 0.01 st of 0. The card runs on the stand-in through the
+// silence, so its SHIFT glides from 0 on the onset, as on every note after the first: +10.29 st.
 bool testUpSweep() {
   int handedTop = 0;
   float high = 0.0f;
@@ -239,7 +305,7 @@ bool testUpSweep() {
     if (done >= restFrom) rest = std::max(rest, std::fabs(s.formant.shiftSemis()));
   });
   return report("range: +12 st opens to +12 st and returns to 0 while the note holds",
-                handedTop == 12 && high > 10.5f && high <= static_cast<float>(cv::kFormantVoiceMaxShiftSt) && low >= 0.0f &&
+                handedTop == 12 && high > 10.25f && high <= static_cast<float>(cv::kFormantVoiceMaxShiftSt) && low >= 0.0f &&
                     rest < 0.01f,
                 "handed %+.0f st, SHIFT peaks %+.3f st, rests within %.4f st", handedTop, high, rest);
 }
@@ -697,6 +763,7 @@ bool testLevel(const std::vector<Clip>& all) {
 
 int main() {
   bool ok = testOffExact();
+  ok &= testStandInSwitchOn();
   ok &= testRangeMap();
   ok &= testDriveReadings();
   ok &= testAttackRelease();

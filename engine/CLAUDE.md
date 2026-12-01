@@ -94,9 +94,15 @@
   samples (15,408 B, a plain global in D1 like Mob, so DTCM is unchanged), and cuts its grains from that on a
   `FormantPsolaVoiceT<kRingLen>`. The period it cuts on is the tracker's period divided by the shift in
   `UpstreamPitch` (Autotune's correction, or the Pitch Shift voice's interval when Pitch Shift holds half the output's
-  power), and its read lag is the tracker's alignment less the delay in `UpstreamPitch`. A stopped Deepthroat slot
+  power), and its read lag is the tracker's alignment less the delay in `UpstreamPitch`. Until the tracker gives a
+  period it cuts on the stand-in pitch with no shift, at the grain delay alone (next item). A stopped Deepthroat slot
   calls `Deepthroat::rest()` each block (`runSlot`), which clears 2 KB of the ring (`InputRing::rest()`), so the reset at the switch-on finds
   it clear. `deepthroat_test` measures both values against `PitchShiftFx` and `FormantFx`.
+- Deepthroat and the Formant engine start at their switch-on on the stand-in pitch, A 440 Hz
+  (`formant_detail::kStandInPeriod` in `engine/formant_voice.h`), so they work on drums and noise. At the first
+  period the tracker reads they hand over: the card's voice starts over whole (`startWhole`) while the stand-in's
+  voice plays on in `StandInHandOver` and crosses to it over 5 ms at a held power. Through clamped and
+  out-of-range frames the Formant engine keeps its last in-range period. `2026-12-01-stand-in-pitch-design.md`.
 - The tracker reads its history from the caller's ring, so the ring must hold the whole call before
   `PitchTracker::push` runs (each engine writes its ring first). The tests use `RingedTracker`
   (`test/ringed_tracker.h`), which keeps a ring of its own, and `PitchSeries` (`test/pitch_series.h`), which

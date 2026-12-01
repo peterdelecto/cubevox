@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "engine/common.h"
+#include "engine/crossfade_hold.h"
 #include "engine/dsp.h"
 #include "engine/fastmath.h"
 #include "engine/pitch.h"
@@ -21,6 +22,17 @@ namespace formant_detail {
 // The periods a voice plays are the ones the tracker reports.
 constexpr float kMinPeriod = static_cast<float>(PitchTracker::kMinPeriod);
 constexpr float kMaxPeriod = static_cast<float>(PitchTracker::kMaxPeriod);
+
+// The stand-in pitch, A 440 Hz. Deepthroat and the Formant engine cut their grains on its period until the
+// tracker reads one, so they work from their switch-on on drums, noise and anything else with no pitch.
+constexpr float kStandInHz = 440.0f;
+constexpr float kStandInPeriod = static_cast<float>(kSampleRate) / kStandInHz;
+static_assert(kStandInPeriod > kMinPeriod && kStandInPeriod < kMaxPeriod, "the stand-in sits inside the tracker's range");
+
+// The read lag of a voice on the stand-in: the grain delay alone. A voice on a period P the tracker read
+// reads at the grain delay plus P, so the two lags sit one whole period apart whatever P is, and on a held
+// note the hand-over (StandInHandOver) crosses between two copies of the note in phase.
+constexpr float kStandInLag = static_cast<float>(PsolaVoice::kGrainDelay);
 
 // The range of a grain's playback rate, 2^(formant / 12).
 constexpr float kMinRate = 0.5f;
@@ -110,6 +122,7 @@ class FormantPsolaVoiceT {
     count_ = 0;
     voiced_ = false;
     fresh_ = true;
+    whole_ = false;
     markDelay_ = 0.0f;
     countdown_ = 0.0f;
     pendingLead_ = 0.0f;
@@ -141,6 +154,11 @@ class FormantPsolaVoiceT {
 
   // The grain playback rate the last prepare() took, for the tests.
   float rate() const { return rate_; }
+
+  // The next start with no grain in flight lays every grain that would still sound from the grid's past, not
+  // just the one an output period back, so the window sum is whole from the first sample at any rate. A card's
+  // hand-over from the stand-in uses it, since its new voice plays at full level from the start.
+  void startWhole() { whole_ = true; }
 
   // How far behind ring index `head` the grain in flight that reads oldest reads next, in whole samples, for
   // the tests.
@@ -383,13 +401,18 @@ class FormantPsolaVoiceT {
 
   // A voice with no grain in flight also lays the grain that would have started one output period
   // earlier, cut a period further back, so the overlap sums to one from its first sample and the
-  // copy comes in without a dip. A grain needs a sample left to play.
+  // copy comes in without a dip. After startWhole() it lays the grains further back as well, which
+  // grains longer than two output periods need. A grain needs a sample left to play.
   void prefill(int head, float lead, int at) {
-    const float age = lead + outPeriod_;
-    if (age >= dur_ - 1.0f) return;
+    const int back = whole_ ? static_cast<int>(kMaxGrains) - 1 : 1;
+    whole_ = false;
     float centre = markDelay_;
     if (centre - ref_ > 0.5f * p_) centre -= p_;
-    start(head, clampf(centre + pulseShift(head, centre) + 2.0f * p_ - rate_ * age, lo_, hi_), age, at);
+    for (int k = 1; k <= back; ++k) {
+      const float age = lead + static_cast<float>(k) * outPeriod_;
+      if (age >= dur_ - 1.0f) return;
+      start(head, clampf(centre + pulseShift(head, centre) + static_cast<float>(k + 1) * p_ - rate_ * age, lo_, hi_), age, at);
+    }
   }
 
   // A grain that reads `delay` behind head now, age samples into its window.
@@ -503,6 +526,7 @@ class FormantPsolaVoiceT {
   float pendingLead_ = 0.0f;  // how long before the next call a grain launched that adoptMarks() asks it to lay
   bool voiced_ = false;
   bool fresh_ = true;
+  bool whole_ = false;  // the next prefill lays every grain still sounding from the grid's past
   bool latch_ = false;
   float anchorRate_ = 0.0f;       // the rest playback rate pulse anchoring holds pulses at, 0 for off
   const float* ring_ = nullptr;   // the ring the last render read
@@ -510,6 +534,68 @@ class FormantPsolaVoiceT {
 
 // The voice on the Mob card's input ring length, which its copies read.
 using FormantPsolaVoice = FormantPsolaVoiceT<>;
+
+// The move of a card's grain voice from the stand-in period to the first period the tracker reads. Grains of
+// one period cannot hand over to grains of another in flight: the window sum dips by up to 3 dB until the
+// longer grains overlap. So the voice that cut on the stand-in plays on here, on its own grid and lag, while
+// the card's voice starts clean on the new period, as a voice starting there does, with its grains whole from
+// the first sample (Voice::startWhole). An S curve crosses from the card's output on the first to its output on
+// the second over kSamples. The two cut different grids, so they can cancel mid-way: the sum is held at the
+// power the S curve intends (CrossfadeHold), with the hold's weight rising from 0 at the ends to 1 mid-way, so
+// its gain leaves 1 and returns there smoothly. A plain crossfade dips up to 3.5 dB where the two cancel, and a
+// hold at full weight bends the output where its gain drops back to 1. The crossfade is short because the
+// stand-in's voice on a sung note sits up to 2 dB under the voice on the note's period.
+template <int RingLen>
+class StandInHandOver {
+ public:
+  using Voice = FormantPsolaVoiceT<RingLen>;
+  using Ring = typename Voice::Ring;
+  static constexpr int kSamples = kSampleRate / 200;  // 5 ms
+
+  void reset() {
+    left_ = 0;
+    hold_.reset();
+  }
+
+  // True while the crossfade or the held gain's glide back to 1 runs.
+  bool running() const { return left_ > 0 || !hold_.idle(); }
+
+  // Takes over the card's voice as its last prepare() left it, cut on the stand-in at read lag `lag`, and starts
+  // the card's voice over whole.
+  void begin(Voice& v, float lag) {
+    leaving_ = v;
+    lag_ = lag;
+    left_ = kSamples;
+    v.reset();
+    v.startWhole();
+  }
+
+  // The leaving voice's next n samples, at pitch ratio `ratio` and grain rate `rate` as the card's voice plays,
+  // with the card's own `prepN` and `zeroBefore`. All zeros once the crossfade is done.
+  const float* render(const Ring& ring, int first, int n, float ratio, float rate, int prepN, int zeroBefore) {
+    buf_.fill(0.0f);
+    if (left_ > 0) {
+      leaving_.prepare(kStandInPeriod, ratio, rate, lag_, prepN);
+      leaving_.render(ring, first, n, buf_.data(), zeroBefore);
+    }
+    return buf_.data();
+  }
+
+  // One sample of the crossfade from the card's output on the leaving voice to its output on the new one.
+  float cross(float old, float now) {
+    if (left_ <= 0) return hold_.release(now);
+    const float x = static_cast<float>(kSamples - --left_) * (1.0f / static_cast<float>(kSamples));
+    const float w = x * x * (3.0f - 2.0f * x);
+    return hold_.hold(old * old + w * (now * now - old * old), old + w * (now - old), 4.0f * w * (1.0f - w));
+  }
+
+ private:
+  Voice leaving_;
+  std::array<float, kBlock> buf_{};
+  CrossfadeHold hold_;
+  float lag_ = 0.0f;
+  int left_ = 0;  // samples left in the crossfade
+};
 
 }  // namespace formant_detail
 }  // namespace cv
