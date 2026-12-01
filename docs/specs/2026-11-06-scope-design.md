@@ -427,3 +427,93 @@ The bar, font, rows, lowered rows, draw order and motion are those of section 12
    The checks of section 12.4 item 3 run for both words (`checkTopSwitchBanner`,
    `checkLoweredBanner` in `ui_screens`; `checkFaceBanner`, `checkBannerUnderReadout` in `ui_face`).
    `muted-1` to `muted-3` stay for the canvas dissolve check in `core_canvas`.
+
+## 14. Input range mark (owner 2026-12-01)
+
+Owner: "it would be useful for the vu meter to show an optimal input volume range", then "lets add
+that". The meter says how close the input is to clipping and nothing says "loud enough". Input Gain
+is the one control that sets the level every level-driven card sees (Deepthroat, Apraxia, Distortion,
+the two gates), so the meter gets a steady mark beside the segments that shows where the level
+belongs.
+
+### 14.1 Adam's walk
+
+1. He plugs in and looks at the voice screen. The meter box stands at the left as before. A small
+   mark stands beside it, part of the way up. He wants to know where to set Input Gain.
+2. He sets Input Gain once, on his loudest normal passage. He sings it and the lit segments rise
+   and fall. He wants their top to bounce inside the mark on most of that passage.
+3. The top sits under the mark on that passage. He turns Input Gain up until it bounces inside. A
+   quiet verse that sits under the mark afterwards needs nothing.
+4. The top sits over the mark on most of that passage. He turns Input Gain down. A loud note that
+   passes over the mark for a moment needs nothing.
+5. The clip mark lights. He turns Input Gain down, as in section 11, wherever the segments sit. The
+   clip mark outranks the range mark, because a short peak can clip while the segments read low.
+6. He stops singing. The segments fall away. The mark stays, steady, as the box does.
+7. He turns a knob or opens the menu. The readout or the menu covers the screen as always, and the
+   voice screen comes back with the mark.
+8. The MUTED or BYPASS banner shows. The banner lies over the scope's columns only, so the meter,
+   the clip mark and the range mark stay as they are. The meter reads the input under both.
+9. Goes wrong, a quiet voice does not reach the mark with Input Gain at its top. The box plays as
+   before. The cards that follow the level react less. Nothing on the screen changes or warns.
+10. Goes wrong, a line source through the pad (a drum machine, a keyboard). The meter reads the
+    converter after the pad and Input Gain, so a held sound reads against the mark as a voice does.
+    Short hits read low, because the meter shows the level of each 40 ms and falls between hits.
+    For hits the mark is a loose guide and the clip mark decides.
+11. Nothing about the mark lights, blinks or inverts, at any level (owner 2026-11-19: "we dont want
+    it flashing at him all the time").
+
+### 14.2 The range
+
+| Item | Value | Constant |
+|---|---|---|
+| Lowest segment in the range | 8 of 16 | `kMeterRangeLow` |
+| Highest segment in the range | 12 of 16 | `kMeterRangeHigh` |
+| Level that lights segment 8 | -26.6 dBFS RMS of a UI tick | from `meterSegments` |
+| Level that lights segment 13, the first over the range | -10.9 dBFS RMS of a UI tick | from `meterSegments` |
+
+The range comes from Adam's three clips in `samples/`, run through the meter's own law
+(`level::InputMeter`, 40 ms ticks). On the ticks with a segment lit, the clips sit at 8 to 10
+segments (50th and 90th percentile 9 and 10, 9 and 10, 8 and 10) and reach 11, 12 and 11 at the
+most. Their sample peaks are 3.2 to 5.4 dB under full scale, so a voice that tops the range still
+clears the converter. Every card's trim was set on these clips, so the range is the level the cards
+sound as tuned at.
+
+### 14.3 The mark
+
+The owner picked A2 (2026-12-01) from a proof sheet of three (`tools/oled-proof/range-mark-proof.png`),
+where A0 is the meter as it was. The box draws A2. Rows 21 to 34 are the rows of segments 12 down to 8: segment
+12 is rows 21 and 22, segment 8 is rows 33 and 34.
+
+| Name | Mark | Cells at walk 0 |
+|---|---|---|
+| A0 | none, the meter as it is | none |
+| A1 | a 1 px bracket in the blank columns left of the box | column 2, rows 21 to 34, and column 3 on rows 21 and 34 |
+| A2 | the box's side walls 2 px thick over the range | columns 4 and 21, rows 21 to 34 |
+
+1. A1 keeps column 4 blank between the bracket and the box, and columns 0 and 1 blank to the screen
+   edge, so the walk's 1 px shift left still leaves column 0 blank.
+2. A2 thickens the walls outward. The interior stays 14 columns wide, and columns 22 and 23 stay
+   blank before the trace.
+3. The mark is drawn on the voice screen only, in silence too, and shifts with the walk as the box
+   does.
+4. The segments, the clip mark, the trace and the banners are unchanged.
+
+### 14.4 Code and tests
+
+1. `ui/screens.h`: `kMeterRangeLow`, `kMeterRangeHigh`, the mark's columns, and static asserts that
+   the mark's rows are the rows of those segments and that the blank columns of 14.3 hold.
+2. `ui/screens.cpp`: `drawMeterRange(canvas, walk)`, called by `renderVoice` after `drawMeterBox`.
+   The emulator draws the same screen, since it runs `ui/`.
+3. `ui_screens`: `checkMeterRange` holds the mark's cells lit at walk 0 and at each of the walk's 8
+   outer shifts, with segments 0, 7, 10 and 16 lit and with the clip mark on, and holds every other
+   pixel equal to the frame without the mark. The voice goldens are re-rendered with the mark.
+4. `VERSION.txt` is bumped in the same commit.
+
+### 14.5 Open
+
+1. On the box: whether the 1 px thickening reads from 60 to 100 cm, dimmed and in bright light. The
+   pick was made on a 4x sheet (`build/audit/ux-range-mark.md`, finding 6).
+2. Deepthroat's throat drops are most frequent 6 to 12 dB under the clips' level (20 drops a pass of
+   clip 2 at the clips' level, 33 at -6 dB, 37 at -12 dB, 6 at -18 dB, 0 at -24 dB), so inside the
+   range the card fires fewer than it could. Moving its fixed window is a tuning change of its own
+   and needs the owner's ear.
