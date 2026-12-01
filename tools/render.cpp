@@ -164,6 +164,7 @@ int usage() {
                "     lofiFcLoHz lofiFcHiHz lofiHpStartHz lofiHpEndRatio lofiLpStartHz lofiLpEndRatio lofiHonkDb lofiHonkQ\n"
                "     lofiDriveDb lofiHoldMaxHz lofiHoldMinHz lofiBitsMax lofiBitsMin lofiTrimDb\n"
                "     lofiMakeup<tone 0..4>_<amount 0..6> (dB, the makeup table by TONE 0, 25 ... 100 %% and the law's AMOUNT 0, 10 ... 60 %%)\n"
+               "     distToneMakeup<drive 0..4>_<tone 0..8> (dB, -24..24, Distortion's level table by DRIVE 10, 25, 50, 75, 100 %% and TONE 0, 12.5 ... 100 %%)\n"
                "  --time and --mix are the panel's TIME and MIX positions for the selected reverb engine (default 0.5)\n",
                static_cast<double>(cv::mob_detail::kMinDelayMs), cv::kMobMaxLagMs,
                static_cast<double>(cv::mob_detail::kMaxScatterMs), cv::kMobMaxLagMs);
@@ -269,6 +270,9 @@ bool distortionTuningInRange(const cv::DistortionTuning& t) {
   const auto db = [](float v) { return inside(v, -Dist::kDbLimit, Dist::kDbLimit); };
   const auto hz = [](float v) { return inside(v, cv::kFilterMinHz, cv::kFilterMaxHz); };
   const auto gain = [](float v) { return inside(v, Dist::kGainMin, Dist::kGainMax); };
+  for (const auto& row : t.toneMakeupDb)
+    for (float v : row)
+      if (!db(v)) return false;
   return hz(t.inputHpHz) && hz(t.s1BassHz) && db(t.s1BassDb) && hz(t.s1LpHz) && gain(t.gain1Min) &&
          gain(t.gain1Max) && inside(t.topBoostDb, 0.0f, Dist::kDbLimit) && inside(t.topBoostFrom, 0.0f, 1.0f) &&
          hz(t.stackBassHz) && db(t.stackBassDb) && hz(t.stackTrebleHz) && db(t.stackTrebleDb) &&
@@ -442,6 +446,16 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       return false;
     return parseFloat(kv + used, &lt.makeupDb[static_cast<size_t>(row)][static_cast<size_t>(col)]) &&
            lofiTuningInRange(lt);
+  }
+  if (std::strncmp(kv, "distToneMakeup", 14) == 0) {
+    // distToneMakeup<drive row 0..4>_<tone column 0..8>=<dB>
+    int row = -1, col = -1, used = 0;
+    if (std::sscanf(kv, "distToneMakeup%d_%d=%n", &row, &col, &used) != 2 || used == 0) return false;
+    if (row < 0 || row >= static_cast<int>(cv::kDistortionMakeupDrives) || col < 0 ||
+        col >= static_cast<int>(cv::kDistortionMakeupTones))
+      return false;
+    return parseFloat(kv + used, &dt.toneMakeupDb[static_cast<size_t>(row)][static_cast<size_t>(col)]) &&
+           distortionTuningInRange(dt);
   }
   const size_t keyLen = static_cast<size_t>(eq - kv);
   for (const TuningField& f : fields) {

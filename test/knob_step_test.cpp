@@ -283,6 +283,13 @@ bool distortionEdgeRows(const Signal& in) {
                   static_cast<double>(c.to * 100.0f));
     ok &= distortionRow(label, in, distortionAt(c.from, 0.5f), distortionAt(c.to, 0.5f));
   }
+  // TONE across its whole travel at once, which moves the shelf and the level gain together.
+  for (float drive : {kDistortionRuleDrive, 1.0f}) {
+    std::snprintf(label, sizeof label, "DRIVE %.0f %%, TONE 0 to 100 %%", static_cast<double>(drive * 100.0f));
+    ok &= distortionRow(label, in, distortionAt(drive, 0.0f), distortionAt(drive, 1.0f));
+    std::snprintf(label, sizeof label, "DRIVE %.0f %%, TONE 100 to 0 %%", static_cast<double>(drive * 100.0f));
+    ok &= distortionRow(label, in, distortionAt(drive, 1.0f), distortionAt(drive, 0.0f));
+  }
   return ok;
 }
 

@@ -94,7 +94,10 @@ bool testPassthrough() {
   cv::DistortionParams zero = params(0.0f);
   cv::DistortionParams off = params(1.0f);
   off.on = false;
-  for (const cv::DistortionParams& p : {zero, off}) {
+  cv::DistortionParams zeroLow = zero, zeroHigh = zero;
+  zeroLow.tone = 0.0f;
+  zeroHigh.tone = 1.0f;
+  for (const cv::DistortionParams& p : {zero, off, zeroLow, zeroHigh}) {
     gDist.reset();
     const std::vector<float> out = run(gDist, in, p);
     for (int i = 0; i < n; ++i) {
@@ -102,7 +105,7 @@ bool testPassthrough() {
       if (d > maxDiff) maxDiff = d;
     }
   }
-  return report("passthrough", maxDiff == 0.0f, "drive 0 and on=false max|out-in|=%.3g (==0)",
+  return report("passthrough", maxDiff == 0.0f, "drive 0 at every TONE and on=false max|out-in|=%.3g (==0)",
                 maxDiff);
 }
 
@@ -437,17 +440,19 @@ bool testTone() {
   std::vector<float> in(static_cast<size_t>(2 * kSecond));
   for (size_t i = 0; i < in.size(); ++i)
     in[i] = kAmp * static_cast<float>(std::sin(2.0 * kPi * 8000.0 * static_cast<double>(i) / cv::kSampleRate));
-  auto wet = [&](float tone, bool flatTuning) {
+  // The span reads the shelf alone, so it runs with the level table at 0 dB.
+  auto wet = [&](float tone, bool flatTuning, bool shelfOnly = false) {
     cv::DistortionParams p = params(0.5f);
     p.tone = tone;
     if (flatTuning) p.tuning.toneMinDb = p.tuning.toneMaxDb = 0.0f;
+    if (shelfOnly) p.tuning.toneMakeupDb = {};
     gDist.reset();
     return run(gDist, in, p);
   };
   const std::vector<float> mid = wet(0.5f, false);
   const bool noonFlat = mid == wet(0.5f, true);
-  const double spanDb = 20.0 * std::log10(rmsOf(wet(1.0f, false), kSecond, 2 * kSecond) /
-                                          rmsOf(wet(0.0f, false), kSecond, 2 * kSecond));
+  const double spanDb = 20.0 * std::log10(rmsOf(wet(1.0f, false, true), kSecond, 2 * kSecond) /
+                                          rmsOf(wet(0.0f, false, true), kSecond, 2 * kSecond));
   const cv::DistortionTuning t;
   const double wantDb = static_cast<double>(t.toneMaxDb - t.toneMinDb);
   return report("tone", noonFlat && std::fabs(spanDb - wantDb) <= 0.5,

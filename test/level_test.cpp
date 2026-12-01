@@ -759,11 +759,11 @@ bool timeRows(Card card, const char* name) {
 }
 
 // The Distortion card at DRIVE `drive` and TONE 50 %, as the registry sets it.
-cv::DistortionParams boxDistortion(float drive) {
+cv::DistortionParams boxDistortion(float drive, float tone = 0.5f) {
   ChainParams chain;
   applyPlacement(Card::Distortion, chain);
   applyToggle(Card::Distortion, true, chain);
-  applyKnob(Card::Distortion, 0, 0.5f, chain);
+  applyKnob(Card::Distortion, 0, tone, chain);
   applyKnob(Card::Distortion, 1, drive, chain);
   return chain.distortion;
 }
@@ -775,11 +775,98 @@ ClipFn distortionThrough(const cv::DistortionParams& p) {
   };
 }
 
-// Distortion compresses, and its makeup follows DRIVE alone, so how loud it comes out depends on the voice:
-// Adam's clips sit 5 to 7 dB under the synthetic program and come out louder. The clips govern. At the
-// default (DRIVE 30 %, TONE 50 %) each clip is held to the mid band and their mean to the rule. The makeup
-// law is fitted so every DRIVE from 10 % to 100 % at TONE 50 % reads within kDriveBandDb of the default's
-// mean. The synthetic program is reported.
+// The band loudness helper holds its scale. A signal against itself at +3 dB reads +3 dB, a 1 kHz and a
+// 150 Hz sine of one RMS (one band each) read alike, and white noise against the same noise through a
+// steep low-pass at 1 kHz (four cascaded 2nd-order stages) reads a fixed negative figure.
+bool loudnessPin() {
+  constexpr size_t kLen = static_cast<size_t>(cv::kSampleRate) * 2;
+  constexpr double kNoiseLowPassDb = -23.71;
+  // Window leakage far from each sine adds a little power in the other bands, which the 0.23 power law
+  // lifts, so the two sines differ by 0.34 dB.
+  constexpr double kSineBandDb = 0.5;
+  const Signal base = testutil::noise(kLen, 0.1f);
+  Signal loud = base;
+  for (float& v : loud) v *= static_cast<float>(testutil::dbToLin(3.0));
+  const double gainDb = testutil::loudnessDb(testutil::bandLoudness(loud, 0, kLen), testutil::bandLoudness(base, 0, kLen));
+
+  const Signal s1k = testutil::sine(kLen, 1000.0, 0.1f);
+  const Signal s150 = testutil::sine(kLen, 150.0, 0.1f);
+  const double sineDb = testutil::loudnessDb(testutil::bandLoudness(s1k, 0, kLen), testutil::bandLoudness(s150, 0, kLen));
+
+  Signal low = base;
+  cv::Biquad stage[4];
+  for (cv::Biquad& b : stage) b.setLowPass(1000.0f, cv::kButterworthQ);
+  for (float& v : low)
+    for (cv::Biquad& b : stage) v = b.run(v);
+  const double noiseDb = testutil::loudnessDb(testutil::bandLoudness(low, 0, kLen), testutil::bandLoudness(base, 0, kLen));
+
+  const bool ok = std::fabs(gainDb - 3.0) <= 0.02 && std::fabs(sineDb) <= kSineBandDb && std::fabs(noiseDb - kNoiseLowPassDb) <= 0.2;
+  std::printf("%s band loudness pin: +3 dB gain reads %+.3f dB (+-0.02), 1 kHz vs 150 Hz sine %+.3f dB (+-0.5), noise low-passed at 1 kHz %+.2f dB (%+.2f +-0.2)\n",
+              ok ? "PASS" : "FAIL", gainDb, sineDb, noiseDb, kNoiseLowPassDb);
+  return ok;
+}
+
+// Adam's clips through a stage, as band loudness per clip, and whether the clips were all there.
+std::vector<double> clipLoudness(const ClipFn& through, bool& whole) {
+  constexpr size_t kPad = cv::kSampleRate * 2 / 5;
+  std::vector<double> loudness;
+  whole = true;
+  for (const char* name : clips::kNames) {
+    const Signal clip = readWav(std::string(CUBEVOX_SAMPLES_DIR) + "/" + name + ".wav");
+    if (clip.empty()) {
+      if (samplesFolderPresent()) whole = false;
+      continue;
+    }
+    Signal padded(kPad, 0.0f);
+    padded.insert(padded.end(), clip.begin(), clip.end());
+    const Through t = through(padded);
+    loudness.push_back(testutil::bandLoudness(t.out, kPad, t.out.size()));
+  }
+  return loudness;
+}
+
+// TONE cuts the bands above 1 kHz, and the ear sums them one by one, so the level term follows band loudness.
+// At each DRIVE from 10 to 100 % the mean over the clips of the broadband gain that would match the loudness
+// at each TONE step of 12.5 % to the loudness at TONE 50 % stays within kToneBandDb.
+bool distortionToneRows() {
+  constexpr double kToneBandDb = 0.5;
+  const float drives[] = {0.10f, 0.25f, 0.50f, 0.75f, 1.00f};
+  double lo = 0.0, hi = 0.0;
+  bool whole = true;
+  bool any = false;
+  for (float drive : drives) {
+    bool wholeHere = true;
+    const std::vector<double> ref = clipLoudness(distortionThrough(boxDistortion(drive, 0.5f)), wholeHere);
+    whole = whole && wholeHere;
+    if (ref.empty()) continue;
+    any = true;
+    for (int step = 0; step <= 8; ++step) {
+      const std::vector<double> at = clipLoudness(distortionThrough(boxDistortion(drive, static_cast<float>(step) / 8.0f)), wholeHere);
+      double sum = 0.0;
+      for (size_t c = 0; c < ref.size(); ++c) sum += testutil::loudnessDb(at[c], ref[c]);
+      const double m = sum / static_cast<double>(ref.size());
+      lo = std::fmin(lo, m);
+      hi = std::fmax(hi, m);
+    }
+  }
+  if (!whole) {
+    std::printf("FAIL distortion TONE spread  a clip in samples/ is missing or empty\n");
+    return false;
+  }
+  if (!any) {
+    std::printf("SKIP distortion TONE spread  samples/ is not in this checkout\n");
+    return true;
+  }
+  const bool ok = lo >= -kToneBandDb && hi <= kToneBandDb;
+  std::printf("%s distortion TONE 0..100 %% band loudness vs TONE 50 %%, DRIVE 10..100 %%: %+.2f..%+.2f dB  (within %.1f)\n",
+              ok ? "PASS" : "FAIL", lo, hi, kToneBandDb);
+  return ok;
+}
+
+// Distortion compresses, so how loud it comes out depends on the voice: Adam's clips sit 5 to 7 dB under
+// the synthetic program and come out louder. The clips govern. At the default (DRIVE 30 %, TONE 50 %) each
+// clip is held to the mid band and their mean to the rule. The makeup law is fitted so every DRIVE from 10 %
+// to 100 % at TONE 50 % reads within kDriveBandDb of the default's mean. The synthetic program is reported.
 bool distortionRows(const Signal& program) {
   constexpr double kDriveBandDb = 0.5;
   const cv::DistortionParams def = boxDistortion(kDistortionRuleDrive);
@@ -864,6 +951,8 @@ bool slotRows(const Signal& in) {
   ok &= echoRows();
 
   ok &= distortionRows(in);
+  ok &= loudnessPin();
+  ok &= distortionToneRows();
 
   ok &= reverbRows(Card::ReverbChasm, "chasm");
   ok &= reverbRows(Card::ReverbSpring, "spring");

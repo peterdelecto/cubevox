@@ -138,6 +138,45 @@ inline std::vector<double> spectrum(const Signal& x, size_t from, size_t to, siz
   return p;
 }
 
+// Band loudness of x[from, to). Frames of 4096 samples, Hann window, hop 2048; a frame counts when its
+// plain RMS is above -60 dBFS. Each frame's power spectrum sums into 24 critical bands, a band's loudness
+// is its power to the 0.23, and a frame's loudness is the sum over the bands. The result is the mean over
+// the counted frames, 0 when none count.
+inline double bandLoudness(const Signal& x, size_t from, size_t to) {
+  constexpr size_t kFrame = 4096, kHop = 2048;
+  constexpr double kExponent = 0.23, kFloorRms = 1e-3;
+  constexpr double kEdgesHz[] = {20,   100,  200,  300,  400,  510,  630,  770,  920,  1080,  1270,  1480, 1720,
+                                 2000, 2320, 2700, 3150, 3700, 4400, 5300, 6400, 7700, 9500, 12000, 15500};
+  constexpr size_t kBands = sizeof(kEdgesHz) / sizeof(kEdgesHz[0]) - 1;
+  std::vector<int> bandOf(kFrame / 2 + 1, -1);
+  for (size_t k = 0; k < bandOf.size(); ++k) {
+    const double hz = static_cast<double>(k) * kSr / static_cast<double>(kFrame);
+    for (size_t b = 0; b < kBands; ++b)
+      if (hz >= kEdgesHz[b] && hz < kEdgesHz[b + 1]) bandOf[k] = static_cast<int>(b);
+  }
+  std::vector<std::complex<double>> buf(kFrame);
+  double sum = 0.0;
+  size_t frames = 0;
+  for (size_t s = from; s + kFrame <= to; s += kHop) {
+    if (rmsOf(x, s, s + kFrame) <= kFloorRms) continue;
+    for (size_t i = 0; i < kFrame; ++i) {
+      const double w = 0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / static_cast<double>(kFrame));
+      buf[i] = w * x[s + i];
+    }
+    fft(buf);
+    double power[kBands] = {};
+    for (size_t k = 0; k < bandOf.size(); ++k)
+      if (bandOf[k] >= 0) power[bandOf[k]] += std::norm(buf[k]);
+    for (double p : power) sum += std::pow(p, kExponent);
+    ++frames;
+  }
+  return frames > 0 ? sum / static_cast<double>(frames) : 0.0;
+}
+
+// The broadband gain in dB that would make loudness n0 equal n1: a gain of g dB multiplies every band's
+// power^0.23 by 10^(0.023 g).
+inline double loudnessDb(double n1, double n0) { return std::log10(n1 / n0) / 0.023; }
+
 // RBJ band-pass, 0 dB peak.
 inline Signal bandPass(const Signal& x, double hz, double q) {
   const double w0 = 2.0 * kPi * hz / kSr;
