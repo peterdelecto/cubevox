@@ -186,7 +186,7 @@ UiAction menuRowAction(MenuRow row) {
   switch (row) {
     case MenuRow::Slot3: return UiAction::SwapPitchFormant;
     case MenuRow::Slot4: return UiAction::SwapUnisonMob;
-    case MenuRow::Slot6: return UiAction::SwapDistortionDeepthroat;
+    case MenuRow::Slot6: return UiAction::CycleSlot6Card;
     case MenuRow::Slot7: return UiAction::CycleSlot7Card;
     case MenuRow::Slot8: return UiAction::SwapReverb;
     case MenuRow::CleanupEq: return UiAction::CycleCleanupEq;

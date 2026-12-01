@@ -68,3 +68,33 @@ the 2026-11-01 stress run (`kInputGate {3, 4}`, `kGate {3, 5}`, `kSlapback {1, 2
 overrides section 3's Bloom column and section 6's sums. The default layout sums 56 % mean and
 68 % worst; with Mob, Chasm and Chatter in it, 68 % and 82 %. No layout the registry allows reaches either line, so the cycle passes over
 a card only when it would repeat a card already placed.
+
+## 8. Feedback Tame, and Lo-fi moves to slot 6 (owner 2026-12-01, v2.02.25)
+
+Owner: slot 7's gate gets a name of its own, "Feedback Tame it is", with `FDBK TAME` for the short
+word, and "move 'lo-fi' to slot 6 with distortion". The card is meant
+for feedback in a small loud room, above all with Distortion on. It is still the Gate engine on its
+own input; nothing in it detects feedback.
+
+1. Names. The card's name is `Feedback Tame`. The readout title reads `7 FEEDBACK TAME` (108 px of
+   126) and the emulator's slot reads Feedback Tame. The menu row and the OVERLOAD row read
+   `FDBK TAME`, because the full name is 97 px beside a 40 px `SLOT 7` in a 126 px row, and
+   `OVERLOAD: FEEDBACK TAME` is 23 characters in a 21-character row. The stored id stays `gate`, and
+   the code keeps `Card::Gate` and the Gate engine.
+2. Rows. SLOT 6 cycles DISTORTION, DEEPTHROAT, LO-FI. SLOT 7 cycles FDBK TAME, CHATTER. The menu
+   still reaches 72 layouts (3 x 2 x 3 x 2 x 2). Lo-fi and Deepthroat can no longer sit together.
+3. A layout stored before this change can hold Lo-fi in slot 7 with Distortion or Deepthroat in slot
+   6. That is two cards of slot 6's group and none of slot 7's, and the SLOT 7 row would read
+   `SLOT -` for good. On every load, a card whose group an earlier slot already holds becomes the
+   first card of a group no slot holds, or Empty when every group is held (`resolveGroupClashes`,
+   `core/layout.cpp`). The repaired layout is saved back. So a stored Lo-fi in slot 7 loads as
+   Feedback Tame.
+4. Costliest layout the menu builds, from the cost rows: Apraxia, Mob, Deepthroat and Feedback Tame
+   with Input gate, Autotune, Echo and Spring, 47 % mean and 73 % worst against 75 % and 95 %.
+5. Emulator: the slot 6 switch offers DISTORTION, DEEPTHROAT, LO-FI and the slot 7 switch FDBK
+   TAME, CHATTER. Bench and stress scripts reach Lo-fi from the slot 6 row; the `costliest` layout
+   no longer holds Lo-fi.
+6. Tests: `checkRecoverLayout` (the stored-layout cases), the menu rows in `ui_menu`, and in
+   `ui_screens` a check that every card's OVERLOAD row fits uncut. Golden `settled-m24db` changed in
+   its title only.
+7. Not run: `tools/page_check.mjs`, the parked Mac app's page check, which now expects Feedback Tame.

@@ -293,13 +293,13 @@ def check_survives_reset(link, rep, expected):
 
 
 def restore(link, rep, orig, build):
-    """Puts the layout found back. Only a bench build changed it; SLOT 7 has three cards, so three clicks come round."""
+    """Puts the layout found back. Only a bench build changed it; SLOT 7 has two cards, so two clicks come round."""
     if build != "bench":
         return
     st = link.ask("status")
     before = st["seq"] if status_ok(st) else 0
     got = link.ask("get_layout")
-    for _ in range(3):
+    for _ in range(2):
         if ok_reply(got) and got["layout"] == orig:
             break
         link.bench("menu_click", row="slot7")

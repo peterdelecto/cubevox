@@ -115,8 +115,8 @@ def to_line(text):
 SLOT_ROWS = {
     "slot3": (2, ("octave", "formant", "formant_follow")),
     "slot4": (3, ("unison", "crowd")),
-    "slot6": (5, ("distortion", "growl")),
-    "slot7": (6, ("gate", "lofi", "bloom")),
+    "slot6": (5, ("distortion", "growl", "lofi")),
+    "slot7": (6, ("gate", "bloom")),
     "slot8": (7, ("reverb_spring", "reverb_chasm")),
 }
 CLEANUP_EQ_CYCLE = ("off", "light", "strong")  # the order CLEANUP EQ's menu row steps through

@@ -55,7 +55,7 @@ ApplyResult applyAction(const UiAction& action, Settings& settings, Layout& layo
     case UiAction::SwapReverb: return cycleCard(layout, SwapSlot::Reverb);
     case UiAction::SwapPitchFormant: return cycleCard(layout, SwapSlot::PitchFormant);
     case UiAction::SwapUnisonMob: return cycleCard(layout, SwapSlot::UnisonMob);
-    case UiAction::SwapDistortionDeepthroat: return cycleCard(layout, SwapSlot::DistortionDeepthroat);
+    case UiAction::CycleSlot6Card: return cycleCard(layout, SwapSlot::Slot6);
     case UiAction::CycleSlot7Card: return cycleCard(layout, SwapSlot::Slot7);
     case UiAction::EnterDfu: return ApplyResult::EnterDfu;
     case UiAction::None: break;

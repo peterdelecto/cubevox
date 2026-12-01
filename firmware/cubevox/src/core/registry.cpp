@@ -62,7 +62,7 @@ constexpr std::array<CardDesc, kCardCount> kCards = {{
      costs::kSlapback},
     {Card::Distortion, "distortion", "Distortion", Engine::Distortion, 2, {kPercent("Tone"), kPercent("Drive")},
      Group::None, costs::kDistortion},
-    {Card::Gate, "gate", "Gate", Engine::Gate, 2, {kThreshold, kDecay}, Group::None, costs::kGate},
+    {Card::Gate, "gate", "Feedback Tame", Engine::Gate, 2, {kThreshold, kDecay}, Group::None, costs::kGate},
     {Card::ReverbSpring, "reverb_spring", "Spring Reverb", Engine::Reverb, 2, {kPercent("Time"), kPercent("Mix")},
      Group::Reverb, costs::kReverbSpring},
     {Card::ReverbChasm, "reverb_chasm", "Chasm Reverb", Engine::Reverb, 2, {kPercent("Time"), kPercent("Mix")},

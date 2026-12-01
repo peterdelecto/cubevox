@@ -364,14 +364,15 @@ void drawTopBand(Frame& f) {
 }
 
 // The cells of the four grid switches, in the order the menu cycles their cards. The slot 7 switch
-// has GATE and LO-FI side by side over CHATTER, the slot 4 switch UNISON and MOB side by side, the slot
-// 6 switch DISTORTION over DEEPTHROAT, and the slot 3 switch stacks PITCH, FORMANT and APRAXIA.
-constexpr std::array<GridCell, 3> kSlot7Cells = {{{"GATE", 0.0f, 0, 0.5f}, {"LO-FI", 0.5f, 0, 0.5f}, {"CHATTER", 0.0f, 1, 1.0f}}};
-constexpr std::array<Card, 3> kSlot7Cards = {Card::Gate, Card::Lofi, Card::Chatter};
+// stacks FDBK TAME over CHATTER, the slot 4 switch has UNISON and MOB side by side, the slot 6 switch
+// stacks DISTORTION, DEEPTHROAT and LO-FI, and the slot 3 switch stacks PITCH, FORMANT and APRAXIA.
+constexpr std::array<GridCell, 2> kSlot7Cells = {{{"FDBK TAME", 0.0f, 0, 1.0f}, {"CHATTER", 0.0f, 1, 1.0f}}};
+constexpr std::array<Card, 2> kSlot7Cards = {Card::Gate, Card::Chatter};
 constexpr std::array<GridCell, 2> kSlot4Cells = {{{"UNISON", 0.0f, 0, 0.5f}, {"MOB", 0.5f, 0, 0.5f}}};
 constexpr std::array<Card, 2> kSlot4Cards = {Card::Unison, Card::Mob};
-constexpr std::array<GridCell, 2> kSlot6Cells = {{{"DISTORTION", 0.0f, 0, 1.0f}, {"DEEPTHROAT", 0.0f, 1, 1.0f}}};
-constexpr std::array<Card, 2> kSlot6Cards = {Card::Distortion, Card::Deepthroat};
+constexpr std::array<GridCell, kStackRows> kSlot6Cells = {
+    {{"DISTORTION", 0.0f, 0, 1.0f}, {"DEEPTHROAT", 0.0f, 1, 1.0f}, {"LO-FI", 0.0f, 2, 1.0f}}};
+constexpr std::array<Card, kStackRows> kSlot6Cards = {Card::Distortion, Card::Deepthroat, Card::Lofi};
 constexpr std::array<GridCell, 2> kSlot8Cells = {{{"SPRING", 0.0f, 0, 0.5f}, {"CHASM", 0.5f, 0, 0.5f}}};
 constexpr std::array<Card, 2> kSlot8Cards = {Card::ReverbSpring, Card::ReverbChasm};
 constexpr std::array<GridCell, kStackRows> kSlot3Cells = {
@@ -389,7 +390,7 @@ int activeCell(const std::array<Card, N>& cards, Card c) {
 
 // The card switch at the foot of a slot, which follows the layout: the column that holds Pitch Shift,
 // Formant Shift or APRAXIA, the column that holds Unison or MOB, the column that holds
-// Distortion or Deepthroat, the column that holds a reverb, and the column that holds Gate, Lo-fi or
+// Distortion, Deepthroat or Lo-fi, the column that holds a reverb, and the column that holds Feedback Tame or
 // Chatter. All but the reverb's are grids, and a click on a grid picks its card through the menu's own
 // action. The slot 3 stack is taller than the foot, so it rises into the gap above it and ends on the
 // foot's bottom edge.
@@ -401,8 +402,8 @@ void drawSwapSwitch(Frame& f, int slot, ImVec2 topLeft) {
     const int picked =
         segmentedGrid(f, "slot3Card", stackTop, kColInnerW, kStackRowH, kSlot3Cells, activeCell(kSlot3Cards, card));
     if (picked >= 0) f.box.pickSlot3Card(kSlot3Cards[static_cast<size_t>(picked)]);
-  } else if (slot == distortionDeepthroatSlot(layout)) {
-    const ImVec2 stackTop = topLeft + ImVec2(0.0f, kGridH - 2.0f * kStackRowH);
+  } else if (slot == slot6CardSlot(layout)) {
+    const ImVec2 stackTop = topLeft + ImVec2(0.0f, kGridH - kStackH);
     const int picked =
         segmentedGrid(f, "slot6Card", stackTop, kColInnerW, kStackRowH, kSlot6Cells, activeCell(kSlot6Cards, card));
     if (picked >= 0) f.box.pickSlot6Card(kSlot6Cards[static_cast<size_t>(picked)]);
@@ -415,8 +416,9 @@ void drawSwapSwitch(Frame& f, int slot, ImVec2 topLeft) {
         segmentedGrid(f, "slot8Card", topLeft, kColInnerW, kSegH, kSlot8Cells, activeCell(kSlot8Cards, card));
     if (picked >= 0) f.box.pickSlot8Card(kSlot8Cards[static_cast<size_t>(picked)]);
   } else if (slot == slot7CardSlot(layout)) {
+    const ImVec2 stackTop = topLeft + ImVec2(0.0f, kGridH - 2.0f * kStackRowH);
     const int picked =
-        segmentedGrid(f, "slot7Card", topLeft, kColInnerW, kSegH, kSlot7Cells, activeCell(kSlot7Cards, card));
+        segmentedGrid(f, "slot7Card", stackTop, kColInnerW, kStackRowH, kSlot7Cells, activeCell(kSlot7Cards, card));
     if (picked >= 0) f.box.pickSlot7Card(kSlot7Cards[static_cast<size_t>(picked)]);
   }
 }

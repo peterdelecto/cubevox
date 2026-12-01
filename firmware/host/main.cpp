@@ -1,8 +1,8 @@
 // cubevox-emulator: the box's firmware code on the Mac.
 //   cubevox-emulator                          opens the window
 //   cubevox-emulator --check                  headless check, no window and no audio device
-//   cubevox-emulator --proof f.ppm [--no-mic] [--slot3 pitch|formant|apraxia] [--slot6 distortion|deepthroat]
-//                                  [--slot7 gate|lofi|chatter] [--slot8 spring|chasm]
+//   cubevox-emulator --proof f.ppm [--no-mic] [--slot3 pitch|formant|apraxia] [--slot6 distortion|deepthroat|lofi]
+//                                  [--slot7 gate|chatter] [--slot8 spring|chasm]
 //                                             one frame of the window as a P6 PPM, no audio device,
 //                                             with those cards in slots 3, 6, 7 and 8 (Pitch Shift, Distortion,
 //                                             Gate and Spring when omitted; a card id also picks its card, `bloom`
@@ -162,7 +162,8 @@ constexpr std::array<CardRow, 3> kSlot3Rows = {
     {{Card::FormantShift, "formant", "formant", "FORMANT", costs::kFormantShift},
      {Card::FormantFollower, "formant_follow", "apraxia", "APRAXIA", costs::kFormantFollower},
      {Card::PitchShift, "octave", "pitch", "PITCH", costs::kPitchShift}}};
-constexpr std::array<CardRow, 2> kSlot6Rows = {{{Card::Deepthroat, "growl", "deepthroat", "DEEPTHROAT", costs::kDeepthroat},
+constexpr std::array<CardRow, 3> kSlot6Rows = {{{Card::Deepthroat, "growl", "deepthroat", "DEEPTHROAT", costs::kDeepthroat},
+                                                {Card::Lofi, "lofi", "lofi", "LO-FI", costs::kLofi},
                                                 {Card::Distortion, "distortion", "distortion", "DISTORTION",
                                                  costs::kDistortion}}};
 
@@ -170,9 +171,8 @@ constexpr std::array<CardRow, 2> kSlot6Rows = {{{Card::Deepthroat, "growl", "dee
 constexpr std::array<CardRow, 2> kSlot8Rows = {{{Card::ReverbChasm, "reverb_chasm", "chasm", "CHASM", costs::kReverbChasm},
                                                 {Card::ReverbSpring, "reverb_spring", "spring", "SPRING",
                                                  costs::kReverbSpring}}};
-constexpr std::array<CardRow, 3> kSlot7Rows = {{{Card::Lofi, "lofi", "lofi", "LO-FI", costs::kLofi},
-                                                {Card::Chatter, "bloom", "chatter", "CHATTER", costs::kChatter},
-                                                {Card::Gate, "gate", "gate", "GATE", costs::kGate}}};
+constexpr std::array<CardRow, 2> kSlot7Rows = {{{Card::Chatter, "bloom", "chatter", "CHATTER", costs::kChatter},
+                                                {Card::Gate, "gate", "gate", "FDBK TAME", costs::kGate}}};
 
 // The slot 4 cards picked out of the menu's cycle order, so each pick takes two steps or one, and
 // what the default layout costs without slot 4's card.
@@ -246,7 +246,7 @@ void checkSlot3(const CheckClips& clips, bool swapped, std::vector<std::string>&
   }
 }
 
-// The Distortion and Deepthroat swap through the box's switch, to Deepthroat and back. After each swap slot 6
+// The slot 6 swap through the box's switch, to Deepthroat, Lo-fi and back to Distortion. After each swap slot 6
 // holds the card, the layout's cost is the rest of its rows less Distortion's plus the card's own,
 // Pitch Shift's and Gate's, and the audio through the box is finite and above the floor. `swapped` puts MOB
 // in slot 4 and Chasm in slot 8 first.
@@ -274,7 +274,7 @@ void checkSlot6(const CheckClips& clips, bool swapped, std::vector<std::string>&
 
   for (const CardRow& row : kSlot6Rows) {
     const size_t from = rig.output.size();
-    rig.box.swapDistortionDeepthroat();
+    rig.box.cycleSlot6Card();
     rig.run(kCheckSwapMs, true);
     const LayoutCost cost = rig.box.cost();
     bool finite = true;
@@ -322,7 +322,7 @@ void checkSlot8(const CheckClips& clips, std::vector<std::string>& failed) {
   }
 }
 
-// The three slot 7 cards through the box's card switch, round the menu's cycle and back to Gate.
+// The two slot 7 cards through the box's card switch, round the menu's cycle and back to Gate.
 // After each pick the layout holds the card in slot 7, its cost is the rest of the layout's rows
 // plus Pitch Shift's and the card's own, and the audio through the box is finite and above the floor.
 // `swapped` puts MOB in slot 4 and Chasm in slot 8 first, the heaviest layout the cards share. A
@@ -641,7 +641,7 @@ int runLive(const char* argv0) {
 int usage() {
   std::fprintf(stderr,
                "usage: cubevox-emulator [--check | --proof file.ppm [--no-mic] [--slot3 pitch|formant|apraxia] "
-               "[--slot6 distortion|deepthroat] [--slot7 gate|lofi|chatter] [--slot8 spring|chasm] "
+               "[--slot6 distortion|deepthroat|lofi] [--slot7 gate|chatter] [--slot8 spring|chasm] "
                "[--on <slot 1..8>]... [--at <ms>]]\n");
   return 2;
 }
