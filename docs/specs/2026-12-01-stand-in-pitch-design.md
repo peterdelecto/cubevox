@@ -117,6 +117,9 @@ Host medians per 64-sample block, 3 rounds of 7 interleaved passes:
    `costs.h` are unchanged.
 4. Not measured on the box: the block of a hand-over, which restarts the voice while a second one
    plays. The next stress run reads the three rows again.
+5. Firmware, release image against v2.02.25: flash +4,416 B (321,108 B, 35.0 % of the application
+   area), D1 +1,572 B for the two hand-over voices (`gChain` 302,116 B; D1 68.1 % used, 167,432 B
+   free). DTCM is unchanged at 47,584 B (36.4 %).
 
 ## Tests
 1. `formant_test`, `formant_follower_test`, `deepthroat_test`: a switch-on over white noise and a drum
