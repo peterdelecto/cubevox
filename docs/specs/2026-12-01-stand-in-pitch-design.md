@@ -2,7 +2,8 @@
 
 Owner 2026-12-01: "A", then "let that pitch be A 440". The choice put to the owner was A, both cards
 start at once on a stand-in pitch and move to the real pitch when one is read, or B, they stay as
-they are.
+they are. A second "A" the same day keeps the Formant engine running on drums behind a running
+Autotune (rule item 9).
 Status: built 2026-12-01, v2.02.26. Cause: `build/audit/report-card-warmup.md`. Build hand-back:
 `build/audit/report-fix-standin-pitch.md`.
 
@@ -46,6 +47,13 @@ Status: built 2026-12-01, v2.02.26. Cause: `build/audit/report-card-warmup.md`. 
 7. Settled off, each card's output equals its input bit for bit.
 8. A chain without Deepthroat, Formant Shift or Apraxia is bit-identical to v2.02.25, and so are the
    tracker's results in every chain.
+9. The grain pair on drums (owner 2026-12-01, "A"). Behind a running Autotune, item 5 leaves the
+   pair's third-octave envelope 0.34 to 1.26 dB from the two cards apart on a drum pattern. The pair
+   reads Autotune's tracker on Autotune's input and the card apart reads its own tracker on Autotune's
+   output, so the two hold different last periods through a kick's clamped frames. The owner chose to
+   keep the cards running there over holding the 1 dB of voice and noise, so the chain order rule
+   allows the pair up to 1.3 dB on drums. Without item 5 the gap was 0.01 to 0.09 dB, with the card
+   dry for 54 to 94 % of the pattern.
 
 ## The hand-over
 | Step | What happens |
@@ -131,7 +139,8 @@ Host medians per 64-sample block, 3 rounds of 7 interleaved passes:
    Autotune, holds a curvature of x1.2 worst and x1.0 median.
 4. `formant_test` range rows: 50, 70, 1,000 and 1,500 Hz and a kick gliding from 150 to 50 Hz, on the
    card's own tracker and placed behind Autotune, stay on. A row holds the voice's reach.
-5. `pitch_split_test`: on white noise the pair matches the cards apart within 1 dB (reads 0.00 dB).
+5. `pitch_split_test`: on white noise the pair matches the cards apart within 1 dB (reads 0.00 dB),
+   and on a drum pattern within 1.3 dB (reads 0.34 to 1.26 dB over SHIFT and RANGE of 0, -7 and +4).
 6. Settled-off bit-exact rows on noise for the three cards.
 7. Changed pins: `deepthroat_test` `kFullMixHash` and the three GROWL 0 hashes, because the first
    10 ms now play on the stand-in (200 ms on, the output sits within -88 dB of v2.02.25's);
@@ -140,13 +149,7 @@ Host medians per 64-sample block, 3 rounds of 7 interleaved passes:
    bound, "pair matches the cards apart" on the clips and `checkGrainPairRule`.
 
 ## Open
-1. The grain pair on drums. Behind a running Autotune, rule item 5 leaves the pair's third-octave
-   envelope 0.34 to 1.26 dB from the two cards apart on a drum pattern, against 0.01 to 0.09 dB
-   without it and a bound of 1 dB on the clips. The pair reads Autotune's tracker on Autotune's input
-   and the card apart reads its own tracker on Autotune's output, so the two hold different last
-   periods through a kick's clamped frames. `pitch_split_test` logs the drum rows and does not hold
-   them. The owner's call on the chain order rule is asked for.
-2. The board stress run for the three cost rows and the hand-over's block.
+1. The board stress run for the three cost rows and the hand-over's block.
 
 ## What this supersedes
 1. `2026-11-05-pitch-split-design.md`, for these three cards: section 1 items 6 and 7 (the Formant
