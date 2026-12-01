@@ -38,6 +38,12 @@
 //    at the voice's pitch, so none of them changes the shift. With no Autotune ahead, the card runs a
 //    tracker of its own (coarse search) on its own ring, and the shift is 0.
 //
+//    The voice starts at the switch-on. Until the tracker gives its first period, the grid runs on the
+//    stand-in pitch, A 440 Hz (`kStandInPeriod`), with no shift, at the grain delay alone (`kStandInLag`), so the
+//    card works at once on drums and noise. At the first period the voice starts over on it, as at a switch-on,
+//    while the voice on the stand-in plays on and crosses to it over 5 ms (`StandInHandOver`); the dry side takes
+//    the whole periods of the lag's move in one step.
+//
 //    The voice reads the ring at a lag that puts its read point where the tracker's frame stands. That
 //    is the grain delay plus a period behind the audio the tracker heard, less the delay the slots
 //    between have put on it (`UpstreamPitch::latency`). Autotune and Formant Shift delay it by the grain delay
@@ -314,6 +320,8 @@ class Deepthroat {
     ring_.clear();
     tracker_.reset();
     voice_.reset();
+    leaving_.reset();
+    onStandIn_ = false;
     fold_.clear();
     hp_.clear();
     sweep_.reset();
@@ -358,7 +366,7 @@ class Deepthroat {
     const int ownFirst = own ? trackOwn(in, n, p) : 0;
     const PitchResult& pr = own ? tracker_.result() : *up.result;
     if (pr.period > 0.0f) heldPeriod_ = pr.period;
-    const float wetTarget = p.on && heldPeriod_ > 0.0f ? 1.0f : 0.0f;
+    const float wetTarget = p.on ? 1.0f : 0.0f;
     if (wet_ == 0.0f && wetTarget == 0.0f) {
       if (!own) ring_.write(in, n);
       passThrough(in, out, n);
@@ -372,6 +380,7 @@ class Deepthroat {
       const int first = own ? ownFirst : ring_.write(in + at, m);
       buf_.fill(0.0f);
       voice_.render(ring_.data(), first, m, buf_.data());
+      if (leaving_.running()) handOver(first, m, n < kBlock ? n : kBlock);
       raspChunk(c, at, m);
       if (c.fold) fold_.run(buf_.data(), m, foldAt(c, at), c.foldStep);
       highPass(m);
@@ -390,8 +399,9 @@ class Deepthroat {
   float throatTargetSt() const { return throatTarget_; }
   float throatSt() const { return throat_; }
 
-  // Test hook: the delay the dry side reads at, in samples.
+  // Test hooks: the delay the dry side reads at, in samples, and the period the voice cuts on (cutPeriod).
   float dryLagSamples() const { return dryLag_; }
+  float periodForTest() const { return cutPeriod(); }
 
   // Test hooks: the card's ring, and the floats its clears have zeroed.
   const InputRing<deepthroat_detail::kRingLen>& ringForTest() const { return ring_; }
@@ -449,6 +459,8 @@ class Deepthroat {
   void passThrough(const float* in, float* out, int n) {
     if (!idle_) {
       voice_.reset();
+      leaving_.reset();
+      onStandIn_ = false;
       fold_.clear();
       hp_.clear();
       sweep_.reset();
@@ -514,30 +526,67 @@ class Deepthroat {
     throat_ = first ? throatTarget_ : smooth::step(throat_, throatTarget_, a);
   }
 
+  // The period the voice cuts on: the tracker's last, or the stand-in until the tracker has given one.
+  float cutPeriod() const { return heldPeriod_ > 0.0f ? heldPeriod_ : formant_detail::kStandInPeriod; }
+
   // The voice, the dry's lag, and the wave's rate while the tracker hears a pitch. The ring holds audio
   // that sits `shift` above the tracker's pitch, so the voice's period is the tracker's divided by that
   // ratio and its pitch ratio is the drop alone. The read point stands where the tracker's frame does,
-  // less the delay the slots ahead put on the audio.
+  // less the delay the slots ahead put on the audio. On the stand-in the shift is out, since no tracker
+  // heard the audio's pitch.
   void placeVoice(Call& c, const PitchResult& pr, float shift, float latency, bool first, int n, float inv) {
     const DeepthroatTuning& t = tuning_;
     const float rest = clampf(t.formantSt, -deepthroat_detail::kMaxSt, deepthroat_detail::kMaxSt);
     const float up = shift == 0.0f ? 1.0f : exp2Fast(shift * (1.0f / 12.0f));
-    const float period = heldPeriod_ / up;
+    const float heard = cutPeriod();
+    const float period = heldPeriod_ > 0.0f ? heard / up : heard;
     const float drop = clampf(t.pitchSt, -deepthroat_detail::kMaxSt, deepthroat_detail::kMaxSt);
-    const float aligned = static_cast<float>(PsolaVoice::kGrainDelay) + PitchTracker::clampPeriod(heldPeriod_) - latency;
+    const float read = heldPeriod_ > 0.0f ? static_cast<float>(PsolaVoice::kGrainDelay) + PitchTracker::clampPeriod(heard)
+                                          : formant_detail::kStandInLag;
+    const float aligned = read - latency;
     const float voiceLag = formant_detail::clampLag<deepthroat_detail::kRingLen>(aligned, period);
     pitchRatio_ = exp2Fast(drop * (1.0f / 12.0f));
     voice_.anchorPulse(exp2Fast(rest * (1.0f / 12.0f)));
-    voice_.prepare(period, pitchRatio_, exp2Fast(throat_ * (1.0f / 12.0f)), voiceLag, n < kBlock ? n : kBlock);
-
-    // The dry reads at the lag the voice plays at, sliding there from where it was.
-    const float lag0 = dryLag_;
-    dryLag_ = first ? voiceLag : smooth::toward(dryLag_, voiceLag, deepthroat_detail::kDryLagSlew * static_cast<float>(n));
-    c.lag0 = first ? dryLag_ : lag0;
-    c.lagStep = (dryLag_ - c.lag0) * inv;
+    const bool handedOver = prepareVoice(period, exp2Fast(throat_ * (1.0f / 12.0f)), voiceLag, n < kBlock ? n : kBlock);
+    stepDryLag(c, voiceLag, period, first, handedOver, n, inv);
     if (pr.voiced && pr.period > 0.0f) {
       phaseStep_ = static_cast<uint32_t>(deepthroat_detail::kSixthTurn * up / PitchTracker::clampPeriod(pr.period));
     }
+  }
+
+  // Prepares the voice. At the move from the stand-in to the first period, the voice hands over
+  // (StandInHandOver): it plays on there while the voice starts clean on the new period. Returns true then.
+  bool prepareVoice(float period, float rate, float lag, int prepN) {
+    const bool handOver = onStandIn_ && heldPeriod_ > 0.0f && !voice_.starting();
+    if (handOver) leaving_.begin(voice_, voiceLag_);
+    onStandIn_ = heldPeriod_ == 0.0f;
+    throatRate_ = rate;
+    voiceLag_ = lag;
+    voice_.prepare(period, pitchRatio_, rate, lag, prepN);
+    return handOver;
+  }
+
+  // Crosses the chunk's voice in buf_ from the voice that cut on the stand-in, while that hands over.
+  void handOver(int first, int m, int prepN) {
+    const float* old = leaving_.render(ring_.data(), first, m, pitchRatio_, throatRate_, prepN, 0);
+    for (int j = 0; j < m; ++j) {
+      float& v = buf_[static_cast<size_t>(j)];
+      v = leaving_.cross(old[j], v);
+    }
+  }
+
+  // The dry reads at the lag the voice plays at, sliding there from where it was. At the hand-over the voice's
+  // lag moves by the tracker's period, so the dry first takes the whole periods of the move in one step, which a
+  // held note hides, and slides the rest.
+  void stepDryLag(Call& c, float voiceLag, float period, bool first, bool handedOver, int n, float inv) {
+    float from = first ? voiceLag : dryLag_;
+    if (handedOver) {
+      const float p = PitchTracker::clampPeriod(period);
+      from += floorf((voiceLag - from) / p + 0.5f) * p;
+    }
+    dryLag_ = first ? voiceLag : smooth::toward(from, voiceLag, deepthroat_detail::kDryLagSlew * static_cast<float>(n));
+    c.lag0 = from;
+    c.lagStep = (dryLag_ - from) * inv;
   }
 
   // The rasp: the depth fades with the pitch.
@@ -724,6 +773,10 @@ class Deepthroat {
   PitchTracker tracker_;            // the card's own, for a card with no Autotune ahead
   InputRing<deepthroat_detail::kRingLen> ring_;  // the card's input
   deepthroat_detail::DeepthroatVoice voice_;
+  formant_detail::StandInHandOver<deepthroat_detail::kRingLen> leaving_;  // the voice as it cut on the stand-in, while it hands over
+  bool onStandIn_ = false;     // the voice last cut on the stand-in
+  float voiceLag_ = 0.0f;      // the read lag of the voice's last prepare
+  float throatRate_ = 1.0f;    // the grain rate of the voice's last prepare
   deepthroat_detail::Fold fold_;
   Biquad hp_;  // the wet path's high-pass
   std::array<float, kBlock> buf_{};  // the voice's chunk, then the rasp and the fold in place
@@ -733,7 +786,7 @@ class Deepthroat {
   SyllableSweep sweep_;        // reads the card's input
   float throat_ = 0.0f;        // the throat the voice plays after the glide, st
   float throatTarget_ = 0.0f;  // the throat the sweep asks for, st
-  float heldPeriod_ = 0.0f;    // the tracker's period, or the last one it gave
+  float heldPeriod_ = 0.0f;    // the tracker's period, or the last one it gave; 0 until it gives one
   uint32_t phase_ = 0;         // the wave's counter, at a sixth of the pitch
   uint32_t phaseStep_ = 0;     // its step per sample, held through unvoiced frames
   uint32_t rng_ = deepthroat_detail::kJitterSeed;  // the jitter generator

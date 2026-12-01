@@ -1,6 +1,8 @@
 // The Formant engine's base and voice sitting on one lag, and its joining of Autotune's grain pass directly
 // behind the Autotune card, which behind a settled-off Autotune equals the card alone bit for bit on Adam's
-// clips. No window, no audio device.
+// clips. The pair matches the cards apart on the clips and on noise and drums, where both run on the stand-in
+// pitch, and a switch-on on the clips, which hands over from the stand-in, holds its curvature. No window, no
+// audio device.
 
 #include <algorithm>
 #include <cmath>
@@ -9,6 +11,7 @@
 #include <vector>
 
 #include "clip_util.h"
+#include "drum_util.h"
 #include "engine/autotune_fx.h"
 #include "engine/formant_follower.h"
 #include "engine/formant_fx.h"
@@ -379,6 +382,94 @@ bool testPairMatchesCardsApart() {
   return ok;
 }
 
+// The same rule on sound the tracker reads no period from: on white noise the pair and the cards apart both run
+// on the stand-in pitch, and the pair's third-octave envelope sits within the 1 dB the clips are held to, at
+// SHIFT (Apraxia: RANGE) -7, 0 and +4. A drum pattern gives the trackers a period now and then from the kicks,
+// and the two cards hold different ones through the kicks' clamped frames (Autotune's input against its
+// output), so its rows are logged, not held: 0.34 to 1.26 dB.
+bool testPairOnUnpitched() {
+  const Signal inputs[] = {testutil::noise(static_cast<size_t>(3 * cv::kSampleRate), 0.3f), drums::pattern(3.0)};
+  bool ok = true;
+  for (bool apraxia : {false, true}) {
+    for (int input = 0; input < 2; ++input) {
+      for (int st : {0, -7, 4}) {
+        const PairRun r = runPair(inputs[input], st, apraxia);
+        const double gap = envelopeGap(bandEnvelope(r.pair), bandEnvelope(r.apart));
+        char name[120];
+        std::snprintf(name, sizeof name, "%s pair, %s, %s %+d: same throat as the cards apart (envelope gap dB)",
+                      apraxia ? "Apraxia" : "Formant Shift", input == 0 ? "noise" : "drums", apraxia ? "RANGE" : "SHIFT", st);
+        if (input == 1) {
+          std::printf("NOTE %s  %.2f\n", name, gap);
+          continue;
+        }
+        ok &= report(name, gap <= 1.0, gap);
+      }
+    }
+  }
+  return ok;
+}
+
+// The card switched on at every voiced point 0.1 s apart in each of Adam's clips, behind a settled-off Autotune
+// (the grouped card, as the box runs it) with its own ring kept by the Autotune slot. It starts on the stand-in
+// and hands over to the clip's period within its rise. The peak curvature over the 100 ms from the toggle, over
+// the larger of the input's and the card's settled on, stays under kMaxBend (median under kMaxMedian). Over these
+// points the card reads x1.13 worst and x0.89 median (Apraxia x1.11 and x0.84).
+bool testSwitchOnClips() {
+  constexpr double kMaxBend = 1.2;
+  constexpr double kMaxMedian = 1.0;
+  bool whole = true;
+  const std::vector<Signal> takes = clips::load(CUBEVOX_SAMPLES_DIR, whole);
+  if (!whole || takes.empty()) return report("switch-on on Adam's clips: clips missing", false, 0.0);
+  constexpr size_t kStride = static_cast<size_t>(cv::kSampleRate / 10 / cv::kBlock * cv::kBlock);
+  constexpr size_t kSpan = static_cast<size_t>(cv::kSampleRate / 10);
+  bool ok = true;
+  for (bool apraxia : {false, true}) {
+    for (size_t c = 0; c < takes.size(); ++c) {
+      const Signal& in = takes[c];
+      const auto through = [&](size_t onAt) {
+        auto at = std::make_unique<cv::AutotuneFx>();
+        auto fm = std::make_unique<cv::FormantFx>();
+        cv::FormantFollower follow;
+        follow.reset();
+        cv::FormantParams fp;
+        fp.mix = 1.0f;
+        fp.shiftSt = cv::kFormantDefaultShiftSt;
+        cv::FormantFollowerParams ff;
+        ff.placed = apraxia;
+        Signal mid(cv::kBlock);
+        return run(in, [&](const float* x, float* o, int n, int pos) {
+          fp.on = static_cast<size_t>(pos) >= onAt;
+          if (apraxia && static_cast<size_t>(pos) == onAt) follow.reset();
+          fm->feed(x, n);
+          at->process(x, mid.data(), n, cv::AutotuneParams{}, cv::TrackerNeeds{fp.on, fp.on, fp.on}, fm->gridMarks());
+          const cv::UpstreamPitch up{&at->pitch(), 0.0f, 0.0f, at.get(), 0.0f, 0.0f};
+          const cv::FormantParams& p = follow.follow(x, n, fp, ff);
+          if (fp.on || fm->fade() > 0.0f) {
+            fm->process(x, o, n, p, up);
+          } else {
+            fm->idle(x, n);
+            std::copy(x, x + n, o);
+          }
+        });
+      };
+      const Signal settled = through(0);
+      std::vector<double> bends;
+      for (size_t on = clips::kPad + kStride; on + 2 * kSpan < in.size(); on += kStride) {
+        if (testutil::rmsOf(in, on, on + kSpan) < 0.01) continue;
+        const Signal out = through(on);
+        const auto bend = [&](const Signal& x) { return testutil::peakCurvature(x, static_cast<long>(on), static_cast<long>(on + kSpan)); };
+        bends.push_back(bend(out) / std::max(bend(in), bend(settled)));
+      }
+      std::sort(bends.begin(), bends.end());
+      char name[96];
+      std::snprintf(name, sizeof name, "%s switch-on on clip %zu: curvature median and worst over %zu points",
+                    apraxia ? "Apraxia" : "Formant Shift", c + 1, bends.size());
+      ok &= report(name, bends[bends.size() / 2] <= kMaxMedian && bends.back() <= kMaxBend, bends[bends.size() / 2], bends.back());
+    }
+  }
+  return ok;
+}
+
 }  // namespace
 
 int main() {
@@ -388,5 +479,7 @@ int main() {
   ok &= testNoGroupWithoutEngine();
   ok &= testSettledOffGroupEqualsAlone();
   ok &= testPairMatchesCardsApart();
+  ok &= testPairOnUnpitched();
+  ok &= testSwitchOnClips();
   return ok ? 0 : 1;
 }

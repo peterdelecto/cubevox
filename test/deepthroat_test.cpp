@@ -9,9 +9,10 @@
 // at +12 st ahead of it leaves the raw voice's pitch (the octave-up voice dropped by pitchSt), a Formant Shift ahead
 // moves the output's spectral centroid with SHIFT as Formant Shift's own output does, and a Unison ahead is in the
 // wet. The Pitch Shift and Autotune latencies the card reads are measured, a stopped card clears its ring a slice
-// a block, and with Autotune ahead the heard pitch and the level stay where the card had them. Each run feeds a
-// pitch series first, so the tracker runs, as the chain does. The clip rows skip
-// when samples/ is absent. No window, no audio device.
+// a block, and with Autotune ahead the heard pitch and the level stay where the card had them. Switched on over
+// noise and drums the voice starts at once on the stand-in pitch, and its hand-over to a note's period and its
+// switch-on on Adam's clips hold their bounds. Each run feeds a pitch series first, so the tracker runs, as the
+// chain does. The clip rows skip when samples/ is absent. No window, no audio device.
 
 #include <algorithm>
 #include <cmath>
@@ -30,6 +31,7 @@
 #include "engine/unison.h"
 
 #include "clip_util.h"
+#include "drum_util.h"
 #include "pitch_series.h"
 #include "ringed_tracker.h"
 #include "signal_util.h"
@@ -144,9 +146,15 @@ bool checkOff() {
   const size_t settled = offAt + kRate / 10;  // the 20 ms crossfade with room to spare
   size_t differ = 0;
   for (size_t i = settled; i < in.size(); ++i) differ += out[i] != in[i] ? 1 : 0;
+
+  // On noise the voice cuts on the stand-in while the card is on, and the card still settles on a copy.
+  const Signal hiss = testutil::noise(in.size(), 0.3f);
+  Rig noisy;
+  const Signal heard = noisy.run(hiss, [offAt](size_t i) { return deepthroatAt(1.0f, 1.0f, i < offAt); });
+  for (size_t i = settled; i < hiss.size(); ++i) differ += heard[i] != hiss[i] ? 1 : 0;
   exact = exact && differ == 0;
-  char detail[96];
-  std::snprintf(detail, sizeof detail, "never on and 100 ms after a switch-off: %zu samples differ (0)", differ);
+  char detail[128];
+  std::snprintf(detail, sizeof detail, "never on, and 100 ms after a switch-off on a note and on noise: %zu samples differ (0)", differ);
   return report("off is a copy", exact, detail);
 }
 
@@ -502,12 +510,13 @@ uint64_t hashOf(const Signal& x) {
   return h;
 }
 
-constexpr uint64_t kFullMixHash = 0x93b01d5392e7a07eull;
+constexpr uint64_t kFullMixHash = 0x9a164d7d2f9e9b65ull;
 
 // MIX at its default 100 % is the plain card. The hash is the output on a sung note at GROWL 0.80 and
 // DRIVE 0.65, and it moves with any change to the voice, the rasp or the fold. It also moves with the
 // ring's length, which sets how the grains' read positions round (the output differs by -88 dB of the
-// signal between a ring of 3,852 samples and one of 12,756).
+// signal between a ring of 3,852 samples and one of 12,756). It moves with the first 10 ms too, where
+// the card now plays on the stand-in pitch before the tracker's first period.
 bool checkFullMix() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
   Rig rig;
@@ -573,10 +582,11 @@ bool checkMixZero() {
 
 // At GROWL 0 the peak is flat and the jitter is 0, and the output is pinned by hash on a sung note at
 // MIX 100 %, 50 % and 0 (the hashes move with the high-pass, the voice and the level trim). The throat
-// sits at rest there, so pulse anchoring shifts nothing.
+// sits at rest there, so pulse anchoring shifts nothing. The hashes cover the switch-on on the stand-in pitch;
+// after 200 ms the output matches the card without it within -88 dB.
 bool checkDeepthroatZero() {
   const Signal in = sungNote(220.0, 2.0, -20.0);
-  constexpr uint64_t kWant[] = {0xf5892faad19f3526ull, 0x3c9227a8ea073bd7ull, 0x2c0b07b7e38985e3ull};
+  constexpr uint64_t kWant[] = {0x7ea540c7b6995341ull, 0x948a9714128adf12ull, 0xefeb675719a6a8b9ull};
   const float mixes[] = {1.0f, 0.5f, 0.0f};
   bool same = true;
   float jitter = 1.0f;
@@ -836,8 +846,9 @@ bool checkJitter() {
   return report("rasp jitter", ok, detail);
 }
 
-// A steady 220 Hz note with a hard onset out of silence, GROWL 100 %. For the first 150 ms after the voice
-// comes in, the card's own pitch ratio stays at 0.5, the rasp wave stays at half the tracker's pitch and the
+// A steady 220 Hz note with a hard onset out of silence, GROWL 100 %. For the first 150 ms after the tracker
+// reads the note (the voice runs on the stand-in before), the card's own pitch ratio stays at 0.5, the rasp
+// wave stays at half the tracker's pitch and the
 // voice's read lag stays put, each within the bound printed below. The throat is the one thing that moves
 // at an onset, by its law, and stays between -12 and -5 st.
 bool checkOnsetHolds() {
@@ -856,7 +867,7 @@ bool checkOnsetHolds() {
   float ratioWorst = 0.0f, rateWorst = 0.0f, lagLo = 1e9f, lagHi = 0.0f, throatLo = 0.0f, throatHi = -99.0f;
   for (size_t i = 0; i + cv::kBlock <= in.size() && counted < want; i += cv::kBlock) {
     rig.step(&in[i], &out[i], cv::kBlock, g);
-    if (rig.deepthroat->wet() == 0.0f) continue;
+    if (rig.deepthroat->wet() == 0.0f || rig.pitch->pitch().period == 0.0f) continue;
     ++counted;
     const float period = rig.pitch->pitch().period;
     ratioWorst = std::fmax(ratioWorst, std::fabs(rig.deepthroat->pitchRatio() - 0.5f));
@@ -1225,6 +1236,154 @@ bool checkRingRest() {
                 detail);
 }
 
+// The card switched on at block `onAt` as the chain does it: stopped before (rest, its input passed), reset
+// at the switch-on, then run behind the series. `ref` keeps the series' output, the card's input.
+struct Switched {
+  Signal out;
+  Signal ref;
+  float periodAt = 0.0f;  // the period the voice cut on 30 ms after the toggle
+};
+
+Switched switchOn(const Signal& in, size_t onAt, bool autotunePlaced, bool autotune, const cv::DeepthroatParams& g) {
+  Rig rig(autotunePlaced);
+  rig.stage.autotune.on = autotune;
+  Switched r{Signal(in.size()), Signal(in.size())};
+  const size_t probe = onAt + static_cast<size_t>(kRate * 3 / 100 / cv::kBlock * cv::kBlock);
+  for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
+    const bool on = i >= onAt;
+    rig.pitch->process(&in[i], &r.ref[i], cv::kBlock, rig.stage, on);
+    if (!on) {
+      rig.deepthroat->rest();
+      std::copy(&r.ref[i], &r.ref[i] + cv::kBlock, &r.out[i]);
+      continue;
+    }
+    if (i == onAt) rig.deepthroat->reset();
+    rig.deepthroat->process(&r.ref[i], &r.out[i], cv::kBlock, g, rig.pitch->upstream());
+    if (i == probe) r.periodAt = rig.deepthroat->periodForTest();
+  }
+  return r;
+}
+
+// Switched on over sound the tracker reads no period from, white noise and a drum pattern, the card's voice
+// starts at once on the stand-in: the output leaves the card's input within 40 ms of the toggle, the ring's
+// fill and the read lag included, on its own tracker, behind a settled-off Autotune and behind a running one.
+// On noise it still cuts on the stand-in 30 ms on. It waited 0.1 to 4 s for a drum's period before, and for
+// ever on noise.
+bool checkStandInSwitchOn() {
+  constexpr double kMaxMs = 40.0;
+  const size_t onAt = static_cast<size_t>(kRate);
+  const Signal inputs[] = {testutil::noise(static_cast<size_t>(2 * kRate), 0.3f), drums::pattern(2.0)};
+  bool ok = true;
+  for (int input = 0; input < 2; ++input) {
+    for (int ahead = 0; ahead < 3; ++ahead) {  // own tracker, behind Autotune off, behind Autotune on
+      const Switched r = switchOn(inputs[input], onAt, ahead > 0, ahead == 2, potAt(cv::kDeepthroatDefaultPot, 1.0f));
+      const double ms = drums::effectMs(r.ref, r.out, onAt, onAt + static_cast<size_t>(kRate / 2));
+      const bool standIn = input == 1 || r.periodAt == cv::formant_detail::kStandInPeriod;
+      char name[64];
+      std::snprintf(name, sizeof name, "stand-in switch-on, %s, %s", input == 0 ? "noise" : "drums",
+                    ahead == 0 ? "own tracker" : ahead == 1 ? "behind Autotune off" : "behind Autotune on");
+      char detail[96];
+      std::snprintf(detail, sizeof detail, "effect %.0f ms after the toggle (<= 40), period at 30 ms %.1f samples", ms,
+                    static_cast<double>(r.periodAt));
+      ok &= report(name, ms >= 0.0 && ms <= kMaxMs && standIn, detail);
+    }
+  }
+  return ok;
+}
+
+// The toggle's bound, as formant_test holds the Formant Shift card's.
+constexpr double kHandOverBend = 1.01;
+
+// The switch-on on Adam's clips. The ring is clear at the switch-on, so a grain that reads across the clear's
+// edge steps the output (x54.2 worst on clip 1) and the voice reads part silence for its lag (15.5 dB). The
+// stand-in must not make either worse.
+constexpr double kClipBendMax = 54.2;
+constexpr double kClipHoleDb = 15.5;
+
+// A 220 Hz sung note that starts after 0.5 s of low-passed noise, the card on from the start at GROWL 0: its voice
+// cuts on the stand-in through the noise and hands over to the note's period once the tracker reads it. For the
+// 20 ms from the hand-over (its 5 ms crossfade and the held gain's glide back to 1) the output bends no harder than
+// in its last half second on the note; the note's attack reaches the output through the dropped voice after it.
+// From 20 ms past the voice's lag no window of two input periods falls more than 1 dB under that half second's level.
+bool checkHandOverTone() {
+  constexpr size_t kNoise = static_cast<size_t>(kRate / 2);
+  Signal in = testutil::noise(kNoise, 1.0f);
+  float a = 0.0f;
+  float b = 0.0f;
+  for (size_t i = 0; i < kNoise; ++i) {
+    a += 0.03f * (in[i] - a);
+    b += 0.03f * (a - b);
+    in[i] = 0.3f * b * (i + kRate / 50 < kNoise ? 1.0f : static_cast<float>(kNoise - i) / static_cast<float>(kRate / 50));
+  }
+  Signal note = sungNote(220.0, 2.5, -20.0);
+  for (size_t i = 0; i < static_cast<size_t>(kRate / 50); ++i) note[i] *= static_cast<float>(i) / static_cast<float>(kRate / 50);
+  in.insert(in.end(), note.begin(), note.end());
+  bool ok = true;
+  for (bool placed : {false, true}) {
+    Rig rig(placed);
+    Signal out(in.size());
+    size_t handOver = 0;
+    for (size_t i = 0; i + cv::kBlock <= in.size(); i += cv::kBlock) {
+      rig.step(&in[i], &out[i], cv::kBlock, potAt(0.0f, 1.0f));
+      if (handOver == 0 && rig.deepthroat->periodForTest() != cv::formant_detail::kStandInPeriod) handOver = i;
+    }
+    const size_t end = in.size();
+    const double steady = testutil::peakCurvature(out, static_cast<long>(end - kRate / 2), static_cast<long>(end));
+    const double level = rms(out, end - kRate / 2, end);
+    const double bend = testutil::peakCurvature(out, static_cast<long>(handOver), static_cast<long>(handOver + kRate / 50)) / steady;
+    const size_t win = static_cast<size_t>(2.0 * kRate / 220.0);
+    const size_t from = kNoise + static_cast<size_t>(rig.deepthroat->dryLagSamples()) + static_cast<size_t>(kRate / 50);
+    double dip = 0.0;
+    for (size_t at = from; at + win <= handOver + static_cast<size_t>(kRate / 5); at += win) {
+      dip = std::max(dip, 20.0 * std::log10(level / rms(out, at, at + win)));
+    }
+    char detail[176];
+    std::snprintf(detail, sizeof detail,
+                  "hands over %.0f ms into the note; peak curvature x%.4f of steady state (<= %.2f), deepest window %.2f dB under the steady level (1)",
+                  1000.0 * static_cast<double>(handOver - kNoise) / kRate, bend, kHandOverBend, dip);
+    ok &= report(placed ? "hand-over after noise, Autotune's tracker" : "hand-over after noise, own tracker",
+                 handOver > kNoise && bend <= kHandOverBend && dip <= 1.0, detail);
+  }
+  return ok;
+}
+
+// The card switched on at every voiced point 0.1 s apart in each of Adam's clips, behind the series with its
+// tracker, against the card settled on. The ring is clear at the switch-on, so the voice comes in over the
+// read lag and the 20 ms crossfade; from 40 ms on the hand-over is done.
+// 1. Peak curvature over the 100 ms from the toggle, over the larger of the input's and the settled card's.
+// 2. From 40 to 150 ms, no 10 ms window falls more than kClipHoleDb under the settled card's.
+bool checkSwitchOnClips(const std::vector<Signal>& voices) {
+  if (voices.empty()) return report("switch-on on Adam's clips", true, "SKIP samples/ is absent");
+  constexpr size_t kStride = static_cast<size_t>(kRate / 10 / cv::kBlock * cv::kBlock);
+  constexpr size_t kSpan = static_cast<size_t>(kRate / 10);
+  constexpr size_t kWin = static_cast<size_t>(kRate / 100);
+  bool ok = true;
+  for (size_t c = 0; c < voices.size(); ++c) {
+    const Signal& in = voices[c];
+    const Switched settled = switchOn(in, 0, true, false, potAt(cv::kDeepthroatDefaultPot, 1.0f));
+    std::vector<double> bends;
+    double hole = 0.0;
+    for (size_t at = kPad + kStride; at + 2 * kSpan < in.size(); at += kStride) {
+      if (rms(in, at, at + kSpan) < 0.01) continue;
+      const Switched r = switchOn(in, at, true, false, potAt(cv::kDeepthroatDefaultPot, 1.0f));
+      const double ref = std::max(testutil::peakCurvature(r.ref, static_cast<long>(at), static_cast<long>(at + kSpan)),
+                                  testutil::peakCurvature(settled.out, static_cast<long>(at), static_cast<long>(at + kSpan)));
+      bends.push_back(testutil::peakCurvature(r.out, static_cast<long>(at), static_cast<long>(at + kSpan)) / ref);
+      for (size_t w = at + 4 * kWin; w + kWin <= at + 15 * kWin; w += kWin) {
+        hole = std::max(hole, 20.0 * std::log10(rms(settled.out, w, w + kWin) / rms(r.out, w, w + kWin)));
+      }
+    }
+    std::sort(bends.begin(), bends.end());
+    char name[48];
+    std::snprintf(name, sizeof name, "switch-on on clip %zu", c + 1);
+    char detail[160];
+    std::snprintf(detail, sizeof detail, "%zu points: curvature x%.2f median, x%.2f worst (<= %.1f); deepest 10 ms window %.2f dB under settled (<= %.1f)",
+                  bends.size(), bends[bends.size() / 2], bends.back(), kClipBendMax, hole, kClipHoleDb);
+    ok &= report(name, bends.back() <= kClipBendMax && hole <= kClipHoleDb, detail);
+  }
+  return ok;
+}
+
 // The default chain: Autotune ahead of the card. On a 190 Hz note, a quarter tone flat of the nearest scale
 // note, the output sings half the corrected pitch, and on Adam's clips at GROWL 75 % and MIX 100 % the mean
 // level against the card's input lands 0 to +0.5 dB.
@@ -1350,6 +1509,9 @@ int main() {
   ok &= checkAutotuneAhead(voices, whole);
   ok &= checkStagesFinite(voices);
   ok &= checkRingRest();
+  ok &= checkStandInSwitchOn();
+  ok &= checkHandOverTone();
+  ok &= checkSwitchOnClips(voices);
   std::printf("%s deepthroat\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

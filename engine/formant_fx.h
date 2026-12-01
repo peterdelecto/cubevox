@@ -28,6 +28,13 @@
 // tracker's alignment less the delay already on the audio, held over the floor a grain centred on a mark
 // needs.
 //
+// The card comes on at its switch-on. Until the tracker reads a period, the grid runs on the stand-in pitch,
+// A 440 Hz (`kStandInPeriod`), at the grain delay alone (`kStandInLag`), so the card works at once on drums and
+// noise; a switch-on on the stand-in rises over twice the usual S curve. When the first period is read, the card
+// starts over on it as a switch-on does, while its output on the stand-in plays on and crosses to it over 5 ms
+// (`StandInHandOver`). Through voiced frames on the edge of the tracker's range or past it, the grid keeps the
+// last period read inside the range, so the card stays on through kicks and other notes the tracker cannot read.
+//
 // Directly behind the Autotune card (only Empty slots between) the engine joins Autotune's grain pass. The
 // chain feeds it the audio that entered Autotune (feed), the engine reads Autotune's tracker, and it cuts its
 // grains from that audio, on Autotune's grid, at Autotune's delay. The corrected voice and the formant move
@@ -60,6 +67,11 @@ constexpr float kFadeSmooth = smooth::kSmooth5msCoef;
 // A switch-on's crossfade counts as done once the smoothed fade sits this near 1. The 5 ms one-pole parks
 // about 7e-6 under 1, where its step falls below a float's resolution.
 constexpr float kRiseDone = 1e-4f;
+
+// A switch-on on the stand-in rises over twice the usual length (29 ms), so on a sung note, whose period the
+// tracker reads 9 to 12 ms in, the stand-in's share is still small when the card hands over. On a tone the
+// stand-in sits up to 2 dB under the voice on the note's period.
+constexpr int kStandInRiseSamples = 2 * kFormantRiseSamples;
 class FormantFx {
  public:
   using Voice = formant_detail::FormantPsolaVoiceT<kFormantRingLen>;
@@ -144,11 +156,13 @@ class FormantFx {
   const PitchResult& ownPitch() const { return tracker_.result(); }
 
   // Test hooks: the card cut from Autotune's input in the last chunk, the ring, the floats the ring clears
-  // have zeroed, the lag the voice read at last, and how far behind the ring's head its oldest grain reads.
+  // have zeroed, the lag the voice read at last, the period the voices cut on (cutPeriod), and how far behind
+  // the ring's head its oldest grain reads.
   bool groupedForTest() const { return grouped_; }
   const InputRing<kFormantRingLen>& ringForTest() const { return ring_; }
   uint32_t ringClearedForTest() const { return ring_.clearedForTest(); }
   float lagForTest() const { return lag_; }
+  float periodForTest() const { return heardPeriod_ > 0.0f ? heardPeriod_ : formant_detail::kStandInPeriod; }
   int voiceReachForTest() const { return voice_.reachForTest(ring_.head()); }
 
  private:
@@ -217,12 +231,11 @@ class FormantFx {
       lagSet_ = false;
     }
 
-    // A voiced frame on the edge of the tracker's range, or past it, reads the edge, not the note, so the
-    // card steps aside for the dry voice until a frame inside the range returns. Unvoiced frames hold the
-    // state, as they hold the period. The period stays set while the crossfade is up, so the grains never
-    // lose their pitch mid-fade. The card also waits until the ring holds what the voice reads.
-    if (pr.voiced) rangeBad_ = pr.clamped || pr.outOfRange;
-    const bool on = wanted && pr.period > 0.0f && !rangeBad_ && ringHolds(pr.period, group, n);
+    // The card waits only until the ring holds what the voice reads. On the stand-in that is the read at the
+    // tracker's longest period, so the move to the first period read never finds the ring short.
+    const float period = cutPeriod(pr);
+    const bool standIn = heardPeriod_ == 0.0f;
+    const bool on = wanted && (standIn ? ringHolds(formant_detail::kMaxPeriod, GroupChunk{}, n) : ringHolds(period, group, n));
 
     // A voice coming on starts clean only when its crossfade has settled at zero, whether the toggle, the
     // range or the ring held it off; while the crossfade is still up the running voice carries on. The
@@ -235,6 +248,7 @@ class FormantFx {
       lagSet_ = false;
       switching_ = switchedOn_;
       rise_ = switchedOn_ ? 0 : -1;
+      riseLen_ = standIn ? kStandInRiseSamples : kFormantRiseSamples;
       switchedOn_ = false;
       seed_ = switching_;
     }
@@ -247,13 +261,16 @@ class FormantFx {
       switching_ = false;
     }
     riseFrom_ = -1;
+    // A card that starts on a period the tracker has read snaps on, under the chain's slot fade. One that starts
+    // on the stand-in rises over its S curve, the switch-on the card makes when its first period comes later.
     if (fresh_) {
+      const float start = standIn ? 0.0f : fadeTarget;
       mix_ = mixTarget;
-      fade_ = fadeTarget;
-      fadeSm_ = fadeTarget;
+      fade_ = start;
+      fadeSm_ = start;
       gains_ = gainsNow();
       fresh_ = false;
-      rise_ = -1;
+      if (!standIn) rise_ = -1;
     }
     if (fade_ == 0.0f && fadeTarget == 0.0f && fadeSm_ == 0.0f) {
       mix_ = mixTarget;
@@ -271,7 +288,9 @@ class FormantFx {
       mix_ = smooth::step(mix_, mixTarget, a);
       fade_ = rise_ >= 0 ? riseStep(n) : smooth::step(fade_, fadeTarget, a);
     }
-    prepareVoice(p, n, pr, group);
+    handOver_ = cutOnStandIn_ && !standIn;
+    cutOnStandIn_ = standIn;
+    prepareVoice(p, n, period, group);
     gains_ = gainsNow();
     const Gains g1 = gains_;
     clearIdlePowers();
@@ -291,6 +310,16 @@ class FormantFx {
     return static_cast<float>(filled) >= deepest;
   }
 
+  // The period the voices cut on: the tracker's, or the stand-in until it has read one since the card settled.
+  // A voiced frame on the edge of the tracker's range, or past it, reads the edge, not the note, so the voices
+  // keep the last period read inside the range through it, and the stand-in when there is none. Unvoiced
+  // frames hold the state, as they hold the period.
+  float cutPeriod(const PitchResult& pr) {
+    if (pr.voiced) rangeBad_ = pr.clamped || pr.outOfRange;
+    if (pr.period > 0.0f && !rangeBad_) heardPeriod_ = pr.period;
+    return heardPeriod_ > 0.0f ? heardPeriod_ : formant_detail::kStandInPeriod;
+  }
+
   // The crossfade, the voices and the level gain at off, the next chunk taking its targets outright. The
   // ring and the tracker stay.
   void settle() {
@@ -303,6 +332,9 @@ class FormantFx {
     gains_ = Gains{};
     wasOn_ = false;
     rangeBad_ = false;
+    heardPeriod_ = 0.0f;
+    cutOnStandIn_ = false;
+    handOver_ = false;
     lagSet_ = false;
     lag_ = 0.0f;
     grouped_ = false;
@@ -322,14 +354,14 @@ class FormantFx {
     riseFrom_ = rise_;
     rise_ += n;
     const float at = riseAt(rise_);
-    if (rise_ >= kFormantRiseSamples) rise_ = -1;
+    if (rise_ >= riseLen_) rise_ = -1;
     return at;
   }
 
   // The rise's S curve, 3x^2 - 2x^3, at sample k of it.
-  static float riseAt(int k) {
-    if (k >= kFormantRiseSamples) return 1.0f;
-    const float x = static_cast<float>(k) * (1.0f / static_cast<float>(kFormantRiseSamples));
+  float riseAt(int k) const {
+    if (k >= riseLen_) return 1.0f;
+    const float x = static_cast<float>(k) * (1.0f / static_cast<float>(riseLen_));
     return x * x * (3.0f - 2.0f * x);
   }
 
@@ -360,6 +392,7 @@ class FormantFx {
   void resetVoices() {
     voice_.reset();
     tuned_.reset();
+    leaving_.reset();
     dryRuns_ = false;
     tunedRuns_ = false;
   }
@@ -381,10 +414,10 @@ class FormantFx {
   // x1.02. It takes the knob outright on the first call after the voice starts. The playback rate and the
   // trim follow the glided SHIFT and are worked out when it moves.
   //
-  // Cutting from its own ring the voice plays at pitch ratio 1 on the tracker's period and reads at the
+  // Cutting from its own ring the voice plays at pitch ratio 1 on `period` (cutPeriod) and reads at the
   // tracker's alignment, the grain delay plus a period. The base's delay slides toward the voice's at
   // kDryLagSlew a sample and starts on it. Cutting from Autotune's input is prepareGroup's.
-  void prepareVoice(const FormantParams& f, int n, const PitchResult& pr, const GroupChunk& group) {
+  void prepareVoice(const FormantParams& f, int n, float period, const GroupChunk& group) {
     const int st = f.shiftSt < -kFormantVoiceMaxShiftSt
                        ? -kFormantVoiceMaxShiftSt
                        : (f.shiftSt > kFormantVoiceMaxShiftSt ? kFormantVoiceMaxShiftSt : f.shiftSt);
@@ -408,15 +441,44 @@ class FormantFx {
       trimSemis_ = shiftSm_;
     }
     if (group.feed != nullptr) {
-      prepareGroup(n, pr, group);
+      prepareGroup(n, period, group);
       return;
     }
-    const float aligned = static_cast<float>(PsolaVoice::kGrainDelay) + PitchTracker::clampPeriod(pr.period);
-    const float lag = formant_detail::clampLag<kFormantRingLen>(aligned, pr.period);
-    voice_.prepare(pr.period, 1.0f, shiftRate_, lag, kBlock);
+    const float aligned = heardPeriod_ > 0.0f ? static_cast<float>(PsolaVoice::kGrainDelay) + PitchTracker::clampPeriod(period)
+                                              : formant_detail::kStandInLag;
+    const float lag = formant_detail::clampLag<kFormantRingLen>(aligned, period);
+    prepareHeld(period, lag, !voice_.starting(), GridMarks{});
     lag_ = lag;
     latencyShare_ = 1.0f;
-    followVoice(PitchTracker::clampPeriod(pr.period), voice_.outputLag(), n);
+    followVoice(PitchTracker::clampPeriod(period), voice_.outputLag(), n);
+  }
+
+  // Prepares the ratio 1 voice. At the move from the stand-in to the first period read, a voice that runs hands
+  // over (StandInHandOver): it plays on there, with the base at its lag and the level gain it had, while the
+  // card starts clean on the new period as a switch-on does: the voice on the grid a voice starting there takes
+  // (Autotune's, when Autotune's corrected voice runs: `marks`), and the level gain seeded from the first chunk.
+  void prepareHeld(float period, float lag, bool running, const GridMarks& marks) {
+    const bool handing = handOver_ && running;
+    if (handing) {
+      leaving_.begin(voice_, lag_);
+      leavingLag_ = baseLag_;
+      leavingLevel_ = levelGain_;
+      seed_ = true;
+    }
+    voice_.prepare(period, 1.0f, shiftRate_, lag, kBlock);
+    if (handing) voice_.adoptMarks(marks);
+  }
+
+  // The leaving voice and its base for the chunk while a hand-over runs, into leavingVoice_ and leavingBase_.
+  // Returns false when none runs.
+  bool renderLeaving(int first, int n, bool needBase) {
+    if (!leaving_.running()) return false;
+    leavingVoice_ = leaving_.render(ring_.data(), first, n, 1.0f, shiftRate_, kBlock, 0);
+    for (int j = 0; j < n; ++j) {
+      const int head = wrapOnce<kFormantRingLen>(first + j);
+      leavingBase_[static_cast<size_t>(j)] = needBase ? readRing<kFormantRingLen>(ring_.data().data(), head, leavingLag_) : 0.0f;
+    }
+    return true;
   }
 
   // The voices that cut from Autotune's input. Autotune's input is one voice and the corrected voice
@@ -426,10 +488,11 @@ class FormantFx {
   // The one that starts takes its grid from Autotune's corrected voice (or, when that has not started, the
   // ratio 1 voice sets the grid Autotune takes up), so the two lay their grains on one grid and the
   // crossfade moves a voice from the first to the second with no jump in the read position.
-  void prepareGroup(int n, const PitchResult& pr, const GroupChunk& group) {
+  void prepareGroup(int n, float period, const GroupChunk& group) {
     const GroupFeed& feed = *group.feed;
-    const float period = pr.period;
-    const float lag = formant_detail::clampLag<kFormantRingLen>(feed.delay, period);
+    // On the stand-in Autotune plays no voice, so the card reads at the lag it reads at on its own ring.
+    const float delay = heardPeriod_ > 0.0f ? feed.delay : formant_detail::kStandInLag;
+    const float lag = formant_detail::clampLag<kFormantRingLen>(delay, period);
     const bool needDry = group.a0 < 1.0f || group.a1 < 1.0f;
     const bool needTuned = group.a0 > 0.0f || group.a1 > 0.0f;
     if (needDry) {
@@ -437,7 +500,7 @@ class FormantFx {
         voice_.reset();
         lagSet_ = false;
       }
-      voice_.prepare(period, 1.0f, shiftRate_, lag, kBlock);
+      prepareHeld(period, lag, dryRuns_, feed.marks);
       if (!dryRuns_) voice_.adoptMarks(feed.marks);
       followVoice(PitchTracker::clampPeriod(period), voice_.outputLag(), n);
     }
@@ -499,6 +562,7 @@ class FormantFx {
     } else {
       baseSrc = renderGroup(in, n, first, zeroBefore, group, needBase, inv);
     }
+    const bool handing = renderLeaving(first, n, needBase);
     if (seed_) level0 = seedLevelGain(baseSrc, needBase, n);
     const float dFade = (g1.fade - g0.fade) * inv;
     const float dBase = (g1.base - g0.base) * inv;
@@ -523,7 +587,8 @@ class FormantFx {
       sums.bb += base * base;
       sums.vv += voice * voice;
       sums.bv += base * voice;
-      const float mixed = (keep * base + wet * voice) * level;
+      float mixed = (keep * base + wet * voice) * level;
+      if (handing) mixed = leaving_.cross((keep * leavingBase_[k] + wet * leavingVoice_[k]) * leavingLevel_, mixed);
       const float x = in[j];
       const float y = x + fadeSm * (mixed - x);
       out[j] = switching_ && fadeSm > 0.0f && fadeSm < 1.0f
@@ -689,6 +754,11 @@ class FormantFx {
   PitchTracker tracker_;  // the card's own, for a card that does not sit directly behind Autotune
   Voice voice_;           // cuts from the card's ring at pitch ratio 1 (the audio it receives, or Autotune's input)
   Voice tuned_;           // cuts Autotune's input at Autotune's pitch ratio
+  formant_detail::StandInHandOver<kFormantRingLen> leaving_;  // voice_ as it cut on the stand-in, while it hands over
+  std::array<float, kBlock> leavingBase_{};  // the base at the leaving voice's lag, for the chunk
+  const float* leavingVoice_ = nullptr;      // the leaving voice's chunk, inside leaving_
+  float leavingLag_ = 0.0f;                  // the base's lag when the hand-over began
+  float leavingLevel_ = 1.0f;                // the level gain when the hand-over began
   std::array<float, kBlock> voiceBuf_{};  // the shifted voice's chunk
   std::array<float, kBlock> tunedBuf_{};  // the corrected share of it, before the two are mixed
   std::array<float, kBlock> baseBuf_{};   // the base's chunk
@@ -733,12 +803,16 @@ class FormantFx {
 
   bool wasOn_ = false;     // the card was on last chunk
   bool rangeBad_ = false;  // the last voiced frame sat on the edge of the tracker's range or past it
+  float heardPeriod_ = 0.0f;  // the last period read inside the range since the card settled, 0 for none
+  bool cutOnStandIn_ = false;  // the voices last cut on the stand-in
+  bool handOver_ = false;      // this chunk moves the voices from the stand-in to the first period read
   bool fresh_ = true;      // the next chunk takes its targets outright
   bool idle_ = false;      // the card sat stopped since it last ran, its crossfade settled at off
   bool switchedOn_ = false;  // the card has not come on since it settled, so its next rise is a switch-on
   bool switching_ = false;   // a switch-on's crossfade runs: it rises on the S curve and holds its level
   bool seed_ = false;        // the level gain starts from the correlation SHIFT gives on the next chunk
   int rise_ = -1;            // samples into a switch-on's rise, -1 when none runs
+  int riseLen_ = kFormantRiseSamples;  // the rise's length
   int riseFrom_ = -1;        // where the rise stood at this chunk's start, -1 when the chunk runs none
   CrossfadeHold cross_;      // holds the toggle's crossfade at its two sides' powers weighted by the fade
 };
