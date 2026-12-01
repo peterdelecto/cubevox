@@ -9,12 +9,12 @@ Adam's clip through the chain and measures the per-slot and per-block cycle coun
 Pass 1 pins every knob at its top and reads the counters after --seconds. Pass 2 hands the knobs back
 to the panel and sweeps SEMITONES (Pitch Shift's upper knob), SHIFT (Formant Shift's upper knob), Formant Shift MIX
 (its lower knob), the reverb MIX (the reverb slot's lower knob), both Echo knobs, both Input gate
-knobs and both Gate knobs (Threshold across the whole knob, then Decay), both Unison knobs (Rate, then
+knobs and both Feedback Tame knobs (Threshold across the whole knob, then Decay), both Unison knobs (Rate, then
 Depth), both Distortion knobs (TONE again with DRIVE pinned at 100 %, and TONE stepped inside a DRIVE
 glide, the costliest moving block), both Chatter knobs, both Lo-fi knobs, both Apraxia knobs (SENSITIVITY,
 RANGE), both Deepthroat knobs (GROWL, MIX) and, when Mob is placed, both Mob
 knobs from 0 % to 100 % of travel in steps of 10 %, 1 s each, reading the counters after each sweep.
-It then flips the toggle of every Echo, Input gate, Gate, Unison, Chatter, Apraxia and Deepthroat
+It then flips the toggle of every Echo, Input gate, Feedback Tame, Unison, Chatter, Apraxia and Deepthroat
 slot ten times, 0.3 s apart, so the engine starts from reset five times, and reads the counters again. The last step flips BYPASS
 and CLEANUP EQ the same way (bench ops bypass, cleanup_eq; each leaves the box as it found it) and reads the
 counters once more. The CLEANUP EQ flips force the stage off and back on from STRONG.
@@ -43,10 +43,10 @@ flips planned for each, with the time they take, and opens no port.
 Layouts, by name: default, mob (Mob in Unison's slot), chasm (the reverb slot runs Chasm),
 mob-chasm, pitch-shift-autotune-off (the default with Autotune's slot switched off by slot_off, the case
 Adam makes with the bypass toggle), formant-shift (Formant Shift in Pitch Shift's slot),
-formant-shift-autotune-off (Formant Shift with Autotune's slot switched off), chatter (Chatter in Gate's slot),
-lofi (Lo-fi in Gate's slot), apraxia (Apraxia in Pitch Shift's slot), deepthroat (Deepthroat in Distortion's slot)
+formant-shift-autotune-off (Formant Shift with Autotune's slot switched off), chatter (Chatter in Feedback Tame's slot),
+lofi (Lo-fi in Distortion's slot), apraxia (Apraxia in Pitch Shift's slot), deepthroat (Deepthroat in Distortion's slot)
 and costliest (the
-default with Apraxia, Mob, Deepthroat and Lo-fi swapped in, the dearest card of each SLOT row). The saved layout and CLEANUP EQ setting are read first and put back at the end,
+default with Apraxia, Mob and Deepthroat swapped in, the dearest card of each SLOT row). The saved layout and CLEANUP EQ setting are read first and put back at the end,
 together with slots_live,
 knobs_live, clip off and the reverb engine, even when the run fails.
 
@@ -199,19 +199,20 @@ def layout_table():
     if "autotune" not in base or "octave" not in base:
         raise StressError("the default layout has no Autotune or Pitch Shift slot for the pitch layouts to change")
     if "gate" not in base:
-        raise StressError("the default layout has no gate slot for the chatter and lofi layouts to replace")
+        raise StressError("the default layout has no gate slot for the chatter layout to replace")
     if "distortion" not in base:
-        raise StressError("the default layout has no distortion slot for the deepthroat layout to replace")
+        raise StressError("the default layout has no distortion slot for the deepthroat and lofi layouts to replace")
     mob = ["crowd" if c == "unison" else c for c in base]
     formant_shift = ["formant" if c == "octave" else c for c in base]
     chatter = ["bloom" if c == "gate" else c for c in base]
-    lofi = ["lofi" if c == "gate" else c for c in base]
+    lofi = ["lofi" if c == "distortion" else c for c in base]
     apraxia = ["formant_follow" if c == "octave" else c for c in base]
     deepthroat = ["growl" if c == "distortion" else c for c in base]
     # The pitch layouts with Autotune's slot switched off: its engine still runs for the tracker.
     autotune_off = (base.index("autotune"),)
-    # The costliest worst block the menu's SLOT rows can build: every swappable slot on its dearest card.
-    swaps = {"octave": "formant_follow", "unison": "crowd", "distortion": "growl", "gate": "lofi"}
+    # The costliest layout the menu's SLOT rows can build: every swappable slot on its dearest card. Slot 7's
+    # dearest is the default Feedback Tame, so it stays.
+    swaps = {"octave": "formant_follow", "unison": "crowd", "distortion": "growl"}
     costliest = [swaps.get(c, c) for c in base]
     return {"costliest": (costliest, False, ()), "default": (base, False, ()), "mob": (mob, False, ()),
             "chasm": (base, True, ()), "mob-chasm": (mob, True, ()),
@@ -425,7 +426,7 @@ def sweeps(slots):
             found.append(Sweep(i, 1, "Echo TIME"))
             found.append(Sweep(i, 2, "Echo AMOUNT"))
         if card in ("input_gate", "gate"):
-            name = "Input gate" if card == "input_gate" else "Gate"
+            name = "Input gate" if card == "input_gate" else "Feedback Tame"
             found.append(Sweep(i, 1, f"{name} Threshold"))
             found.append(Sweep(i, 2, f"{name} Decay"))
         if card == "unison":

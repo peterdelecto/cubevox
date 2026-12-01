@@ -113,8 +113,8 @@ constexpr Cost kTracker{4, 5, true};
 // without the tracker.
 constexpr Cost kMob{14, 17, true};  // 86.3k to 86.5k / 104.3k to 106.9k, stress run 2026-11-02 (v2.01.11)
 
-// The Formant Shift card and Apraxia, alternates for Pitch Shift in slot 3, and the Lo-fi and Chatter cards, alternates
-// for Gate in slot 7. Apraxia runs the Formant engine, so it pays the tracker as Formant Shift does. The row holds
+// The Formant Shift card and Apraxia, alternates for Pitch Shift in slot 3, the Lo-fi card, an alternate for
+// Distortion in slot 6, and the Chatter card, an alternate for Feedback Tame in slot 7. Apraxia runs the Formant engine, so it pays the tracker as Formant Shift does. The row holds
 // the voice, the base and the mix. Directly behind Autotune the card cuts from Autotune's input and runs one
 // voice (the corrected share), and a second while Autotune's crossfade moves the voice from one share to the
 // other; settled off it runs the one voice at ratio 1, and its base is a ring read. Formant Shift's row

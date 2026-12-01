@@ -1,5 +1,5 @@
 // cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant shift + pitch shift + mob +
-// unison + slapback + deepthroat + distortion + gate + lofi + chatter + reverb, then the back half of CLEANUP EQ
+// unison + slapback + deepthroat + distortion + lofi + gate + chatter + reverb, then the back half of CLEANUP EQ
 // and the output ceiling like the box, processed mono 48 kHz f32 WAV out.
 
 #include <cmath>
@@ -102,10 +102,10 @@ int usage() {
                "  deepthroat runs with --growl or --gdrive (the other one defaults to 0.5) where slot 6 sits, after slapback; it\n"
                "  cuts its voice from a ring of its own input, which is also its dry path, and reads Autotune's tracker\n"
                "  with --autotune and a tracker of its own without it\n"
-               "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where the gate sits\n"
+               "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where slot 6 sits, after distortion\n"
                "  at least one stage must run; order is eq front, ingate, autotune, formant shift, pitch shift, mob, unison, slapback,\n"
                "  deepthroat, distortion,\n"
-               "  gate, lofi, chatter, reverb, eq back\n"
+               "  lofi, gate, chatter, reverb, eq back\n"
                "  chatter, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
                "  word key is the input gate's open state, otherwise it listens to its own input; it cuts its slices from\n"
                "  its own input, which is also its dry path\n"
@@ -864,13 +864,13 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
         src = scratch[next];
         next ^= 1;
       }
-      if (rp.gateOn) {
-        gate.process(src, scratch[next], n, rp.gate);
+      if (rp.lofiOn) {
+        lofi.process(src, scratch[next], n, rp.lofi);
         src = scratch[next];
         next ^= 1;
       }
-      if (rp.lofiOn) {
-        lofi.process(src, scratch[next], n, rp.lofi);
+      if (rp.gateOn) {
+        gate.process(src, scratch[next], n, rp.gate);
         src = scratch[next];
         next ^= 1;
       }

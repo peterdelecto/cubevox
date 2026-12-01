@@ -78,12 +78,12 @@ class Box {
   // The menu's SLOT 3, 4, 6 and 8 rows. A layout the box would not load stays as it is.
   void swapPitchFormant();
   void swapUnisonMob();
-  void swapDistortionDeepthroat();
+  void cycleSlot6Card();
   void swapReverb();
 
   // The card switches under slots 3, 4, 6 and 7. Each applies its menu action until the slot holds
-  // `card` (Pitch Shift, Formant Shift or the Formant follower; Unison or Mob; Distortion or Deepthroat; Gate,
-  // Lofi or Chatter). When no step of the cycle reaches it, because the box would not load that
+  // `card` (Pitch Shift, Formant Shift or the Formant follower; Unison or Mob; Distortion, Deepthroat or Lofi;
+  // Gate or Chatter). When no step of the cycle reaches it, because the box would not load that
   // layout, the layout stays as it was.
   void pickSlot3Card(Card card);
   void pickSlot4Card(Card card);

@@ -1256,20 +1256,21 @@ void checkMobToggleOff() {
   check(rig->engines.mob.leadGain() == 1.0f, "mob: the engine ramped back to the lead alone before its slot stopped");
 }
 
-// Slot 3 is the third slot, index 2, where Formant Shift stands in for Pitch Shift. Slot 7 is the seventh, index 6,
-// where Lo-fi and Chatter stand in for Gate.
+// Slot 3 is the third slot, index 2, where Formant Shift stands in for Pitch Shift. Slot 6 is the sixth, index 5,
+// where Lo-fi stands in for Distortion. Slot 7 is the seventh, index 6, where Chatter stands in for Feedback Tame.
 constexpr int kSlot3 = 2;
+constexpr int kSlot6 = 5;
 constexpr int kSlot7 = 6;
 
 // 200 ms of the tone, as for the Mob card: the tracker finds its period in about 32 ms, the Formant
 // voice sounds 22 ms after that, and the Chatter card's first capture lands at 40 to 50 ms and loops by about 110 ms.
 constexpr int kCardRunBlocks = 150;
 
-// A layout with `c` in its slot, slot 3 for Formant Shift and the Formant follower and slot 7 for the others,
-// and every other slot empty.
+// A layout with `c` in its slot, slot 3 for Formant Shift and the Formant follower, slot 6 for Lo-fi and
+// slot 7 for the others, and every other slot empty.
 Layout soloLayout(Card c) {
   Layout layout = layoutOf({});
-  layout.card[c == Card::FormantShift || c == Card::FormantFollower ? kSlot3 : kSlot7] = c;
+  layout.card[c == Card::FormantShift || c == Card::FormantFollower ? kSlot3 : c == Card::Lofi ? kSlot6 : kSlot7] = c;
   return layout;
 }
 
@@ -1293,7 +1294,7 @@ Block soloEngine(Rig& rig, Card c, const ChainSnapshot& snap, const Block& in) {
   return out;
 }
 
-// Formant Shift and the Formant follower in slot 3 and Lo-fi and Chatter in slot 7 each run their engine, change
+// Formant Shift and the Formant follower in slot 3, Lo-fi in slot 6 and Chatter in slot 7 each run their engine, change
 // the tone, and pass the dry input bit for bit once their toggle has been off for the fade. A reset clears
 // the Lo-fi and Chatter engines.
 void checkAppendedCardsRun() {

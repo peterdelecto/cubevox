@@ -176,8 +176,7 @@ constexpr float kEncoderIndicatorIn = 0.45f;
 constexpr float kSegH = units(4);
 constexpr float kSegInset = 2.0f;
 
-// The slot 7 card switch is a grid of two rows in the column's foot, two cells over one. Each row is
-// a segment high.
+// The column's foot is two rows of one segment each. The slot 4 and slot 8 card switches use one row.
 constexpr int kGridRows = 2;
 constexpr float kGridH = kGridRows * kSegH;
 

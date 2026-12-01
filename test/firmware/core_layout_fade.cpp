@@ -278,7 +278,7 @@ void checkEnginesToReset() {
   check(enginesToReset(empty, empty) == 0 && enginesToReset(Layout{{}}, Layout{{}}) == 0, "reset: empty slots reset nothing");
 }
 
-// The slot 7 choices: Gate and the incoming card's engine reset, and no other. The Pitch Shift to Formant Shift swap in
+// The slot 6 and slot 7 choices: the card left and the incoming card's engine reset, and no other. The Pitch Shift to Formant Shift swap in
 // slot 3 resets both engines, and Formant Shift to Apraxia, which share the Formant engine, resets it once.
 void checkEnginesToResetAtSlot7() {
   const Layout base = defaultLayout();
@@ -286,7 +286,7 @@ void checkEnginesToResetAtSlot7() {
   Layout formantShift = base;
   formantShift.card[2] = Card::FormantShift;
   Layout lofi = base;
-  lofi.card[6] = Card::Lofi;
+  lofi.card[5] = Card::Lofi;
   Layout chatter = base;
   chatter.card[6] = Card::Chatter;
   Layout apraxia = base;
@@ -295,10 +295,10 @@ void checkEnginesToResetAtSlot7() {
         "reset: Pitch Shift to Formant Shift in slot 3 resets the Pitch Shift and Formant engines");
   check(enginesToReset(formantShift, apraxia) == bit(Engine::Formant),
         "reset: Formant Shift to Apraxia in slot 3 resets the Formant engine once, which both cards share");
-  check(enginesToReset(base, lofi) == (bit(Engine::Gate) | bit(Engine::Lofi)) &&
+  check(enginesToReset(base, lofi) == (bit(Engine::Distortion) | bit(Engine::Lofi)) &&
             enginesToReset(base, chatter) == (bit(Engine::Gate) | bit(Engine::Chatter)) &&
-            enginesToReset(lofi, chatter) == (bit(Engine::Lofi) | bit(Engine::Chatter)),
-        "reset: a slot 7 swap resets the engine it leaves and the engine it enters");
+            enginesToReset(chatter, base) == (bit(Engine::Gate) | bit(Engine::Chatter)),
+        "reset: a slot 6 or slot 7 swap resets the engine it leaves and the engine it enters");
 }
 
 // A cut drops to zero at once, holds silent long enough to clear every engine, then fades in.
