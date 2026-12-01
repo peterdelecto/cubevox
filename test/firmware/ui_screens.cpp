@@ -1111,7 +1111,8 @@ ScopeFrame sampleFrame(uint32_t seed) {
 // 8 and 56, so the interior is columns 6 to 19, rows 9 to 55. There are 16 segments, each 2 rows
 // tall at columns 6 to 19, with 1 row of gap above. Segment 1 is rows 54 and 55, segment 2 rows 51
 // and 52, up to segment 16 on rows 9 and 10. Columns 21 to 23 stay blank and the trace starts at
-// column 24. The walk moves the finished picture.
+// column 24. With `mark` set, columns 4 and 21 are lit over rows 21 to 34, the rows of segments 12
+// down to 8. The walk moves the finished picture.
 constexpr int kBoxLeft = 5;
 constexpr int kBoxRight = 20;
 constexpr int kBoxTop = 8;
@@ -1122,8 +1123,14 @@ constexpr int kBoxFootprint = 24;  // columns 0 to 23 belong to the meter and it
 int segmentBottomRow(int n) { return 55 - 3 * (n - 1); }
 int segmentTopRow(int n) { return segmentBottomRow(n) - 1; }
 
-Canvas meterFromDefinition(int segments, Walk walk) {
+Canvas meterFromDefinition(int segments, Walk walk, bool mark = true) {
   Canvas c;
+  if (mark) {
+    for (int y = 21; y <= 34; ++y) {
+      c.setPixel(4 + walk.x, y + walk.y, true);
+      c.setPixel(21 + walk.x, y + walk.y, true);
+    }
+  }
   for (int x = kBoxLeft; x <= kBoxRight; ++x) {
     c.setPixel(x + walk.x, kBoxTop + walk.y, true);
     c.setPixel(x + walk.x, kBoxBottom + walk.y, true);
@@ -1226,8 +1233,8 @@ void checkVoiceShape() {
 // The voice screen drawn pixel by pixel from its definition, as an independent check of the whole
 // frame. Column 24 + c lights rows 32 + lo to 32 + hi of its run, and the meter is its box and
 // `segments` lit segments. The walk moves the finished picture.
-Canvas voiceFromDefinition(const ScopeFrame& scope, int segments, Walk walk) {
-  Canvas c = meterFromDefinition(segments, walk);
+Canvas voiceFromDefinition(const ScopeFrame& scope, int segments, Walk walk, bool mark = true) {
+  Canvas c = meterFromDefinition(segments, walk, mark);
   for (int x = 24; x <= 126; ++x) {
     const ScopeRun& run = scope.column[static_cast<size_t>(x - 24)];
     for (int y = 32 + run.lo; y <= 32 + run.hi; ++y) c.setPixel(x + walk.x, y + walk.y, true);
@@ -1321,6 +1328,42 @@ void checkMeterSegments() {
   check(rising, "meter: a louder level never lights fewer segments and adds one at a time");
 }
 
+// The range mark is columns 4 and 21 over rows 21 to 34 (segments 12 down to 8), steady at every
+// level and shifted by the walk. Every other pixel equals the screen drawn from its pieces without
+// the mark: the box, the segments, the clip mark and the trace.
+void checkMeterRange() {
+  const ScopeFrame f = sampleFrame(10);
+  const int levels[] = {0, 7, 10, 16};
+  bool markLit = true;
+  bool restSame = true;
+  for (const bool clip : {false, true}) {
+    for (const int segments : levels) {
+      for (uint32_t step = 0; step < 9; ++step) {
+        const Walk w = walkAt(step);
+        Canvas got;
+        renderVoice(got, f, segments, clip, w);
+        Canvas want = voiceFromDefinition(f, segments, w, false);
+        if (clip) {
+          for (int y = 4; y <= 6; ++y) {
+            for (int x = 6; x <= 19; ++x) want.setPixel(x + w.x, y + w.y, true);
+          }
+        }
+        for (int y = 21; y <= 34; ++y) {
+          for (const int x : {4, 21}) markLit = markLit && lit(got, x + w.x, y + w.y);
+        }
+        for (int y = 0; y < kCanvasHeight; ++y) {
+          for (int x = 0; x < kCanvasWidth; ++x) {
+            const bool inMark = (x == 4 + w.x || x == 21 + w.x) && y >= 21 + w.y && y <= 34 + w.y;
+            if (!inMark) restSame = restSame && lit(got, x, y) == lit(want, x, y);
+          }
+        }
+      }
+    }
+  }
+  check(markLit, "range mark: columns 4 and 21 over rows 21 to 34 are lit at 0, 7, 10 and 16 segments, with and without the clip mark, at every walk shift");
+  check(restSame, "range mark: every pixel outside the mark equals the screen drawn without it");
+}
+
 // The box outline stands exactly on columns 5 and 20 and rows 8 and 56, in silence and at every
 // level. Its interior is columns 6 to 19, rows 9 to 55. Columns 0 to 4 and 21 to 23 stay blank, and
 // nothing of the meter lies outside the box.
@@ -1344,20 +1387,22 @@ void checkMeterBox() {
 
   bool outside = true;
   for (int y = 0; y < kCanvasHeight; ++y) {
-    for (int x = 0; x < kMeterBoxLeftX; ++x) outside = outside && !lit(empty, x, y);
-    for (int x = kMeterBoxRightX + 1; x < kScopeLeftX; ++x) outside = outside && !lit(empty, x, y);
+    const bool inRange = y >= kMeterRangeTopY && y <= kMeterRangeBottomY;
+    for (int x = 0; x < kMeterRangeLeftX; ++x) outside = outside && !lit(empty, x, y);
+    for (int x = kMeterRangeRightX + 1; x < kScopeLeftX; ++x) outside = outside && !lit(empty, x, y);
+    if (!inRange) outside = outside && !lit(empty, kMeterRangeLeftX, y) && !lit(empty, kMeterRangeRightX, y);
     if (y < kMeterBoxTopY || y > kMeterBoxBottomY) {
       for (int x = kMeterBoxLeftX; x <= kMeterBoxRightX; ++x) outside = outside && !lit(empty, x, y);
     }
   }
-  check(outside, "meter: nothing lies in columns 0 to 4, in columns 21 to 23, or above row 8 and below row 56");
+  check(outside, "meter: nothing lies in columns 0 to 3, in columns 22 and 23, above row 8 or below row 56, or in columns 4 and 21 outside rows 21 to 34");
 
   int boxPixels = 0;
   for (int y = 0; y < kCanvasHeight; ++y) {
     for (int x = 0; x < kBoxFootprint; ++x) boxPixels += lit(empty, x, y) ? 1 : 0;
   }
-  check(boxPixels == 2 * (kMeterBoxRightX - kMeterBoxLeftX + 1) + 2 * kMeterRows,
-        "meter: the box is 2 x 16 px of top and bottom and 2 x 47 px of sides, 126 px in all");
+  check(boxPixels == 2 * (kMeterBoxRightX - kMeterBoxLeftX + 1) + 2 * kMeterRows + 2 * 14,
+        "meter: the box is 2 x 16 px of top and bottom and 2 x 47 px of sides, and the range mark is 2 x 14 px, 154 px in all");
 
   Canvas full;
   renderVoice(full, ScopeFrame(), 16, false, Walk{0, 0});
@@ -1373,11 +1418,11 @@ void checkMeterBox() {
   bool gap = true;
   for (int y = 0; y < kCanvasHeight; ++y) {
     for (int x : {0, 127}) gap = gap && !lit(both, x, y);
-    for (int x = kMeterBoxRightX + 1; x < kScopeLeftX; ++x) gap = gap && !lit(both, x, y);
+    for (int x = kMeterRangeRightX + 1; x < kScopeLeftX; ++x) gap = gap && !lit(both, x, y);
   }
   check(gap && lit(both, kScopeLeftX + 1, 32) && lit(both, kMeterBoxRightX, 32) && lit(both, kMeterBoxRightX - 1, 31) &&
             lit(both, kScopeRightX, 32),
-        "meter: columns 21 to 23 stay blank between a full meter and a full trace, and column 127 stays blank after it");
+        "meter: columns 22 and 23 stay blank between a full meter and a full trace, and column 127 stays blank after it");
 }
 
 // Segment n stands on rows 54 and 55 for n = 1, and each next segment 3 rows higher, so the 16th is
@@ -1937,6 +1982,7 @@ void checkScreens() {
   checkClipMark();
   checkMeterSegments();
   checkMeterBox();
+  checkMeterRange();
   checkMeterSegmentRows();
   checkMeterWalks();
   checkMeterAbsentOffVoice();

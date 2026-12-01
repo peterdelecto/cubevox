@@ -39,8 +39,9 @@ static_assert(kScopeRightX - kScopeLeftX + 1 == kScopeColumns, "one column run t
 // thermometer without the bulb. The box stands on the voice screen in silence too. Its sides are
 // columns kMeterBoxLeftX and kMeterBoxRightX and its top and bottom are rows kMeterBoxTopY and
 // kMeterBoxBottomY. The interior is columns 6 to 19, rows 9 to 55. Each segment is 2 rows tall with
-// 1 row of gap above it, and the lowest one sits on the interior's last row. Columns 21 to 23,
-// between the box and the trace, stay blank.
+// 1 row of gap above it, and the lowest one sits on the interior's last row. A steady range mark
+// thickens the box's side walls outward to 2 px over segments 8 to 12 (rows 21 to 34), in columns 4
+// and 21. Columns 22 and 23, between the mark and the trace, stay blank.
 constexpr int kMeterBoxLeftX = 5;
 constexpr int kMeterBoxRightX = 20;
 constexpr int kMeterBoxTopY = 8;
@@ -54,6 +55,22 @@ constexpr int kMeterSegmentRows = 2;
 constexpr int kMeterSegmentGap = 1;
 static_assert(kMeterRows == kMeterSegments * kMeterSegmentRows + (kMeterSegments - 1) * kMeterSegmentGap,
               "the segments and their gaps fill the box exactly");
+
+// Segments count from 1 at the bottom. The top row of segment n.
+constexpr int meterSegmentTopY(int n) {
+  return kMeterTopY + kMeterRows - n * kMeterSegmentRows - (n - 1) * kMeterSegmentGap;
+}
+
+constexpr int kMeterRangeLow = 8;
+constexpr int kMeterRangeHigh = 12;
+constexpr int kMeterRangeTopY = meterSegmentTopY(kMeterRangeHigh);
+constexpr int kMeterRangeBottomY = meterSegmentTopY(kMeterRangeLow) + kMeterSegmentRows - 1;
+constexpr int kMeterRangeLeftX = kMeterBoxLeftX - 1;
+constexpr int kMeterRangeRightX = kMeterBoxRightX + 1;
+static_assert(kMeterRangeTopY == 21 && kMeterRangeBottomY == 34, "the range mark covers rows 21 to 34");
+static_assert(kMeterRangeLeftX == 4 && kMeterRangeRightX == 21, "the range mark stands in columns 4 and 21");
+static_assert(kScopeLeftX - kMeterRangeRightX - 1 == 2, "two blank columns lie between the range mark and the trace");
+static_assert(kMeterRangeLeftX - 1 >= kScreenPad, "the range mark stays inside the screen pad when the walk shifts it 1 px left");
 static_assert(kScopeLeftX - kMeterBoxRightX - 1 == 3, "three blank columns lie between the box and the trace");
 static_assert(kMeterWidth == 14, "the interior is 14 columns wide");
 
@@ -90,8 +107,9 @@ int meterSegments(float level);
 
 // The voice screen. Each column of `scope` lights the rows of its run about the horizon, shifted by
 // `walk`; a frame of zeros is the horizon line alone. The meter box stands at the left edge with
-// `segments` segments lit, held to 0..kMeterSegments. The clip mark shows when `clip` is set. The
-// box, the segments, the clip mark and the trace walk together.
+// `segments` segments lit, held to 0..kMeterSegments, and its range mark steady beside it. The clip
+// mark shows when `clip` is set. The box, the range mark, the segments, the clip mark and the trace
+// walk together.
 void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool clip, Walk walk);
 
 // What the readout needs, taken from the card table and the gui.

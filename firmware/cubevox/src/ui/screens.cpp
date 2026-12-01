@@ -133,12 +133,18 @@ void drawMeterBox(Canvas& canvas, Walk walk) {
   canvas.fillRect(left + width - 1, top, 1, height, true);
 }
 
+// The range mark, one column outside each side wall of the box over segments kMeterRangeLow to
+// kMeterRangeHigh, shifted by the walk. It lights at every level.
+void drawMeterRange(Canvas& canvas, Walk walk) {
+  const int rows = kMeterRangeBottomY - kMeterRangeTopY + 1;
+  canvas.fillRect(kMeterRangeLeftX + walk.x, kMeterRangeTopY + walk.y, 1, rows, true);
+  canvas.fillRect(kMeterRangeRightX + walk.x, kMeterRangeTopY + walk.y, 1, rows, true);
+}
+
 // The lowest `lit` segments, each kMeterSegmentRows tall with kMeterSegmentGap rows between them.
 void drawMeterSegments(Canvas& canvas, int lit, Walk walk) {
-  const int bottom = kMeterTopY + kMeterRows;
   for (int i = 0; i < lit; ++i) {
-    const int top = bottom - (i + 1) * kMeterSegmentRows - i * kMeterSegmentGap;
-    canvas.fillRect(kMeterX + walk.x, top + walk.y, kMeterWidth, kMeterSegmentRows, true);
+    canvas.fillRect(kMeterX + walk.x, meterSegmentTopY(i + 1) + walk.y, kMeterWidth, kMeterSegmentRows, true);
   }
 }
 
@@ -169,6 +175,7 @@ void renderVoice(Canvas& canvas, const ScopeFrame& scope, int segments, bool cli
   canvas.clear();
   if (clip) canvas.fillRect(kMeterX + walk.x, kClipMarkTopY + walk.y, kMeterWidth, kClipMarkRows, true);
   drawMeterBox(canvas, walk);
+  drawMeterRange(canvas, walk);
   drawMeterSegments(canvas, segments < kMeterSegments ? segments : kMeterSegments, walk);
   const int centre = kScopeHorizonY + walk.y;
   for (int c = 0; c < kScopeColumns; ++c) {
