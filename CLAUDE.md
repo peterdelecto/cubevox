@@ -29,7 +29,9 @@ at a time in a Mac emulator that plays a loaded loop through the effect while th
   every MIX. Trimming at MIX 50 % instead pushed the wet +8 dB and clipped at full mix
   (owner 2026-10-02). Cards that add their wet on top of the dry (Echo, Chatter,
   Unison) never lower the dry: their trim sits on the wet alone, so Adam's voice stays
-  at unity at every AMOUNT (owner 2026-11-01).
+  at unity at every AMOUNT (owner 2026-11-01). Distortion's TONE holds the card's loudness, not
+  its RMS: a table by TONE and DRIVE keeps the band loudness of Adam's clips within 0.5 dB of
+  TONE 50 %, because RMS hides a treble cut (owner 2026-12-01, `2026-10-01-distortion-design.md`).
 - Version (owner 2026-10-02): the face shows `VERSION.txt` bottom left (started v0.01.00).
   Every change that rebuilds the app bumps it first with `tools/bump_version.sh`, in the
   same commit. Not named `VERSION`: the Mac's case-insensitive disk lets `<version>` find it.

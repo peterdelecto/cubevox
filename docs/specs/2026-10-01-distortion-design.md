@@ -242,6 +242,47 @@ Owner 2026-11-02, after the efficiency and correctness audits
     5). Brightness unchanged: at the default the top sits 0.5 to 3 dB under the dry voice and TONE
     full up puts it 2 to 4 dB over, and the open ear item is closed.
 
+## TONE holds loudness (owner 2026-12-01, v2.02.24)
+
+Owner: "the low pass filter brings the volume down a lot, which limits its usefulness since there is
+no makeup gain knob".
+
+1. Cause. The level gain followed DRIVE alone and was fitted at TONE 50 %. The TONE shelf, up to
+   12 dB of cut above 1 kHz, came after it with no level term.
+2. The measure. Plain RMS and other energy sums hide the loss, because the lows rule them: from
+   TONE 50 % to 0 at DRIVE 50 %, RMS fell 0.5 dB on clip 2 while the loudness fell about 4 dB. The
+   card's level against TONE is held in band loudness: frames of 4096 samples (Hann, hop 2048, frames
+   above -60 dBFS RMS), the power in each of 24 critical bands raised to 0.23 and summed, the mean
+   over the frames, and two signals compared as the broadband gain that would make them equal
+   (`testutil::bandLoudness`, `loudnessDb` in `test/signal_util.h`).
+3. The fix. `DistortionTuning::toneMakeupDb` is a table in dB by DRIVE (10, 25, 50, 75, 100 %) and
+   TONE (0, 12.5 ... 100 %), interpolated in dB. The engine multiplies it into the output gain the
+   chunk already applies (`levelGainAt`), once per chunk and only when TONE or DRIVE has moved, so the
+   settled loop costs what it did. The 50 % column is 0, and the output at TONE 50 % is bit-identical
+   to v2.02.23 at every DRIVE.
+
+   | DRIVE | TONE 0 | 12.5 | 25 | 37.5 | 50 | 62.5 | 75 | 87.5 | 100 % |
+   |---|---|---|---|---|---|---|---|---|---|
+   | 10 % | +4.00 | +3.00 | +2.05 | +1.05 | 0 | -0.55 | -1.15 | -1.75 | -2.40 |
+   | 25 % | +4.00 | +3.00 | +2.05 | +1.05 | 0 | -0.55 | -1.15 | -1.75 | -2.40 |
+   | 50 % | +4.10 | +3.15 | +2.10 | +1.10 | 0 | -0.55 | -1.15 | -1.80 | -2.40 |
+   | 75 % | +4.35 | +3.35 | +2.40 | +1.25 | 0 | -0.65 | -1.30 | -1.90 | -2.55 |
+   | 100 % | +4.65 | +3.55 | +2.40 | +1.25 | 0 | -0.65 | -1.35 | -2.00 | -2.75 |
+
+4. Result on Adam's three clips. Band loudness against TONE 50 % ran -3.9 to -4.4 dB at TONE 0 and
+   +2.4 to +2.6 dB at TONE 100 % before, and stays within 0.02 dB after, at every DRIVE from 10 % to
+   100 %. Plain RMS over the input at DRIVE 50 % is now +3.9 dB at TONE 0 and -1.8 dB at TONE 100 %.
+   The level rule's rows run at TONE 50 % and are unchanged.
+5. Headroom. At TONE 0 the highest output peak on the clips is -4.3 dBFS (DRIVE 25 %, clip 1), 2.3 dB
+   under the soft ceiling's knee. No sample reaches the knee at DRIVE 25, 50 or 100 %.
+6. Other material. The table is fitted on the voice. A drum pattern still loses 1 to 2 dB of band
+   loudness at TONE 0 (5.5 dB before) and gains about 1 dB at TONE 100 %.
+7. Tests. `level_test`: `loudnessPin` pins the measure, and `distortionToneRows` holds 0.5 dB at nine
+   TONEs and five DRIVEs. `knob_step_test`: TONE 0 to 100 % and back at DRIVE 30 % and 100 %.
+   `distortion_test`: DRIVE 0 is a bit-exact copy at TONE 0 and 100 %. Render keys
+   `distToneMakeup<drive 0..4>_<tone 0..8>`.
+8. Owed: the owner's ear on TONE across its travel.
+
 ## Done when
 
 `ctest` passes all stages; face shows DISTORTION under SLAPBACK; owner listens with
