@@ -18,7 +18,10 @@ at a time in a Mac emulator that plays a loaded loop through the effect while th
   would give, cut once instead of twice (owner 2026-11-05, `docs/specs/2026-11-05-grain-group-design.md`).
   Formant Shift's dry share is Autotune's output, never the raw input, and a card between them ends the
   sharing. `pitch_split_test` ("pair matches the cards apart") and `checkGrainPairRule` in
-  `core_chain_run` hold the pair to this.
+  `core_chain_run` hold the pair to this. On drums the pair may sit up to 1.3 dB from the two cards apart in
+  its third-octave envelope, against 1 dB on voice and noise, so that Formant Shift and Apraxia keep working
+  there behind a running Autotune; each reads a different tracker through a kick (owner 2026-12-01,
+  `docs/specs/2026-12-01-stand-in-pitch-design.md`). `pitch_split_test` holds the drum rows to that.
 - Level rule (owner 2026-10-01): every stage engaged at its default setting outputs
   near unity, 0 to +0.5 dB RMS over its input on program material. The trim that
   gets a stage there lives in its tuning (wetDb / trimDb); the panel knobs never

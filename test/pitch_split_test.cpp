@@ -386,10 +386,12 @@ bool testPairMatchesCardsApart() {
 // on the stand-in pitch, and the pair's third-octave envelope sits within the 1 dB the clips are held to, at
 // SHIFT (Apraxia: RANGE) -7, 0 and +4. A drum pattern gives the trackers a period now and then from the kicks,
 // and the two cards hold different ones through the kicks' clamped frames (Autotune's input against its
-// output), so its rows are logged, not held: 0.34 to 1.26 dB.
+// output), so its rows are held to 1.3 dB (owner 2026-12-01) and read 0.34 to 1.26 dB.
 bool testPairOnUnpitched() {
   const Signal inputs[] = {testutil::noise(static_cast<size_t>(3 * cv::kSampleRate), 0.3f), drums::pattern(3.0)};
   bool ok = true;
+  constexpr double kNoiseGapDb = 1.0;
+  constexpr double kDrumGapDb = 1.3;
   for (bool apraxia : {false, true}) {
     for (int input = 0; input < 2; ++input) {
       for (int st : {0, -7, 4}) {
@@ -398,11 +400,7 @@ bool testPairOnUnpitched() {
         char name[120];
         std::snprintf(name, sizeof name, "%s pair, %s, %s %+d: same throat as the cards apart (envelope gap dB)",
                       apraxia ? "Apraxia" : "Formant Shift", input == 0 ? "noise" : "drums", apraxia ? "RANGE" : "SHIFT", st);
-        if (input == 1) {
-          std::printf("NOTE %s  %.2f\n", name, gap);
-          continue;
-        }
-        ok &= report(name, gap <= 1.0, gap);
+        ok &= report(name, gap <= (input == 1 ? kDrumGapDb : kNoiseGapDb), gap);
       }
     }
   }
