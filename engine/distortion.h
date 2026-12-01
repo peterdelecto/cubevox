@@ -30,6 +30,11 @@
 
 namespace cv {
 
+// The level table's TONE points (0, 12.5 ... 100 %) and DRIVE points.
+constexpr size_t kDistortionMakeupTones = 9;
+constexpr size_t kDistortionMakeupDrives = 5;
+constexpr std::array<float, kDistortionMakeupDrives> kDistortionMakeupDriveAt = {0.10f, 0.25f, 0.50f, 0.75f, 1.00f};
+
 struct DistortionTuning {
   float inputHpHz = 90.0f;        // input cap
   // stage 1 shaping, before its saturator
@@ -62,6 +67,17 @@ struct DistortionTuning {
   float bassPeakDb = 2.0f;
   float bassPeakQ = 1.0f;
   float trimDb = 2.87f;           // on top of the makeup law; level rule
+  // Level change that holds the card's loudness as TONE moves, in dB. One row per DRIVE point
+  // (kDistortionMakeupDriveAt), each at TONE 0, 12.5 ... 100 %. The 50 % column is 0, so noon keeps the
+  // level the makeup law and trimDb set. Between points the table is interpolated in dB, and DRIVE outside
+  // the first and last point takes that row.
+  std::array<std::array<float, kDistortionMakeupTones>, kDistortionMakeupDrives> toneMakeupDb = {{
+      {{4.00f, 3.00f, 2.05f, 1.05f, 0.0f, -0.55f, -1.15f, -1.75f, -2.40f}},
+      {{4.00f, 3.00f, 2.05f, 1.05f, 0.0f, -0.55f, -1.15f, -1.75f, -2.40f}},
+      {{4.10f, 3.15f, 2.10f, 1.10f, 0.0f, -0.55f, -1.15f, -1.80f, -2.40f}},
+      {{4.35f, 3.35f, 2.40f, 1.25f, 0.0f, -0.65f, -1.30f, -1.90f, -2.55f}},
+      {{4.65f, 3.55f, 2.40f, 1.25f, 0.0f, -0.65f, -1.35f, -2.00f, -2.75f}},
+  }};
   float fadeDrive = 0.05f;        // dry-to-chain crossfade span from DRIVE 0
 };
 
@@ -177,6 +193,10 @@ class Distortion {
   // makeup(g) = a*g / sqrt(1 + (a*g / s)^2): follows the linear stage gain (a = 0.06) and flattens at
   // the saturated level (s = 12.53). With trimDb it is fitted to Adam's three clips, so their mean level
   // holds within 0.35 dB of 0.25 dB over the input from DRIVE 10 % to 100 % at TONE 50 %.
+  // The TONE shelf cuts the many bands above 1 kHz, which the ear sums band by band. toneMakeupDb scales
+  // the output by a gain that follows TONE and DRIVE, so the band loudness of Adam's clips (24 critical
+  // bands, each power to the 0.23, summed) stays within 0.5 dB of its TONE 50 % value at every TONE and
+  // every DRIVE from 10 % to 100 %. level_test holds it.
   static float makeup(float gain) {
     const float lin = kMakeupLinear * gain;
     const float r = lin / kMakeupSat;
@@ -198,6 +218,28 @@ class Distortion {
   static float toneDb(const DistortionTuning& t, float tone) {
     return tone < 0.5f ? boundDb(t.toneMinDb) * (1.0f - 2.0f * tone)
                        : boundDb(t.toneMaxDb) * (2.0f * tone - 1.0f);
+  }
+
+  // The level gain at TONE `tone` and DRIVE `drive`: the table interpolated in dB, 1 at TONE 50 %.
+  float levelGainAt(float tone, float drive) const {
+    constexpr float kLast = static_cast<float>(kDistortionMakeupTones - 1);
+    const float pos = smooth::clamp01(tone) * kLast;
+    const float cell = fminf(floorf(pos), kLast - 1.0f);
+    const size_t i = static_cast<size_t>(cell);
+    const float tf = pos - cell;
+    const auto& at = kDistortionMakeupDriveAt;
+    const float d = clampf(drive, at.front(), at.back());
+    size_t j = 0;
+    while (j + 2 < kDistortionMakeupDrives && d >= at[j + 1]) ++j;
+    const float df = (d - at[j]) / (at[j + 1] - at[j]);
+    float row[2];
+    for (size_t r = 0; r < 2; ++r) {
+      const auto& t = applied_.toneMakeupDb[j + r];
+      const float lo = boundDb(t[i]), hi = boundDb(t[i + 1]);
+      row[r] = lo + (hi - lo) * tf;
+    }
+    const float db = row[0] + (row[1] - row[0]) * df;
+    return db == 0.0f ? 1.0f : dbToGainFast(db);
   }
 
   // Recomputes everything that depends on tuning alone.
@@ -227,6 +269,7 @@ class Distortion {
     applied_ = t;
     tuningValid_ = true;
     shelfTone_ = -1.0f;
+    levelTone_ = -1.0f;
     gainDrive_ = -1.0f;
   }
 
@@ -424,11 +467,13 @@ class Distortion {
   enum Mix { kWetOnly, kRiseToWet, kFollowDrive };
 
   // What one chunk takes from the knobs: the stage gains and the treble cut at its start (a, sa) and
-  // end (b, sb), 1 / n, the DRIVE and TONE it ends on, and how they move.
+  // end (b, sb), the output scale at its start and end (ka, kb: the makeup times the TONE level gain),
+  // 1 / n, the DRIVE and TONE it ends on, and how they move.
   struct Chunk {
     int n;
     float inv;
     Gains a, b;
+    float ka, kb, levelEnd;
     Biquad sa, sb;
     float driveEnd, toneEnd;
     bool driveMoves, toneMoves;
@@ -442,8 +487,6 @@ class Distortion {
   void stage3Moving(const float* CV_RESTRICT in, float* CV_RESTRICT out, const Chunk& c) {
     Biquad trebleCut = chain_.trebleCut, bassPeak = chain_.bassPeak;
     OnePole dc = chain_.dc;
-    const Gains& a = c.a;
-    const Gains& b = c.b;
     const Biquad& sa = c.sa;
     const Biquad& sb = c.sb;
     trebleCut.setCoefsFrom(sa);
@@ -459,7 +502,7 @@ class Distortion {
         trebleCut.a1 = sa.a1 + (sb.a1 - sa.a1) * fi;
         trebleCut.a2 = sa.a2 + (sb.a2 - sa.a2) * fi;
       }
-      const float wet = dc.hp(bassPeak.run(trebleCut.run(y[i]))) * (a.k + (b.k - a.k) * fi);
+      const float wet = dc.hp(bassPeak.run(trebleCut.run(y[i]))) * (c.ka + (c.kb - c.ka) * fi);
       if constexpr (kMix == kFollowDrive) {
         const float x = fminf(driveLine[i] * invFadeSpan_, 1.0f);
         const float goal = x * x * (3.0f - 2.0f * x);
@@ -492,7 +535,7 @@ class Distortion {
   // Everything settled takes the constant path; any other chunk takes the variant its TONE and mix call for.
   void stage3(const float* CV_RESTRICT in, float* CV_RESTRICT out, const Chunk& c) {
     if (!c.driveMoves && !c.toneMoves && c.mix == kWetOnly) {
-      stage3Settled(out, c.n, c.a.k, c.sa);
+      stage3Settled(out, c.n, c.ka, c.sa);
     } else if (c.toneMoves) {
       stage3Mixed<true>(in, out, c);
     } else {
@@ -537,6 +580,14 @@ class Distortion {
     c.b = c.driveMoves ? gainsAt(c.driveEnd) : c.a;
     c.sa = shelf_;
     c.sb = c.toneMoves ? shelfAt(c.toneEnd) : c.sa;
+    if (levelTone_ != tone_ || levelDrive_ != drive_) {
+      levelGain_ = levelGainAt(tone_, drive_);
+      levelTone_ = tone_;
+      levelDrive_ = drive_;
+    }
+    c.levelEnd = c.toneMoves || c.driveMoves ? levelGainAt(c.toneEnd, c.driveEnd) : levelGain_;
+    c.ka = c.a.k * levelGain_;
+    c.kb = c.b.k * c.levelEnd;
     return c;
   }
 
@@ -559,6 +610,9 @@ class Distortion {
     drive_ = c.driveEnd;
     tone_ = c.toneEnd;
     shelf_ = c.sb;
+    levelGain_ = c.levelEnd;
+    levelTone_ = c.toneEnd;
+    levelDrive_ = c.driveEnd;
     shelfTone_ = c.toneEnd;
     gainCache_ = c.b;
     gainDrive_ = c.driveEnd;
@@ -583,6 +637,8 @@ class Distortion {
   bool tuningValid_ = false;
   Biquad shelf_;  // the treble cut at TONE shelfTone_
   float shelfTone_ = -1.0f;
+  float levelGain_ = 1.0f;  // the level gain at TONE levelTone_ and DRIVE levelDrive_
+  float levelTone_ = -1.0f, levelDrive_ = -1.0f;
   Rail rail_{{0.0f, 1.0f, 1.0f, 1.0f}, {0.0f, 1.0f, 1.0f, 1.0f}};
   Gains gainCache_{1.0f, 1.0f, 1.0f};
   float gainDrive_ = -1.0f;  // the DRIVE gainCache_ was computed at
