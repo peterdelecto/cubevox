@@ -445,8 +445,8 @@ void checkMobVoices() {
   check(top.mob.voicesStep == cv::kVoicesMob, "mob: a VOICES reading past the top lands on MOB");
 }
 
-// Formant Shift and the Formant follower, alternates for Pitch Shift in slot 3, and Lo-fi and Chatter, alternates for
-// Gate in slot 7. They sit after the Mob card in the table, so every earlier id keeps its meaning in a
+// Formant Shift and the Formant follower, alternates for Pitch Shift in slot 3, Lo-fi, an alternate for Distortion in
+// slot 6, and Chatter, an alternate for Feedback Tame in slot 7. They sit after the Mob card in the table, so every earlier id keeps its meaning in a
 // saved layout. Each row is the estimate in costs.h until the stress run replaces it.
 void checkAppendedCards() {
   check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Mob) == 10 && static_cast<int>(Card::FormantShift) == 11 &&

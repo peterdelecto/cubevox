@@ -31,15 +31,16 @@ int unisonMobSlot(const Layout& layout);
 // -1 when none is. The menu's slot 3 row cycles the card in it.
 int pitchFormantSlot(const Layout& layout);
 
-// The slot that holds Distortion or Deepthroat, the first one when several are placed; -1 when none is.
-int distortionDeepthroatSlot(const Layout& layout);
+// The slot that holds Distortion, Deepthroat or Lo-fi, the first one when several are placed; -1 when none is.
+// The menu's slot 6 row cycles the card in it.
+int slot6CardSlot(const Layout& layout);
 
-// The slot that holds Gate, Lo-fi or Chatter, the first one when several are placed; -1 when none is.
+// The slot that holds Feedback Tame or Chatter, the first one when several are placed; -1 when none is.
 // The menu's slot 7 row cycles the card in it.
 int slot7CardSlot(const Layout& layout);
 
 // The five slots whose card the menu swaps (slots 3, 4, 6, 7 and 8, in slot order).
-enum class SwapSlot : uint8_t { PitchFormant, UnisonMob, DistortionDeepthroat, Slot7, Reverb, Count };
+enum class SwapSlot : uint8_t { PitchFormant, UnisonMob, Slot6, Slot7, Reverb, Count };
 
 // The cards a swappable slot can hold, in the menu's cycle order, and the menu's word for each. The
 // first card is the default: a layout holding none of them reads and cycles as the first.
@@ -100,8 +101,15 @@ void layoutReason(const LayoutCheck& check, char* buf, size_t size);
 // What recoverLayout did to a layout that came from storage.
 struct Recovery {
   bool replaced = false;  // the layout failed layoutValid and now holds the default layout
+  bool repaired = false;  // resolveGroupClashes changed the layout, which layoutValid accepts
   LayoutCheck why;        // the failed check, ok when nothing was replaced
 };
 
-// Keeps `layout` when layoutValid accepts it, otherwise replaces the whole layout with the default.
+// Gives each slot after the first one that holds a card of a menu group (the five SwapSlot groups) the
+// first card of a menu group that no slot holds, or Empty when every group is held. Returns true when
+// it changed a slot. The menu cannot build such a layout, but a layout stored by older firmware can be one.
+bool resolveGroupClashes(Layout& layout);
+
+// Keeps `layout` when layoutValid accepts it, after resolveGroupClashes has run on it. Replaces the
+// whole layout with the default when layoutValid rejects the stored or the repaired layout.
 Recovery recoverLayout(Layout& layout);

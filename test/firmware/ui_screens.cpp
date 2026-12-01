@@ -1761,7 +1761,8 @@ void checkReadoutTitleBar() {
   check(spans, "title bar: every readout lights columns 0 to 127 of rows 0 and 13 and the side columns of rows 0 to 13, with rows 14 and 15 blank");
   check(exact, "title bar: every readout holds its slot, a space and the card in capitals in black 7X12, top at row 1");
   check(centred, "title bar: the title is centred, its left and right margins within 1 px");
-  check(widestTitle == "8 SPRING REVERB" && widest == 108, "title bar: the longest title of the default layout is 8 SPRING REVERB, 108 px wide");
+  check(widestTitle == "7 FEEDBACK TAME" && widest == 108,
+        "title bar: the longest title of the default layout is 7 FEEDBACK TAME, 108 px wide, as wide as 8 SPRING REVERB");
   check(margins, "title bar: every title of the default layout keeps at least 1 px of bar on both sides");
   check(toggleSame, "title bar: a toggle readout, ON or OFF, carries the same bar and title as the knob readout of its slot");
 
@@ -1865,6 +1866,18 @@ void checkOverloadText() {
   Layout mob = defaultLayout();
   mob.card[3] = Card::Mob;
   check(overloadOf(mob, slotBit(3)) == "OVERLOAD: MOB", "overload: Mob reads MOB");
+  check(overloadOf(layout, slotBit(6)) == "OVERLOAD: FDBK TAME", "overload: Feedback Tame reads by the menu's word, FDBK TAME");
+
+  // The row holds kDisplayCols characters, so a longer word would lose its end.
+  bool whole = true;
+  for (int c = 1; c < kCardCount; ++c) {
+    Layout one = defaultLayout();
+    one.card[1] = static_cast<Card>(c);
+    char word[24];
+    cardWord(static_cast<Card>(c), word, sizeof(word));
+    whole = whole && overloadOf(one, slotBit(1)) == std::string("OVERLOAD: ") + word;
+  }
+  check(whole, "overload: every card's word fits the row uncut");
 }
 
 // Text row 0 in 5x7 with 1 px of padding, moved by the walk. It sits clear of the meter box and the

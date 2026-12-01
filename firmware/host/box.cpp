@@ -105,7 +105,7 @@ void Box::swapPitchFormant() { applyAction(UiAction::SwapPitchFormant); }
 
 void Box::swapUnisonMob() { applyAction(UiAction::SwapUnisonMob); }
 
-void Box::swapDistortionDeepthroat() { applyAction(UiAction::SwapDistortionDeepthroat); }
+void Box::cycleSlot6Card() { applyAction(UiAction::CycleSlot6Card); }
 
 void Box::swapReverb() { applyAction(UiAction::SwapReverb); }
 
@@ -113,7 +113,7 @@ void Box::pickSlot3Card(Card card) { pickCycledCard(card, UiAction::SwapPitchFor
 
 void Box::pickSlot4Card(Card card) { pickCycledCard(card, UiAction::SwapUnisonMob, unisonMobSlot); }
 
-void Box::pickSlot6Card(Card card) { pickCycledCard(card, UiAction::SwapDistortionDeepthroat, distortionDeepthroatSlot); }
+void Box::pickSlot6Card(Card card) { pickCycledCard(card, UiAction::CycleSlot6Card, slot6CardSlot); }
 
 void Box::pickSlot8Card(Card card) { pickCycledCard(card, UiAction::SwapReverb, reverbSlot); }
 

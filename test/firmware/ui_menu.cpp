@@ -157,7 +157,7 @@ struct MenuRig {
 // The list rows, top to bottom (specs 2026-10-24-polish-design.md and 2026-11-10-comp-removal-design.md).
 // The list shows kVisible of them at a time and scrolls.
 enum Row {
-  kInput, kPitchFormant, kUnisonMob, kDistortionDeepthroat, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
+  kInput, kPitchFormant, kUnisonMob, kSlot6Card, kSlot7Card, kReverb, kCleanupEq, kOutput, kTopSwitch,
   kBrightness, kDebug, kUpdate, kExit, kRowCount
 };
 constexpr int kVisible = 4;
@@ -183,7 +183,7 @@ constexpr int rowOnScreen(int item) { return item < kVisible ? item : kVisible -
 // menu so the test checks the menu against it.
 int listPos(const Layout& layout, int item) {
   if (item < kPitchFormant || item > kReverb) return item;
-  const SwapSlot family[5] = {SwapSlot::PitchFormant, SwapSlot::UnisonMob, SwapSlot::DistortionDeepthroat, SwapSlot::Slot7,
+  const SwapSlot family[5] = {SwapSlot::PitchFormant, SwapSlot::UnisonMob, SwapSlot::Slot6, SwapSlot::Slot7,
                               SwapSlot::Reverb};
   int key[5];
   for (int i = 0; i < 5; ++i) {
@@ -209,7 +209,7 @@ int MenuRig::row(int item) const { return rowOnScreen(listPos(layout, item)); }
 const char* const kLabel[kRowCount] = {"INPUT PAD",   "SLOT 3", "SLOT 4", "SLOT 6",          "SLOT 7",
                                        "SLOT 8",      "CLEANUP EQ", "OUTPUT PAD", "TOP SWITCH",
                                        "OLED BRIGHT", "DEBUG",  "UPDATE FIRMWARE", "EXIT"};
-const char* const kDefaultValue[kRowCount] = {"OFF", "PITCH", "UNISON", "DISTORTION", "GATE", "SPRING",
+const char* const kDefaultValue[kRowCount] = {"OFF", "PITCH", "UNISON", "DISTORTION", "FDBK TAME", "SPRING",
                                               "OFF", "OFF",    "MUTE",   "HIGH",       "OFF",  ">",      ""};
 
 // The row as the test names it: the label, then the value after a space.
@@ -340,8 +340,8 @@ void checkMenuListGeometry() {
       {kInput, {"OFF", "ON"}},
       {kPitchFormant, {"PITCH", "FORMANT", "APRAXIA"}},
       {kUnisonMob, {"UNISON", "MOB"}},
-      {kDistortionDeepthroat, {"DISTORTION", "DEEPTHROAT"}},
-      {kSlot7Card, {"GATE", "LO-FI", "CHATTER"}},
+      {kSlot6Card, {"DISTORTION", "DEEPTHROAT", "LO-FI"}},
+      {kSlot7Card, {"FDBK TAME", "CHATTER"}},
       {kReverb, {"SPRING", "CHASM"}},
       {kCleanupEq, {"OFF", "LIGHT", "STRONG"}},
       {kOutput, {"OFF", "ON"}},
@@ -400,7 +400,7 @@ void checkMenuScroll() {
   check(sameCanvas(m.canvas, listCanvas(2, kReverb)), "menu: a multi-step turn past the bottom scrolls only as far as the cursor needs");
   m.step(-2, false);
   m.draw();
-  check(sameCanvas(m.canvas, listCanvas(2, kDistortionDeepthroat)), "menu: and a multi-step turn back inside the window leaves it where it is");
+  check(sameCanvas(m.canvas, listCanvas(2, kSlot6Card)), "menu: and a multi-step turn back inside the window leaves it where it is");
 
   MenuRig jump;
   jump.openListAt(kExit);
@@ -847,8 +847,8 @@ void checkMenuUnisonMobNoSlot() {
   check(listRowIs(m.canvas, m.row(kUnisonMob), "SLOT -", "UNISON", true), "menu: the row still reads SLOT - after the click");
 }
 
-// The slot 7 row reads the layout, so its label follows the slot that holds Gate, Formant Shift, Lo-fi or
-// Chatter and its value follows the card. With none of the four placed it reads SLOT - and GATE, the default.
+// The slot 7 row reads the layout, so its label follows the slot that holds Feedback Tame or Chatter and its
+// value follows the card. With neither placed it reads SLOT - and FDBK TAME, the default.
 void checkMenuSlot7Value() {
   struct Case {
     const char* name;
@@ -867,12 +867,12 @@ void checkMenuSlot7Value() {
   Layout none = defaultLayout();
   none.card[kSlot7Slot] = Card::Empty;
   const Case cases[] = {
-      {"Gate in slot 7", defaultLayout(), "SLOT 7", "GATE"},
-      {"Lo-fi in slot 7", with(Card::Lofi), "SLOT 7", "LO-FI"},
+      {"Feedback Tame in slot 7", defaultLayout(), "SLOT 7", "FDBK TAME"},
       {"Chatter in slot 7", with(Card::Chatter), "SLOT 7", "CHATTER"},
       {"Chatter in slot 1", moved, "SLOT 1", "CHATTER"},
-      {"Formant Shift in slot 7, which is no slot 7 card", with(Card::FormantShift), "SLOT -", "GATE"},
-      {"a layout with none of the three", none, "SLOT -", "GATE"},
+      {"Lo-fi in slot 7, which is no slot 7 card", with(Card::Lofi), "SLOT -", "FDBK TAME"},
+      {"Formant Shift in slot 7, which is no slot 7 card", with(Card::FormantShift), "SLOT -", "FDBK TAME"},
+      {"a layout with none of the two", none, "SLOT -", "FDBK TAME"},
   };
   for (const Case& c : cases) {
     MenuRig m;
@@ -888,16 +888,16 @@ void checkMenuSlot7Value() {
 // when only its value changes.
 void checkMenuSlot7Redraw() {
   MenuRig m;
-  m.layout.card[kSlot6Slot] = Card::Empty;  // no Distortion, so Gate moving to slot 6 keeps its place in the list
+  m.layout.card[kSlot6Slot] = Card::Empty;  // no slot 6 card, so Feedback Tame moving to slot 6 keeps its place in the list
   m.openListAt(kSlot7Card);
   m.draw();
   clearAllDirty(m.canvas);
   m.draw();
   check(pagesClean(m.canvas), "menu: an unchanged slot 7 row is not redrawn");
-  std::swap(m.layout.card[kSlot7Slot], m.layout.card[kSlot7Slot - 1]);  // Gate to slot 6
+  std::swap(m.layout.card[kSlot7Slot], m.layout.card[kSlot7Slot - 1]);  // Feedback Tame to slot 6
   m.draw();
-  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kSlot7Card), "SLOT 6", "GATE", true),
-        "menu: moving Gate to slot 6 repaints the row with the new slot and the same value");
+  check(!pagesClean(m.canvas) && listRowIs(m.canvas, m.row(kSlot7Card), "SLOT 6", "FDBK TAME", true),
+        "menu: moving Feedback Tame to slot 6 repaints the row with the new slot and the same value");
   clearAllDirty(m.canvas);
   m.layout.card[kSlot7Slot - 1] = Card::Chatter;
   m.draw();
@@ -905,15 +905,15 @@ void checkMenuSlot7Redraw() {
         "menu: a new card in the same slot repaints the row with the new value");
 }
 
-// A click on the slot 7 row asks for the cycle. Applying it takes Gate to Lo-fi to Chatter and back to Gate,
-// with every other slot and setting as they were, and the row shows each card. The layout with each card
+// A click on the slot 7 row asks for the cycle. Applying it takes Feedback Tame to Chatter and back, with
+// every other slot and setting as they were, and the row shows each card. The layout with each card
 // survives a save and a reload.
 void checkMenuSlot7Click() {
-  const Card order[] = {Card::Lofi, Card::Chatter, Card::Gate};
-  const char* const values[] = {"LO-FI", "CHATTER", "GATE"};
+  const Card order[] = {Card::Chatter, Card::Gate};
+  const char* const values[] = {"CHATTER", "FDBK TAME"};
   MenuRig m;
   m.openListAt(kSlot7Card);
-  for (size_t i = 0; i < 3; ++i) {
+  for (size_t i = 0; i < 2; ++i) {
     const UiAction a = m.step(0, true);
     check(a == UiAction::CycleSlot7Card, "menu: a click on the slot 7 row asks for the cycle");
     check(ui::applyAction(a, m.settings, m.layout) == ui::ApplyResult::LayoutChanged && m.layout.card[kSlot7Slot] == order[i],
@@ -929,26 +929,28 @@ void checkMenuSlot7Click() {
           (std::string("menu: a layout with ") + values[i] + " in slot 7 survives a save and a reload").c_str());
   }
   check(m.layout == defaultLayout() && sameSettings(m.settings, Settings()),
-        "menu: three clicks come round to the default layout and touch no setting");
+        "menu: two clicks come round to the default layout and touch no setting");
 
   // A card the layout would refuse is passed over: Chatter already sits in slot 8, so the layout refuses a
-  // second one, and the click on Lo-fi lands on Gate. No layout goes over a CPU line with the
+  // second one, and the click leaves Feedback Tame in slot 7. No layout goes over a CPU line with the
   // stress-run rows, so a repeat is the refusal that remains.
   MenuRig tight;
   tight.layout = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Mob, Card::Slapback, Card::Distortion,
-                   Card::Lofi, Card::Chatter}};
+                   Card::Gate, Card::Chatter}};
   Layout chatter = tight.layout;
   chatter.card[kSlot7Slot] = Card::Chatter;
-  check(layoutValid(tight.layout).ok() && !layoutValid(chatter).ok(), "menu: the layout fits with Lo-fi and refuses a second Chatter");
+  check(layoutValid(tight.layout).ok() && !layoutValid(chatter).ok(),
+        "menu: the layout fits with Feedback Tame and refuses a second Chatter");
   tight.openListAt(kSlot7Card);
-  check(ui::applyAction(tight.step(0, true), tight.settings, tight.layout) == ui::ApplyResult::LayoutChanged &&
+  check(ui::applyAction(tight.step(0, true), tight.settings, tight.layout) == ui::ApplyResult::None &&
             tight.layout.card[kSlot7Slot] == Card::Gate,
         "menu: the click passes over the card the layout refuses");
   tight.draw();
-  check(cursorRowIs(tight.canvas, tight.row(kSlot7Card), kSlot7Card, "GATE"), "menu: and the row reads the card the cycle landed on");
+  check(cursorRowIs(tight.canvas, tight.row(kSlot7Card), kSlot7Card, "FDBK TAME"),
+        "menu: and the row still reads Feedback Tame");
 }
 
-// With none of the three placed the row reads SLOT - and a click asks for the cycle but changes nothing.
+// With neither of the two placed the row reads SLOT - and a click asks for the cycle but changes nothing.
 void checkMenuSlot7NoSlot() {
   MenuRig m;
   m.layout.card[kSlot7Slot] = Card::Empty;
@@ -959,7 +961,8 @@ void checkMenuSlot7NoSlot() {
             m.layout == before && sameSettings(m.settings, Settings()),
         "menu: a click on SLOT - on the slot 7 row changes nothing");
   m.draw();
-  check(listRowIs(m.canvas, m.row(kSlot7Card), "SLOT -", "GATE", true), "menu: the slot 7 row still reads SLOT - GATE after the click");
+  check(listRowIs(m.canvas, m.row(kSlot7Card), "SLOT -", "FDBK TAME", true),
+        "menu: the slot 7 row still reads SLOT - FDBK TAME after the click");
 }
 
 // The OLED BRIGHT row sits below TOP SWITCH and above DEBUG, shows HIGH by default, and each click
@@ -1047,9 +1050,9 @@ void checkMenuSlotRowsInSlotOrder() {
   };
   const Row rows[] = {{"SLOT 3", "SPRING", UiAction::SwapReverb, kPitchShiftSlot, SwapSlot::Reverb},
                       {"SLOT 4", "UNISON", UiAction::SwapUnisonMob, kUnisonSlot, SwapSlot::UnisonMob},
-                      {"SLOT 7", "GATE", UiAction::CycleSlot7Card, kSlot7Slot, SwapSlot::Slot7},
+                      {"SLOT 7", "FDBK TAME", UiAction::CycleSlot7Card, kSlot7Slot, SwapSlot::Slot7},
                       {"SLOT 8", "PITCH",UiAction::SwapPitchFormant, kReverbSlot, SwapSlot::PitchFormant},
-                      {"SLOT -", "DISTORTION", UiAction::SwapDistortionDeepthroat, -1, SwapSlot::DistortionDeepthroat}};
+                      {"SLOT -", "DISTORTION", UiAction::CycleSlot6Card, -1, SwapSlot::Slot6}};
 
   check(layoutValid(reorderedLayout()).ok(), "menu: the reordered test layout passes the placement rules");
 
@@ -1419,7 +1422,7 @@ void checkMenuRedraw() {
   clearAllDirty(m.canvas);
   m.step(3, false);  // the cursor passes the last row to item 4, so the window scrolls to start at item 1
   m.draw();
-  check(!pagesClean(m.canvas) && cursorRowIs(m.canvas, 3, kSlot7Card, "GATE"), "menu: a scroll repaints");
+  check(!pagesClean(m.canvas) && cursorRowIs(m.canvas, 3, kSlot7Card, "FDBK TAME"), "menu: a scroll repaints");
   clearAllDirty(m.canvas);
   m.draw();
   check(pagesClean(m.canvas), "menu: and the scrolled window is then skipped when unchanged");
@@ -1474,27 +1477,26 @@ void checkScreenshots() {
   check(cursorRowIs(mob.canvas, kUnisonMob, kUnisonMob, "MOB"), "screens: menu rows with the cursor on SLOT 4 MOB");
   writePgm(mob.canvas, "oled-menu-mob.pgm");
 
-  // The slot 6 row with the cursor on it, once for each of its two cards. The window has scrolled one
+  // The slot 6 row with the cursor on it, once for each of its three cards. The window has scrolled one
   // row, so the cursor sits on the last visible row and the Unison and Mob row above it.
-  for (const Card card : {Card::Distortion, Card::Deepthroat}) {
+  for (const Card card : {Card::Distortion, Card::Deepthroat, Card::Lofi}) {
     MenuRig slot6;
     slot6.layout.card[kSlot6Slot] = card;
-    slot6.openListAt(kDistortionDeepthroat);
+    slot6.openListAt(kSlot6Card);
     slot6.draw();
-    const char* value = card == Card::Deepthroat ? "DEEPTHROAT" : "DISTORTION";
-    check(cursorRowIs(slot6.canvas, rowOnScreen(kDistortionDeepthroat), kDistortionDeepthroat, value) &&
-              listRowIs(slot6.canvas, rowOnScreen(kDistortionDeepthroat) - 1, kLabel[kUnisonMob], kDefaultValue[kUnisonMob]),
+    const char* value = card == Card::Deepthroat ? "DEEPTHROAT" : card == Card::Lofi ? "LO-FI" : "DISTORTION";
+    check(cursorRowIs(slot6.canvas, rowOnScreen(kSlot6Card), kSlot6Card, value) &&
+              listRowIs(slot6.canvas, rowOnScreen(kSlot6Card) - 1, kLabel[kUnisonMob], kDefaultValue[kUnisonMob]),
           (std::string("screens: menu rows with the cursor on SLOT 6 ") + value).c_str());
   }
 
-  // The slot 7 row with the cursor on it, once for each of the three cards. The window has scrolled one
-  // row, so the cursor sits on the last visible row and the Distortion and Deepthroat row above it.
+  // The slot 7 row with the cursor on it, once for each of the two cards. The window has scrolled one
+  // row, so the cursor sits on the last visible row and the slot 6 row above it.
   const struct {
     Card card;
     const char* value;
     const char* file;
-  } slot7Shots[] = {{Card::Gate, "GATE", "oled-menu-slot7-gate.pgm"},
-                    {Card::Lofi, "LO-FI", "oled-menu-slot7-lofi.pgm"},
+  } slot7Shots[] = {{Card::Gate, "FDBK TAME", "oled-menu-slot7-gate.pgm"},
                     {Card::Chatter, "CHATTER", "oled-menu-slot7-chatter.pgm"}};
   for (const auto& shot : slot7Shots) {
     MenuRig slot7;
@@ -1502,7 +1504,7 @@ void checkScreenshots() {
     slot7.openListAt(kSlot7Card);
     slot7.draw();
     check(cursorRowIs(slot7.canvas, rowOnScreen(kSlot7Card), kSlot7Card, shot.value) &&
-              listRowIs(slot7.canvas, rowOnScreen(kSlot7Card) - 1, kLabel[kDistortionDeepthroat], kDefaultValue[kDistortionDeepthroat]),
+              listRowIs(slot7.canvas, rowOnScreen(kSlot7Card) - 1, kLabel[kSlot6Card], kDefaultValue[kSlot6Card]),
           (std::string("screens: menu rows with the cursor on SLOT 7 ") + shot.value).c_str());
     writePgm(slot7.canvas, shot.file);
   }

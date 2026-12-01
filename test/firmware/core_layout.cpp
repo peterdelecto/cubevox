@@ -282,34 +282,39 @@ void checkSlot3Costs() {
         "slot 3 cost: Formant Shift beside Apraxia is refused as the same card twice");
 }
 
-// The sums with each slot 7 card in the default layout and in MOB with Chasm, the heaviest layout the
-// three share, from the card rows (fixed term, the seven cards that stay, the slot 7 card, and the
+// The sums with each slot 6 and slot 7 card the default layout does not hold, in the default layout and
+// in MOB with Chasm, the heaviest layout the cards share, from the card rows (fixed term, the six cards
+// that stay, the one card the slot's other cards leave in the other slot, the card itself, and the
 // tracker once).
-void checkSlot7Costs() {
+void checkSlot6And7Costs() {
   struct Row {
     Card card;
+    int slot;
     costs::Cost cost;
+    costs::Cost other;  // the default card of the other slot of the two
     const char* name;
   };
-  const Row rows[] = {{Card::Gate, costs::kGate, "Gate"},
-                      {Card::Lofi, costs::kLofi, "Lo-fi"},
-                      {Card::Chatter, costs::kChatter, "Chatter"}};
+  const Row rows[] = {{Card::Gate, 6, costs::kGate, costs::kDistortion, "Feedback Tame"},
+                      {Card::Chatter, 6, costs::kChatter, costs::kDistortion, "Chatter"},
+                      {Card::Lofi, 5, costs::kLofi, costs::kGate, "Lo-fi"}};
   const costs::Cost defaultRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kUnison +
-                                  costs::kSlapback + costs::kDistortion + costs::kReverbSpring + costs::kTracker;
+                                  costs::kSlapback + costs::kReverbSpring + costs::kTracker;
   const costs::Cost heavyRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kMob +
-                                costs::kSlapback + costs::kDistortion + costs::kReverbChasm + costs::kTracker;
+                                costs::kSlapback + costs::kReverbChasm + costs::kTracker;
   for (const Row& r : rows) {
     Layout light = defaultLayout();
-    light.card[6] = r.card;
+    light.card[static_cast<size_t>(r.slot)] = r.card;
     Layout heavy = light;
     heavy.card[3] = Card::Mob;
     heavy.card[7] = Card::ReverbChasm;
     const LayoutCost lightSum = layoutCost(light);
     const LayoutCost heavySum = layoutCost(heavy);
-    const std::string name = std::string("slot 7 cost: ") + r.name;
-    check(lightSum.avg == defaultRest.avg + r.cost.avg && lightSum.worst == defaultRest.worst + r.cost.worst,
+    const std::string name = std::string("slot ") + std::to_string(r.slot + 1) + " cost: " + r.name;
+    check(lightSum.avg == defaultRest.avg + r.other.avg + r.cost.avg &&
+              lightSum.worst == defaultRest.worst + r.other.worst + r.cost.worst,
           (name + " in the default layout sums to its rows").c_str());
-    check(heavySum.avg == heavyRest.avg + r.cost.avg && heavySum.worst == heavyRest.worst + r.cost.worst,
+    check(heavySum.avg == heavyRest.avg + r.other.avg + r.cost.avg &&
+              heavySum.worst == heavyRest.worst + r.other.worst + r.cost.worst,
           (name + " with MOB and Chasm sums to its rows").c_str());
     check(layoutValid(light).ok() && layoutValid(heavy).ok(), (name + " is accepted in both layouts").c_str());
   }
@@ -385,7 +390,7 @@ void checkLayoutReasons() {
 
 // Every layout the five SLOT rows can reach from the default layout holds under the budget lines.
 void checkReachableLayouts() {
-  const std::array<SwapSlot, 5> rows = {SwapSlot::PitchFormant,SwapSlot::UnisonMob, SwapSlot::DistortionDeepthroat,
+  const std::array<SwapSlot, 5> rows = {SwapSlot::PitchFormant,SwapSlot::UnisonMob, SwapSlot::Slot6,
                                         SwapSlot::Slot7, SwapSlot::Reverb};
   std::array<int, 5> slot{};
   size_t total = 1;
@@ -866,15 +871,15 @@ void checkSwapPitchFormant() {
         "action: SwapPitchFormant changes no setting");
 }
 
-// Deepthroat is Distortion's alternate in slot 6. The layout takes it, pays a tracker of its own for it (or reads
-// Autotune's), and the slot 6 action swaps the two cards in the slot that holds either.
+// Deepthroat and Lo-fi are Distortion's alternates in slot 6. The layout takes Deepthroat, pays a tracker of its
+// own for it (or reads Autotune's), and the slot 6 action walks the three cards in the slot that holds one.
 void checkDeepthroatSlot6() {
   Settings s;
   Layout layout = defaultLayout();
-  check(distortionDeepthroatSlot(layout) == 5, "distortionDeepthroatSlot: the default layout has Distortion in slot 6");
+  check(slot6CardSlot(layout) == 5, "slot6CardSlot: the default layout has Distortion in slot 6");
   Layout deepthroat = layout;
   deepthroat.card[5] = Card::Deepthroat;
-  check(distortionDeepthroatSlot(deepthroat) == 5, "distortionDeepthroatSlot: Deepthroat counts as well");
+  check(slot6CardSlot(deepthroat) == 5, "slot6CardSlot: Deepthroat counts as well");
   check(layoutValid(deepthroat).ok(), "deepthroat: the default layout with Deepthroat in slot 6 passes the placement rules");
   paysFor(deepthroat, 1, "deepthroat: Deepthroat in slot 6 adds its row, and Autotune's tracker serves it");
 
@@ -883,15 +888,19 @@ void checkDeepthroatSlot6() {
   check(layoutValid(alone).ok(), "deepthroat: a layout with Deepthroat and no other pitch card passes the placement rules");
   paysFor(alone, 1, "deepthroat: Deepthroat alone pays a tracker of its own");
 
-  check(ui::applyAction(UiAction::SwapDistortionDeepthroat, s, layout) == ui::ApplyResult::LayoutChanged && layout == deepthroat,
-        "action: SwapDistortionDeepthroat turns Distortion into Deepthroat in its slot and touches no other slot");
-  check(ui::applyAction(UiAction::SwapDistortionDeepthroat, s, layout) == ui::ApplyResult::LayoutChanged && layout == defaultLayout(),
-        "action: and turns Deepthroat back into Distortion");
+  check(ui::applyAction(UiAction::CycleSlot6Card, s, layout) == ui::ApplyResult::LayoutChanged && layout == deepthroat,
+        "action: CycleSlot6Card turns Distortion into Deepthroat in its slot and touches no other slot");
+  Layout lofi = defaultLayout();
+  lofi.card[5] = Card::Lofi;
+  check(ui::applyAction(UiAction::CycleSlot6Card, s, layout) == ui::ApplyResult::LayoutChanged && layout == lofi,
+        "action: and turns Deepthroat into Lo-fi");
+  check(ui::applyAction(UiAction::CycleSlot6Card, s, layout) == ui::ApplyResult::LayoutChanged && layout == defaultLayout(),
+        "action: and turns Lo-fi back into Distortion");
   Layout neither = defaultLayout();
   neither.card[5] = Card::Empty;
   const Layout neitherBefore = neither;
-  check(ui::applyAction(UiAction::SwapDistortionDeepthroat, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
-        "action: SwapDistortionDeepthroat changes nothing when no slot holds either card");
+  check(ui::applyAction(UiAction::CycleSlot6Card, s, neither) == ui::ApplyResult::None && neither == neitherBefore,
+        "action: CycleSlot6Card changes nothing when no slot holds one of the three");
 
   PanelReading panel = panelWithToggles(false);
   panel.knob[5] = {0.25f, 0.75f};
@@ -905,33 +914,33 @@ void checkDeepthroatSlot6() {
 
 void checkSlot7CardSlot() {
   Layout layout = defaultLayout();
-  check(slot7CardSlot(layout) == 6, "slot7CardSlot: the default layout has Gate in slot 7");
-  for (const Card c : {Card::Lofi, Card::Chatter}) {
-    layout.card[6] = c;
-    check(slot7CardSlot(layout) == 6, "slot7CardSlot: Lo-fi and Chatter count as well");
-  }
+  check(slot7CardSlot(layout) == 6, "slot7CardSlot: the default layout has Feedback Tame in slot 7");
+  layout.card[6] = Card::Chatter;
+  check(slot7CardSlot(layout) == 6, "slot7CardSlot: Chatter counts as well");
+  layout.card[6] = Card::Lofi;
+  check(slot7CardSlot(layout) == -1, "slot7CardSlot: Lo-fi does not count");
   layout.card[6] = Card::FormantShift;
   check(slot7CardSlot(layout) == -1, "slot7CardSlot: Formant Shift does not count");
   layout.card[6] = Card::Empty;
-  check(slot7CardSlot(layout) == -1, "slot7CardSlot: -1 when no slot holds one of the three");
+  check(slot7CardSlot(layout) == -1, "slot7CardSlot: -1 when no slot holds one of the two");
   layout.card[4] = Card::Chatter;
   check(slot7CardSlot(layout) == 4, "slot7CardSlot: the slot that holds it, wherever it is");
-  layout.card[1] = Card::Lofi;
+  layout.card[1] = Card::Gate;
   check(slot7CardSlot(layout) == 1, "slot7CardSlot: the first slot when several are placed");
 }
 
-// The slot 7 action walks Gate, Lo-fi, Chatter and wraps, in the slot that holds the card and no other,
+// The slot 7 action walks Feedback Tame, Chatter and wraps, in the slot that holds the card and no other,
 // and passes over a card layoutValid refuses.
 void checkCycleSlot7Card() {
   Settings s;
   const Settings before = s;
   Layout layout = defaultLayout();
   bool others = true;
-  for (const Card want : {Card::Lofi, Card::Chatter, Card::Gate, Card::Lofi}) {
+  for (const Card want : {Card::Chatter, Card::Gate, Card::Chatter}) {
     const Layout last = layout;
     const bool changed = ui::applyAction(UiAction::CycleSlot7Card, s, layout) == ui::ApplyResult::LayoutChanged;
     for (int slot = 0; slot < kSlotCount; ++slot) others = others && (slot == 6 || layout.card[slot] == last.card[slot]);
-    check(changed && layout.card[6] == want, "action: CycleSlot7Card moves slot 7 on round Gate, Lo-fi, Chatter and back");
+    check(changed && layout.card[6] == want, "action: CycleSlot7Card moves slot 7 on round Feedback Tame, Chatter and back");
   }
   check(others && s.outputLevel == before.outputLevel && s.inputJack == before.inputJack &&
             s.cleanupEq == before.cleanupEq && s.topSwitch == before.topSwitch &&
@@ -939,7 +948,7 @@ void checkCycleSlot7Card() {
         "action: CycleSlot7Card touches no other slot and no setting");
 
   Layout moved = defaultLayout();  // the card in slot 3, Pitch Shift's, with Gate gone from slot 7
-  moved.card[2] = Card::Lofi;
+  moved.card[2] = Card::Gate;
   moved.card[6] = Card::Empty;
   check(ui::applyAction(UiAction::CycleSlot7Card, s, moved) == ui::ApplyResult::LayoutChanged &&
             moved.card[2] == Card::Chatter && moved.card[6] == Card::Empty,
@@ -949,32 +958,20 @@ void checkCycleSlot7Card() {
   none.card[6] = Card::Empty;
   const Layout noneBefore = none;
   check(ui::applyAction(UiAction::CycleSlot7Card, s, none) == ui::ApplyResult::None && none == noneBefore,
-        "action: CycleSlot7Card changes nothing when no slot holds one of the three");
+        "action: CycleSlot7Card changes nothing when no slot holds one of the two");
 
-  // All three placed: every other card would repeat, so both candidates are refused.
-  Layout all = defaultLayout();
-  all.card[1] = Card::Lofi;
-  all.card[2] = Card::Chatter;
-  const Layout allBefore = all;
-  check(ui::applyAction(UiAction::CycleSlot7Card, s, all) == ui::ApplyResult::None && all == allBefore,
-        "action: CycleSlot7Card changes nothing when each other card would repeat");
-
-  // Chatter already sits in slot 8, so the layout refuses it in slot 7 and the cycle passes it over. No
+  // Chatter already sits in slot 8, so the layout refuses it in slot 7 and the cycle has no card left. No
   // layout goes over a CPU line with the stress-run rows, so a repeat is the refusal that remains. The
-  // expected cards follow layoutValid, not a fixed verdict.
+  // expected result follows layoutValid, not a fixed verdict.
   Layout tight = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Mob, Card::Slapback, Card::Distortion,
                    Card::Gate, Card::Chatter}};
   Layout withChatter = tight;
   withChatter.card[6] = Card::Chatter;
+  const Layout tightBefore = tight;
   check(layoutValid(tight).ok() && !layoutValid(withChatter).ok(),
-        "action: the layout fits with Gate in slot 7 and refuses a second Chatter");
-  Layout atLofi = tight;
-  atLofi.card[6] = Card::Lofi;
-  check(ui::applyAction(UiAction::CycleSlot7Card, s, atLofi) == ui::ApplyResult::LayoutChanged && atLofi == tight,
-        "action: CycleSlot7Card passes over Chatter and wraps from Lo-fi to Gate");
-  check(ui::applyAction(UiAction::CycleSlot7Card, s, atLofi) == ui::ApplyResult::LayoutChanged &&
-            atLofi.card[6] == Card::Lofi,
-        "action: and goes on from Gate to Lo-fi");
+        "action: the layout fits with Feedback Tame in slot 7 and refuses a second Chatter");
+  check(ui::applyAction(UiAction::CycleSlot7Card, s, tight) == ui::ApplyResult::None && tight == tightBefore,
+        "action: CycleSlot7Card passes over Chatter and changes nothing when it is the only other card");
 }
 
 void checkRecoverLayout() {
@@ -1002,6 +999,42 @@ void checkRecoverLayout() {
   const Recovery missing = recoverLayout(noReverb);
   check(missing.replaced && missing.why.error == LayoutError::NoReverb && noReverb == defaultLayout(),
         "recover: a layout with no reverb card becomes the default");
+
+  // A layout stored when Lo-fi cycled in slot 7 can hold two cards of slot 6's group.
+  Layout lofiDistortion = defaultLayout();
+  lofiDistortion.card[6] = Card::Lofi;
+  const Recovery clashDistortion = recoverLayout(lofiDistortion);
+  check(clashDistortion.repaired && !clashDistortion.replaced && lofiDistortion == defaultLayout(),
+        "recover: Lo-fi in slot 7 with Distortion in slot 6 loads as Distortion and Feedback Tame");
+
+  Layout lofiDeepthroat = defaultLayout();
+  lofiDeepthroat.card[5] = Card::Deepthroat;
+  lofiDeepthroat.card[6] = Card::Lofi;
+  Layout deepthroatGate = defaultLayout();
+  deepthroatGate.card[5] = Card::Deepthroat;
+  const Recovery clashDeepthroat = recoverLayout(lofiDeepthroat);
+  check(clashDeepthroat.repaired && !clashDeepthroat.replaced && lofiDeepthroat == deepthroatGate,
+        "recover: Lo-fi in slot 7 with Deepthroat in slot 6 loads as Deepthroat and Feedback Tame");
+
+  Layout lofiSix = defaultLayout();
+  lofiSix.card[5] = Card::Lofi;
+  const Layout lofiSixBefore = lofiSix;
+  const Recovery lofiKept = recoverLayout(lofiSix);
+  check(!lofiKept.repaired && !lofiKept.replaced && lofiSix == lofiSixBefore,
+        "recover: Lo-fi in slot 6 with Feedback Tame in slot 7 loads unchanged");
+
+  Layout shipped = defaultLayout();
+  const Recovery shippedKept = recoverLayout(shipped);
+  check(!shippedKept.repaired && !shippedKept.replaced && shipped == defaultLayout(),
+        "recover: the default layout loads unchanged");
+
+  // With every group held, the later card of a clash becomes Empty.
+  Layout allHeld = {{Card::InputGate, Card::Autotune, Card::PitchShift, Card::Unison, Card::Lofi, Card::Distortion,
+                     Card::Gate, Card::ReverbSpring}};
+  Layout allHeldFixed = allHeld;
+  allHeldFixed.card[5] = Card::Empty;
+  const Recovery full = recoverLayout(allHeld);
+  check(full.repaired && allHeld == allHeldFixed, "recover: a clash with every group held leaves the later slot Empty");
 }
 
 }  // namespace
@@ -1017,7 +1050,7 @@ void checkLayoutAndCompose() {
   checkTrackerCostFormantShift();
   checkTrackerLayouts();
   checkSlot3Costs();
-  checkSlot7Costs();
+  checkSlot6And7Costs();
   checkLayoutReasons();
   checkReachableLayouts();
   checkApplyAction();

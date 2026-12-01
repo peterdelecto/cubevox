@@ -16,8 +16,8 @@ namespace {
 constexpr std::array<SwapCards, static_cast<size_t>(SwapSlot::Count)> kSwapCards = {{
     {3, {Card::PitchShift, Card::FormantShift, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
     {2, {Card::Unison, Card::Mob, Card::Empty}, {"UNISON", "MOB", ""}},
-    {2, {Card::Distortion, Card::Deepthroat, Card::Empty}, {"DISTORTION", "DEEPTHROAT", ""}},
-    {3, {Card::Gate, Card::Lofi, Card::Chatter}, {"GATE", "LO-FI", "CHATTER"}},
+    {3, {Card::Distortion, Card::Deepthroat, Card::Lofi}, {"DISTORTION", "DEEPTHROAT", "LO-FI"}},
+    {2, {Card::Gate, Card::Chatter, Card::Empty}, {"FDBK TAME", "CHATTER", ""}},
     {2, {Card::ReverbSpring, Card::ReverbChasm, Card::Empty}, {"SPRING", "CHASM", ""}},
 }};
 
@@ -74,7 +74,7 @@ int unisonMobSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Un
 
 int pitchFormantSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::PitchFormant); }
 
-int distortionDeepthroatSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::DistortionDeepthroat); }
+int slot6CardSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Slot6); }
 
 int slot7CardSlot(const Layout& layout) { return swapSlotOf(layout, SwapSlot::Slot7); }
 
@@ -163,10 +163,43 @@ LayoutCheck layoutValid(const Layout& layout) {
   return LayoutCheck();
 }
 
+bool resolveGroupClashes(Layout& layout) {
+  constexpr int kGroupCount = static_cast<int>(SwapSlot::Count);
+  bool changed = false;
+  std::array<bool, kGroupCount> seen = {};  // a slot ahead holds a card of the group
+  for (int s = 0; s < kSlotCount; ++s) {
+    Card& c = layout.card[static_cast<size_t>(s)];
+    int group = -1;
+    for (int g = 0; g < kGroupCount && group < 0; ++g) {
+      if (swapIndex(static_cast<SwapSlot>(g), c) >= 0) group = g;
+    }
+    if (group < 0) continue;
+    if (!seen[static_cast<size_t>(group)]) {
+      seen[static_cast<size_t>(group)] = true;
+      continue;
+    }
+    c = Card::Empty;
+    changed = true;
+    for (int g = 0; g < kGroupCount; ++g) {
+      if (swapSlotOf(layout, static_cast<SwapSlot>(g)) >= 0) continue;
+      c = swapCards(static_cast<SwapSlot>(g)).card[0];
+      seen[static_cast<size_t>(g)] = true;
+      break;
+    }
+  }
+  return changed;
+}
+
 Recovery recoverLayout(Layout& layout) {
   Recovery r;
   r.why = layoutValid(layout);
-  if (r.why.ok()) return r;
+  if (r.why.ok()) {
+    r.repaired = resolveGroupClashes(layout);
+    if (!r.repaired) return r;
+    r.why = layoutValid(layout);
+    if (r.why.ok()) return r;
+    r.repaired = false;
+  }
   layout = defaultLayout();
   r.replaced = true;
   return r;

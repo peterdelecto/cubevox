@@ -414,7 +414,7 @@ def stress_failures():
         failed.append(f"stress.py parse_stats reads the last slot and the EQ bucket as {st[7:]}")
     slots = ["input_gate", "autotune", "octave", "unison", "slapback", "distortion", "gate", "reverb_spring"]
     labels = [s.label for s in stress.sweeps(slots)]
-    for want in ("Input gate Threshold", "Input gate Decay", "Gate Threshold", "Gate Decay", "Unison Rate",
+    for want in ("Input gate Threshold", "Input gate Decay", "Feedback Tame Threshold", "Feedback Tame Decay", "Unison Rate",
                  "Unison Depth", "Distortion DRIVE with TONE stepped inside the glide"):
         if want not in labels:
             failed.append(f"stress.py sweeps() has no '{want}' for the default slots")
@@ -422,7 +422,7 @@ def stress_failures():
     if [(s.knob, s.partner) for s in glide] != [(2, 1)]:
         failed.append("stress.py: the one glide sweep steps DRIVE (knob 2) with TONE (knob 1) as its partner")
     if [card for _, card in stress.flipped_slots(slots)] != ["input_gate", "unison", "slapback", "gate"]:
-        failed.append("stress.py flipped_slots() does not name the Input gate, Unison, Echo and Gate slots")
+        failed.append("stress.py flipped_slots() does not name the Input gate, Unison, Echo and Feedback Tame slots")
     chatter = ["input_gate", "autotune", "octave", "unison", "slapback", "distortion", "bloom", "reverb_spring"]
     if "bloom" not in [card for _, card in stress.flipped_slots(chatter)]:
         failed.append("stress.py flipped_slots() does not name the Chatter slot")
@@ -435,7 +435,7 @@ def stress_failures():
     failed += stress_judge_failures(stress, rows)
     failed += stress_cleanup_eq_failures(stress)
     code, out = run([sys.executable, "-I", os.path.join(FW, "stress.py"), "--dry-run", "--layouts", "default"])
-    if code != 0 or "bench op cleanup_eq" not in out or "Gate Threshold" not in out:
+    if code != 0 or "bench op cleanup_eq" not in out or "Feedback Tame Threshold" not in out:
         failed.append(f"stress.py --dry-run: exit {code}, '{out.strip()[-120:]}'")
     if 'CLEANUP EQ at STRONG (cleanup_eq "strong")' not in out:
         failed.append("stress.py --dry-run does not plan the CLEANUP EQ STRONG setting")

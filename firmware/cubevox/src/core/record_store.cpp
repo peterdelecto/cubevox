@@ -347,6 +347,6 @@ RecordLoad loadNewestRecord(RecordStore& store, Layout& layout, Settings& settin
   layout = rec.layout;
   settings = rec.settings;
   load.layout = recoverLayout(layout);
-  if (load.layout.replaced) store.request(layout, settings, nowMs);
+  if (load.layout.replaced || load.layout.repaired) store.request(layout, settings, nowMs);
   return load;
 }
