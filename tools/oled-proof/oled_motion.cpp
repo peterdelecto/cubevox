@@ -68,7 +68,9 @@ constexpr int kBoxTop = 8;
 constexpr int kBoxBottom = 56;
 constexpr int kSegments = 16;
 constexpr int kSegmentRows = 2;
-constexpr int kSegmentPitch = 3;                    // the segment's rows and the gap above it
+constexpr int kRangeLow = 8;                        // the range mark spans segments 8 to 12
+constexpr int kRangeHigh = 12;
+constexpr int kSegmentPitch = 3;                   // the segment's rows and the gap above it
 constexpr float kBarFloorDb = -50.0f;               // no segment here, all 16 at 0 dBFS
 constexpr float kBarReleaseS = 0.12f;
 constexpr float kBarSilence = 0.01f;
@@ -514,6 +516,11 @@ Frame voiceScreen(const ScopeView& scope, int segments) {
   f.fill(kBoxLeft, kBoxBottom, kBoxRight - kBoxLeft + 1, 1);
   f.fill(kBoxLeft, kBoxTop, 1, kBoxBottom - kBoxTop + 1);
   f.fill(kBoxRight, kBoxTop, 1, kBoxBottom - kBoxTop + 1);
+  // The range mark: the box's side walls thickened outward over segments 8 to 12.
+  const int rangeTop = kBoxBottom - 1 - (kRangeHigh - 1) * kSegmentPitch - kSegmentRows + 1;
+  const int rangeBottom = kBoxBottom - 1 - (kRangeLow - 1) * kSegmentPitch;
+  f.fill(kBoxLeft - 1, rangeTop, 1, rangeBottom - rangeTop + 1);
+  f.fill(kBoxRight + 1, rangeTop, 1, rangeBottom - rangeTop + 1);
   for (int i = 0; i < std::min(segments, kSegments); ++i) {
     const int bottomRow = kBoxBottom - 1 - i * kSegmentPitch;
     f.fill(kBoxLeft + 1, bottomRow - kSegmentRows + 1, kBoxRight - kBoxLeft - 1, kSegmentRows);
