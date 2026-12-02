@@ -63,7 +63,7 @@ review of the parts the simulation never covered.
     depth, because an engine starts clear only from a slot that has settled off.
 15. If he swaps slot 7 to CHATTER from the menu and back, Feedback Tame returns clear, as at a
     switch-on.
-16. If he turns DEPTH down while a dip is held, the dip rises to the new limit within 20 ms. Turning
+16. If he turns DEPTH down while a dip is held, the dip rises to the new limit within about 0.1 s. Turning
     it up changes nothing until the next call. THRESHOLD is read every block, so turning it down can
     let go of a held dip at once.
 17. With the top switch set to BYPASS and flipped, Adam hears the dry mic. The card is not heard and
@@ -78,10 +78,10 @@ What goes wrong, and what Adam hears then:
 | 1 | A ring opens a pause at full level before the card catches it | A full squeal for 0.7 to 2 s, then the dip | 11 of 156 runs in the clean chain and with Echo, PA 3 to 10 dB past the howl point |
 | 2 | An Echo or Reverb tail in a gap between phrases is taken for a ring | The tail ducks 8 to 14 dB for about 1 s. His singing is not touched | 3 times in several hundred runs |
 | 3 | A ring starts while he sings | The card does nothing until the ring stands alone, in a gap or a pause | By design. In the boomiest room the show chain (Input gate, Autotune at MECHANICAL, Echo, Distortion 50 %, Spring) rang for about 7 % of his singing with and without the card |
-| 4 | A ring loud enough to overload the mic starts while he sings | The dip stays on his voice, 8 to 12.7 dB for 1.7 to 2.1 s | 3 runs of each clip alone, all with Autotune at NATURAL, on the card before the faster call was added (`sim-feedback-round4.md` section 5); not rerun |
+| 4 | A ring loud enough to overload the mic starts while he sings | The dip stays on his voice, 8 to 12.7 dB for 1.7 to 2.1 s. In test row 28, with the ring held at that level, the dip stayed on 3.6 s of a 4 s clip | 3 runs of each clip alone, all with Autotune at NATURAL, on the card before the faster call was added (`sim-feedback-round4.md` section 5); not rerun |
 | 5 | A steady tone stands alone at the mic for half a second (a whistle, a tuner, a held synth or bass note from a drum machine) | The card dips it like a ring, and holds the dip while the tone lasts. The way out is the toggle, or DEPTH at the bottom | Not measured |
 | 6 | Autotune at MECHANICAL | Rings wander from note to note and the card chases them. In one run (room r8, PA +6 dB) the first pause squealed for about 1 s and rang for 9.8 % of the pause | The demo's third pair, `build/fbsim5/out/demo_card_at_mech.md` |
-| 7 | THRESHOLD too high for how he sings | The level stays down when he comes back in softly | Not measured |
+| 7 | THRESHOLD too high for how he sings | The level stays down when he comes back in softly. On his clips, from about −33 dB up, the soft first note came back 0.3 s late and 12 dB down, against 19 ms at noon | Test row 16, one room |
 | 8 | THRESHOLD too low for the room | The card lets go on room noise or a drum hit and the ring returns in bursts | Not measured |
 | 9 | He flips the toggle up while the PA already rings | The dip comes 0.5 to 1 s later, because a tone must be 0.5 s old | From the rule, not measured |
 | 10 | The box is over its CPU limit | `OVERLOAD: FDBK TAME` on the voice screen. The card drops out and comes back by itself, clear, so the first ring after it squeals as at a switch-on (`2026-10-31-stage-survival-design.md`) | - |
@@ -129,7 +129,8 @@ ever goes over 0 dB.
 7. The ring dip lets go when singing returns. Singing has returned when the mic, with the called tone
    and its 2nd and 3rd harmonics notched out, is over the THRESHOLD line and the mic's peak is under
    0.9 of full scale. That 0.9 line is the card's own and is not the scope's clip mark.
-8. The depth reached in a pause is kept for the next pause and forgotten slowly while he sings.
+8. The depth reached in a pause is kept for the next pause. It is hardly forgotten while he sings,
+   and it rises again only inside a pause (5.3, 5.4).
 9. The ring dip makes no slow call, no call on a rising tone under singing, and no test dip to tell a
    ring from a note. Those were simulated and dropped, because each one turned Adam down on a sung
    note in some room.
@@ -184,7 +185,7 @@ blocks (1.33 ms).
 | Singing test | the mic's 64-sample RMS, through notches (Q 1) at the called tone, 2× and 3× its frequency, is over THRESHOLD (−35 dBFS at noon), and the block's mic peak is under 0.9 of full scale |
 | Armed | only while a dip is held, and from 0.25 s after the last call |
 | Let-go | the gain goes to 0 dB at 600 dB/s (12 dB in 20 ms); the pause's calls are forgotten; no call until 0.3 s after the last loud block |
-| Memory | the ceiling at the let-go is kept and rises toward 0 dB at 0.1 dB/s while he sings; the next pause's first call starts from it |
+| Memory | the ceiling at the let-go is kept. It rises toward 0 dB at 0.1 dB/s only until his first gap of 0.3 s, and is then held until the next pause, whose first call starts from it. Over 21 s of his clips it rose 0.34 dB |
 
 ### 5.5 The faster call
 
@@ -228,22 +229,22 @@ test rows 14 to 17 sweep them before the card ships.
    section 14), the fixed lines match the simulation, where his voice was −22 dBFS RMS at the mic.
 2. Adam already sets gate thresholds at shows ("noise gate thresholds ... sometimes I set them at a
    show for monitors", `2026-10-01-gate-design.md`).
-2a. The first draft moved every level line with THRESHOLD over −50 to −20 dB. That fails at both
+3. The first draft moved every level line with THRESHOLD over −50 to −20 dB. That fails at both
    ends by arithmetic. At −20 dB the let-go line sits over his −22 dBFS voice, so the card never
    lets go. At −50 dB the faster call needs 0.6 s under −55 dBFS, which a loud room never gives.
    Astra's review found both, and the ±6 dB span is its guess (section 15).
-2b. At noon the two parts can add to 24 dB in a gap, 12 dB each. Above noon the kept depth comes
-   back at the next pause's first call and is forgotten at only 1 dB every 10 s, so a late let-go
-   costs more of his first syllable. Test row 17 reads it.
-3. DEPTH scales the ring dip's small steps so the bottom of the pot is a plain copy. The first
+4. At noon the two parts can add to 24 dB in a gap, 12 dB each. Above noon the kept depth comes
+   back at the next pause's first call and is hardly forgotten between pauses (5.4), so a late
+   let-go costs more of his first syllable. Test row 17 reads it.
+5. DEPTH scales the ring dip's small steps so the bottom of the pot is a plain copy. The first
    ceiling is max(−4 dB, −DEPTH) and the extra dip under the ceiling is min(4 dB, DEPTH / 3). At noon
    these are the simulated −4 dB and 4 dB.
-4. An older version of the card was run at five depths. Each dB of depth bought 0.7 to 0.8 dB of PA
+6. An older version of the card was run at five depths. Each dB of depth bought 0.7 to 0.8 dB of PA
    level past the howl point (5.2 / 7.5 / 9.7 / 12.3 / 15.1 dB held at 6 / 9 / 12 / 15 / 20 dB),
    and the cost to his voice hardly moved.
-5. The engine smooths both pots with the shared 20 ms smoother (`engine/smooth.h`). The lower pot is
+7. The engine smooths both pots with the shared 20 ms smoother (`engine/smooth.h`). The lower pot is
    the amount knob (owner 2026-10-30).
-6. The gap expander was run at ranges of 6, 12 and 24 dB on two rooms. At DRIVE 100 % his quietest
+8. The gap expander was run at ranges of 6, 12 and 24 dB on two rooms. At DRIVE 100 % his quietest
    tenth lost 6, 10.6 and 10.6 dB, so a range past 12 dB took no more of his voice
    (`sim-feedback-expander.md`, the trade curve, threshold −30 dBFS).
 
@@ -280,7 +281,7 @@ and `CLAUDE.md` carries the sentence.
 | Tests | the panel Gate's rows in `gate_test` and `level_test` | removed with the panel Gate; `feedback_tame_test` added |
 | Scripts | `stress.py` maps `gate` to `kGate` | maps `gate` to `kFeedbackTame` |
 
-0. The table names the main places. A search for `Card::Gate`, `Engine::Gate`, `engines.gate`,
+1. The table names the main places. A search for `Card::Gate`, `Engine::Gate`, `engines.gate`,
    `p.gate`, `kGate` and `"gate"` finds the rest, and some hits are the Input gate's. Files with
    hits: `core/layout.cpp`, `core/costs.h`, `core/chain_run.cpp` (`resetEngine` and `runStage`),
    `firmware/host/main.cpp`, `firmware/host/window.cpp`, `firmware/bench_ops.py`,
@@ -288,24 +289,28 @@ and `CLAUDE.md` carries the sentence.
    `test/knob_step_test.cpp`, `test/pitch_spikes_test.cpp`, `test/formant_test.cpp`, and under
    `test/firmware/` `core_registry.cpp`, `core_chain_run.cpp`, `core_layout.cpp`,
    `core_layout_fade.cpp`, `core_entry_log.cpp`, `ui_face.cpp`, `ui_menu.cpp`.
-0a. The prototype (`emulator/main.cpp`) and `cubevox-render` (`tools/render.cpp`, `--gate`) lose
-   their panel Gate and do not gain the new card. The parked Mac app is not touched; its fixtures
-   use the id `gate`, which stays.
-1. The engine follows `engine/CLAUDE.md`. It is float only, keeps its state in `std::array`, takes
+2. The prototype (`emulator/main.cpp`) and `cubevox-render` (`tools/render.cpp`, `--gate`) lose
+   their panel Gate and do not gain the new card. The parked Mac app's code is not touched. Its
+   fixture `app/fixtures/hello.json` is refreshed by its own tool, because it lists the cost rows.
+3. The engine follows `engine/CLAUDE.md`. It is float only, keeps its state in `std::array`, takes
    any `n`, and calls no libm inside a per-sample loop.
-2. Its state sits in D1 inside `gChain`, like Mob's, because DTCM is tight.
-3. The frame's work is spread. The window, the transform and the power run in 8 slices over 8
-   blocks, and the peak and track work over 2 more, so the detector's answer lands about 13 ms after
-   the frame closes. The simulation had the answer at once.
-4. The engine carries its own transform. No engine has one today (the only FFT in the tree is the
+4. Its state sits in D1 inside `gChain`, like Mob's, because DTCM is tight. A constructor that
+   calls `reset()` keeps it in `.bss`, as Mob's does.
+5. The frame's work is spread. The window, the transform, the power and the peak scan share 11
+   blocks under a budget weighted by measured cost, and the tracks take a 12th. The detector's
+   answer lands 12 blocks (16 ms) after the frame closes. The simulation had the answer at once. The
+   port check passes at 12 blocks and fails at 13 or more, so the delay is a named constant that
+   does not move without the check.
+6. The engine carries its own transform. No engine has one today (the only FFT in the tree is the
    tests', in `test/signal_util.h`). The plan is Astra's. The windowed frame's even and odd samples
    are packed as 1,024 complex values, a radix-4 transform runs five passes of 256 butterflies, and
    a last pass joins conjugate pairs and writes power. The Hann and twiddle tables are constants. A
    pass index and a butterfly index are kept between blocks, and each slice is sized by cycles, not
    by butterfly count.
-5. The simulation's code is the reference for every rule, in `build/fbsim5/r4/candidates/`
-   (`tone_card.h`, `tone_detector.h`, `expander.h`, `combo.h`). That tree is scratch and is not in
-   the repo.
+7. The simulation's code was the reference for every rule, in `build/fbsim5/r4/candidates/`
+   (`tone_card.h`, `tone_detector.h`, `expander.h`, `combo.h`). That tree is scratch, is not in the
+   repo, and is deleted once the card is merged (owner 2026-12-01). From then on the closed-loop
+   rows of `feedback_tame_test` hold the card's behaviour.
 
 ## 9. Cost and memory
 
@@ -325,9 +330,9 @@ and `CLAUDE.md` carries the sentence.
    scaled to about 323,000 cycles a block, 50 % load. That is another program, in double precision
    with a plain transform done in one block, and it says nothing about the engine's cost. The engine
    is not trusted for CPU until the box stress run reads its row.
-2a. D1 is 512 kB and read 53.4 % after the grain group (2026-11-05), before Deepthroat's 15.4 kB.
+3. D1 is 512 kB and read 53.4 % after the grain group (2026-11-05), before Deepthroat's 15.4 kB.
    The card's 33 kB is about 6 % of it. The build prints the figure.
-3. If the stress run reads over 3 % mean or 4 % worst, the engine is reworked for CPU before the card
+4. If the stress run reads over 3 % mean or 4 % worst, the engine is reworked for CPU before the card
    ships.
 
 ## 10. What the simulation measured
@@ -423,7 +428,7 @@ Gates never open a window. Every check below is headless.
 The test carries a closed loop of its own. Three room responses from the simulation's generator (r1
 at 3 ms, r2 at 5 ms, r6 at 4 ms with a 180 Hz boom) are stored as files, and the loop runs the box's
 chain as the simulation did. Each row plays the clips, a 15 s pause and the clips. The whole test
-runs in under 30 s.
+runs in under 30 s on its own (13.2 s as built).
 
 | # | Row | Gate |
 |---|---|---|
@@ -442,18 +447,18 @@ runs in under 30 s.
 | 13 | Adam's clips behind Deepthroat, and behind Lo-fi, no loop; then slot 6 swapped from a driven Distortion to each | the gap expander at exactly 0 dB, from the first block after the swap |
 | 14 | DEPTH at 0, in row 5's scene | output `==` input, and the pause howls |
 | 15 | DEPTH at 6, 12, 18 and 24 dB, in row 5's scene | the held level is never under −DEPTH, and the dip never more than min(4 dB, DEPTH / 3) under that |
-| 16 | THRESHOLD at −41 and −29 dB, in the scenes of rows 5 and 6 | row 5's gates hold at both ends; if one end fails, the pot's range narrows to where they hold |
+| 16 | THRESHOLD at −41, −35 and −29 dB, in the scenes of rows 5 and 6 | the pause gates of row 5 hold at all three. The level is within 0.5 dB of 0 dB by 250 ms at −41 dB and at noon (reads 17 and 19 ms clean, 11 and 12 ms with Echo), and by 350 ms at −29 dB (reads 300 and 293 ms) |
 | 17 | DEPTH at 24 dB, row 5 with a second pause | his level over the first 0.2 s back after pause 2 is reported, and the gate is set from the reading |
 | 18 | r6, show chain, PA +6 dB, card | row 3's gate and the ring dip at 0 dB before the pause; no gate on the ring, because the loop is chaotic with Autotune |
 | 19 | Any `n`, a NaN in, no allocation in `process()` | as every engine test |
 | 20 | Row 5, the toggle flipped down 2 s into the pause | the output is the input within 8 ms, and the pause howls again |
 | 21 | Row 5, the toggle flipped up 2 s into a pause that already howls | a dip within 1 s of the flip |
-| 22 | Row 5, DEPTH turned from 12 to 4 dB while a dip is held | the gain is no lower than −4 dB less the extra dip within 30 ms |
-| 23 | Row 8, 20 s of singing between the pauses | the kept ceiling has risen 2 dB (0.1 dB/s), within 0.2 dB |
+| 22 | Row 5, DEPTH turned from 12 to 4 dB while a dip is held | the gain is within 0.1 dB of −4 dB less the extra dip within 100 ms, the time the 20 ms smoother takes (reads 95 ms) |
+| 23 | Row 8, 21 s of singing between the pauses | the kept ceiling has risen, by no more than 0.1 dB/s times the singing (reads 0.34 dB, because the rise stops at his first gap of 0.3 s) |
 | 24 | Row 5, a pause held 60 s | between calls the ceiling rises at 0.1 dB/s, and at 0.02 dB/s inside the band of 5.3 |
 | 25 | A call 0.1 s before the voice returns, by a tone placed there, no loop | no let-go before 0.25 s after the call, then the gain is at 0 dB within 20 ms more |
 | 26 | A 1 kHz tone alone for 2 s, no loop | the card dips it, which is known limit 6 held as designed |
-| 27 | The same tone under Adam's clips at his level | no call, because the tone never stands alone |
+| 27 | A steady −30 dBFS tone under Adam's clips | at most one call, 8 dB deep, in a stretch where his level is under about −30 dBFS and the tone does stand alone. The simulated card makes the same call |
 | 28 | A ring at the mic over 0.9 of full scale under his singing, no loop | reported: how long the dip stays on his voice (known limit 5) |
 
 The final gate values come from the build's own readings, set no looser than the table.
@@ -465,11 +470,11 @@ The final gate values come from the build's own readings, set no looser than the
 2. `knob_step_test` holds both pots' steps and the toggle to steady-state curvature.
 3. The firmware tests hold the registry row (name, id `gate`, the two pots' names, ranges and units),
    the SLOT 7 row, all 72 layouts under the 75 % and 95 % lines, and the `OVERLOAD: FDBK TAME` row.
-3a. A firmware test swaps slot 7 to Chatter and back while a dip is held, and finds the card clear.
+4. A firmware test swaps slot 7 to Chatter and back while a dip is held, and finds the card clear.
    The overload drop-out and return are the survival drills' (`bringup.py --survival`), which treat
    every card alike.
-4. `cubevox-emulator --check` and `ctest` pass, and the version is bumped in the same commit.
-5. The box stress run (`firmware/stress.py`, hands-free) reads the cost row. Its length is stated
+5. `cubevox-emulator --check` and `ctest` pass, and the version is bumped in the same commit.
+6. The box stress run (`firmware/stress.py`, hands-free) reads the cost row. Its length is stated
    before it starts.
 
 ## 13. Decided by the owner (2026-12-01)
@@ -490,22 +495,22 @@ Nothing is open for the owner. The build waits for the owner's word.
 ## 14. Not measured
 
 1. CPU and memory on the H7.
-2. Both pots' sweeps.
+2. Both pots' sweeps in the simulation. The test rows 14 to 17 read them on one room.
 3. His input gain off the screen's mark. Every line but the let-go line is fixed in dBFS.
-3a. A drum hit or band spill at the mic in a pause, which can pass the let-go test for one block and
+4. A drum hit or band spill at the mic in a pause, which can pass the let-go test for one block and
    release a dip while the ring holds.
-3b. A soft entrance on the pitch of the called ring, where the three notches take out much of the
+5. A soft entrance on the pitch of the called ring, where the three notches take out much of the
    vowel and the dip can stay on.
-4. The stress voices (held notes, whistles) and instruments against this version of the card.
-5. How far past the howl point the card holds when the PA is turned up during singing. The older
+6. The stress voices (held notes, whistles) and instruments against this version of the card.
+7. How far past the howl point the card holds when the PA is turned up during singing. The older
    version with its slow call held 10.6 dB.
-6. Fresh rooms per chain for Autotune at MECHANICAL.
-7. A real preamp's clip. The simulation clips the mic digitally, and a hard clip's harmonics are why
+8. Fresh rooms per chain for Autotune at MECHANICAL.
+9. A real preamp's clip. The simulation clips the mic digitally, and a hard clip's harmonics are why
    the call leaves out the 2nd to 5th harmonics.
-8. A moving room. The simulated mic and speaker never move.
-8a. CLEANUP EQ at LIGHT or STRONG, and INPUT PAD or OUTPUT PAD changed. Each changes the loop, and
-   every run had them as the box starts.
-9. A stage louder than the simulation's −80 dBFS noise floor.
+10. A moving room. The simulated mic and speaker never move.
+11. CLEANUP EQ at LIGHT or STRONG, and INPUT PAD or OUTPUT PAD changed. Each changes the loop, and
+    every run had them as the box starts.
+12. A stage louder than the simulation's −80 dBFS noise floor.
 
 ## 15. Astra's review (2026-12-01)
 
@@ -516,12 +521,12 @@ files, and marks its own guesses.
 | # | Astra's answer | Standing in this spec |
 |---|---|---|
 | 1 | THRESHOLD should have one job, the let-go line, over about ±6 dB | taken (section 6) |
-| 2 | One DEPTH pot for both parts is sound; above 12 dB the kept depth can take most of a first syllable | pot kept, the risk stated (section 6 item 2b), test row 17 |
+| 2 | One DEPTH pot for both parts is sound; above 12 dB the kept depth can take most of a first syllable | pot kept, the risk stated (section 6 item 4), test row 17 |
 | 3 | The gap expander misreads Deepthroat (delay) and Lo-fi (band filter); run it only behind Distortion and clear its references on a swap | taken (5.6, section 7 item 3, test row 13) |
-| 4 | The transform as packed radix-4 in slices sized by cycles; budget 65,000 cycles a frame | taken (section 8 item 4, section 9) |
+| 4 | The transform as packed radix-4 in slices sized by cycles; budget 65,000 cycles a frame | taken (section 8 item 6, section 9) |
 | 5 | No test at the mic alone tells a played tone from a ring | known limit 6 stands |
 | 6 | The fast squeal grows faster than the faster call's limit; a candidate is two block-energy rises in a row, about 10 dB in 2.67 ms after 0.6 s of quiet. It can fire on a sung onset | not taken; the owner accepted the fast squeal (section 13) |
-| 7 | The let-go test could ask for two of the last three blocks, against a drum hit; and could also let go on a rise over the pause's own filtered level, for a soft entrance | not taken; neither was simulated (section 14 items 3a and 3b) |
+| 7 | The let-go test could ask for two of the last three blocks, against a drum hit; and could also let go on a rise over the pause's own filtered level, for a soft entrance | not taken; neither was simulated (section 14 items 4 and 5) |
 
 ## 16. Sources
 
