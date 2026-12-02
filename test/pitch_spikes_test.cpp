@@ -159,7 +159,7 @@ constexpr int kShortRest = kSlotFadeBlocks + 2;  // the fade-out ends and two bl
 
 Layout trackerLayout(Card subject) {
   Layout layout;
-  layout.card = {{Card::InputGate, Card::Empty, Card::Empty, Card::Unison, Card::Slapback, subject, Card::Gate,
+  layout.card = {{Card::InputGate, Card::Empty, Card::Empty, Card::Unison, Card::Slapback, subject, Card::FeedbackTame,
                   Card::ReverbSpring}};
   return layout;
 }

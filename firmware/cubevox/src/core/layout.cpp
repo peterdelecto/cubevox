@@ -7,7 +7,7 @@
 
 Layout defaultLayout() {
   return {{Card::InputGate, Card::Autotune, Card::PitchShift, Card::Unison,
-           Card::Slapback, Card::Distortion, Card::Gate, Card::ReverbSpring}};
+           Card::Slapback, Card::Distortion, Card::FeedbackTame, Card::ReverbSpring}};
 }
 
 namespace {
@@ -17,7 +17,7 @@ constexpr std::array<SwapCards, static_cast<size_t>(SwapSlot::Count)> kSwapCards
     {3, {Card::PitchShift, Card::FormantShift, Card::FormantFollower}, {"PITCH", "FORMANT", "APRAXIA"}},
     {2, {Card::Unison, Card::Mob, Card::Empty}, {"UNISON", "MOB", ""}},
     {3, {Card::Distortion, Card::Deepthroat, Card::Lofi}, {"DISTORTION", "DEEPTHROAT", "LO-FI"}},
-    {2, {Card::Gate, Card::Chatter, Card::Empty}, {"FDBK TAME", "CHATTER", ""}},
+    {2, {Card::FeedbackTame, Card::Chatter, Card::Empty}, {"FDBK TAME", "CHATTER", ""}},
     {2, {Card::ReverbSpring, Card::ReverbChasm, Card::Empty}, {"SPRING", "CHASM", ""}},
 }};
 

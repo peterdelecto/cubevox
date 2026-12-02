@@ -166,6 +166,12 @@ cubevox_engine_test(pitch_spikes ${CUBEVOX_REGISTRY_SOURCES} ${CUBEVOX_CORE_DIR}
                     ${CUBEVOX_CORE_DIR}/level.cpp)
 target_compile_definitions(pitch_spikes_test PRIVATE CUBEVOX_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples")
 cubevox_engine_test(stage_feedback)
+# The closed-loop rows run the box's chain through the host audio block, as the simulation did.
+file(GLOB CUBEVOX_CORE_ONLY_SOURCES CONFIGURE_DEPENDS ${CUBEVOX_CORE_DIR}/*.cpp)
+cubevox_engine_test(feedback_tame ${CUBEVOX_CORE_ONLY_SOURCES} ${CMAKE_SOURCE_DIR}/firmware/host/audio_block.cpp)
+target_include_directories(feedback_tame_test PRIVATE ${CMAKE_SOURCE_DIR}/firmware/host ${CMAKE_SOURCE_DIR}/tools/font-editor/fonts)
+target_compile_definitions(feedback_tame_test PRIVATE CUBEVOX_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples"
+                           CUBEVOX_ROOMS_DIR="${CMAKE_SOURCE_DIR}/test/data/rooms")
 
 # firmware core and ui tiers: every src/core/*.cpp and src/ui/*.cpp must compile on the host
 # (no Arduino, no HAL, no board/ include).

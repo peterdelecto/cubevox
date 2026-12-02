@@ -367,7 +367,7 @@ void drawTopBand(Frame& f) {
 // stacks FDBK TAME over CHATTER, the slot 4 switch has UNISON and MOB side by side, the slot 6 switch
 // stacks DISTORTION, DEEPTHROAT and LO-FI, and the slot 3 switch stacks PITCH, FORMANT and APRAXIA.
 constexpr std::array<GridCell, 2> kSlot7Cells = {{{"FDBK TAME", 0.0f, 0, 1.0f}, {"CHATTER", 0.0f, 1, 1.0f}}};
-constexpr std::array<Card, 2> kSlot7Cards = {Card::Gate, Card::Chatter};
+constexpr std::array<Card, 2> kSlot7Cards = {Card::FeedbackTame, Card::Chatter};
 constexpr std::array<GridCell, 2> kSlot4Cells = {{{"UNISON", 0.0f, 0, 0.5f}, {"MOB", 0.5f, 0, 0.5f}}};
 constexpr std::array<Card, 2> kSlot4Cards = {Card::Unison, Card::Mob};
 constexpr std::array<GridCell, kStackRows> kSlot6Cells = {

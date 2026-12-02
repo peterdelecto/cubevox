@@ -909,7 +909,7 @@ void checkMenuSlot7Redraw() {
 // every other slot and setting as they were, and the row shows each card. The layout with each card
 // survives a save and a reload.
 void checkMenuSlot7Click() {
-  const Card order[] = {Card::Chatter, Card::Gate};
+  const Card order[] = {Card::Chatter, Card::FeedbackTame};
   const char* const values[] = {"CHATTER", "FDBK TAME"};
   MenuRig m;
   m.openListAt(kSlot7Card);
@@ -936,14 +936,14 @@ void checkMenuSlot7Click() {
   // stress-run rows, so a repeat is the refusal that remains.
   MenuRig tight;
   tight.layout = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Mob, Card::Slapback, Card::Distortion,
-                   Card::Gate, Card::Chatter}};
+                   Card::FeedbackTame, Card::Chatter}};
   Layout chatter = tight.layout;
   chatter.card[kSlot7Slot] = Card::Chatter;
   check(layoutValid(tight.layout).ok() && !layoutValid(chatter).ok(),
         "menu: the layout fits with Feedback Tame and refuses a second Chatter");
   tight.openListAt(kSlot7Card);
   check(ui::applyAction(tight.step(0, true), tight.settings, tight.layout) == ui::ApplyResult::None &&
-            tight.layout.card[kSlot7Slot] == Card::Gate,
+            tight.layout.card[kSlot7Slot] == Card::FeedbackTame,
         "menu: the click passes over the card the layout refuses");
   tight.draw();
   check(cursorRowIs(tight.canvas, tight.row(kSlot7Card), kSlot7Card, "FDBK TAME"),
@@ -1496,7 +1496,7 @@ void checkScreenshots() {
     Card card;
     const char* value;
     const char* file;
-  } slot7Shots[] = {{Card::Gate, "FDBK TAME", "oled-menu-slot7-gate.pgm"},
+  } slot7Shots[] = {{Card::FeedbackTame, "FDBK TAME", "oled-menu-slot7-gate.pgm"},
                     {Card::Chatter, "CHATTER", "oled-menu-slot7-chatter.pgm"}};
   for (const auto& shot : slot7Shots) {
     MenuRig slot7;

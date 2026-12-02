@@ -103,6 +103,14 @@
   period the tracker reads they hand over: the card's voice starts over whole (`startWhole`) while the stand-in's
   voice plays on in `StandInHandOver` and crosses to it over 5 ms at a held power. Through clamped and
   out-of-range frames the Formant engine keeps its last in-range period. `2026-12-01-stand-in-pitch-design.md`.
+- The Feedback Tame card (`engine/feedback_tame.h`, `2026-12-01-feedback-tame-design.md`) multiplies its input by
+  one gain that never goes over 0 dB. The chain hands it `FeedbackTameTaps`: the mic block copied ahead of CLEANUP
+  EQ's front half, and the block peak of the input of the slot ahead of it, keyed only when that slot holds
+  Distortion. Its 32,268 B sit in D1 inside `gChain`, kept in `.bss` by a constructor that calls `reset()`, as Mob's
+  is. The frame's analysis runs in slices at the start of each block, and its answer lands `kAnswerBlocks` (12)
+  blocks after the frame closes. The card matched the simulated card at 12 and not at 13 or more, and the
+  simulation is gone, so the closed-loop rows of `feedback_tame_test` are what hold a change to that constant or to
+  the slice weights. While both parts rest at 0 dB the card is a bit-exact copy.
 - The tracker reads its history from the caller's ring, so the ring must hold the whole call before
   `PitchTracker::push` runs (each engine writes its ring first). The tests use `RingedTracker`
   (`test/ringed_tracker.h`), which keeps a ring of its own, and `PitchSeries` (`test/pitch_series.h`), which

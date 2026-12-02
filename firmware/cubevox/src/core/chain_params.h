@@ -6,6 +6,7 @@
 #include "engine/chatter.h"
 #include "engine/mob.h"
 #include "engine/distortion.h"
+#include "engine/feedback_tame.h"
 #include "engine/formant_follower.h"
 #include "engine/gate.h"
 #include "engine/deepthroat.h"
@@ -25,7 +26,7 @@ struct ChainParams {
   cv::SlapbackParams slapback;
   cv::DistortionParams distortion;
   cv::DeepthroatParams deepthroat;
-  cv::GateParams gate;
+  cv::FeedbackTameParams feedbackTame;
   cv::LofiParams lofi;
   cv::ChatterParams chatter;  // keyFromGate is set by placing the Input gate; runChatter passes the gate's state
   cv::ReverbParams reverb;

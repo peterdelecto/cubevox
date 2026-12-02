@@ -13,7 +13,7 @@ ChainParams::ChainParams() {
   inputGate.on = true;
   inputGate.thresholdDb = kInputGateThresholdDb;
   inputGate.tuning = cv::inputGateTuning();
-  gate.on = false;
+  feedbackTame.on = false;
   pitchCards.autotune.on = false;
   pitchCards.pitchShift.on = false;
   pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;  // until composeSnapshot reads its pot

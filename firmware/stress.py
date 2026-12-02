@@ -9,7 +9,7 @@ Adam's clip through the chain and measures the per-slot and per-block cycle coun
 Pass 1 pins every knob at its top and reads the counters after --seconds. Pass 2 hands the knobs back
 to the panel and sweeps SEMITONES (Pitch Shift's upper knob), SHIFT (Formant Shift's upper knob), Formant Shift MIX
 (its lower knob), the reverb MIX (the reverb slot's lower knob), both Echo knobs, both Input gate
-knobs and both Feedback Tame knobs (Threshold across the whole knob, then Decay), both Unison knobs (Rate, then
+knobs and both Feedback Tame knobs (Threshold across the whole knob, then Depth), both Unison knobs (Rate, then
 Depth), both Distortion knobs (TONE again with DRIVE pinned at 100 %, and TONE stepped inside a DRIVE
 glide, the costliest moving block), both Chatter knobs, both Lo-fi knobs, both Apraxia knobs (SENSITIVITY,
 RANGE), both Deepthroat knobs (GROWL, MIX) and, when Mob is placed, both Mob
@@ -110,7 +110,7 @@ PORT_ERRORS = (cubevox_port.PortError, cubevox_port.PortGone)
 # Card id to the costs.h row that bounds it.
 ROW_OF = {
     "input_gate": "kInputGate", "autotune": "kAutotune", "octave": "kPitchShift", "unison": "kUnison",
-    "slapback": "kSlapback", "distortion": "kDistortion", "gate": "kGate",
+    "slapback": "kSlapback", "distortion": "kDistortion", "gate": "kFeedbackTame",
     "reverb_spring": "kReverbSpring", "reverb_chasm": "kReverbChasm", "crowd": "kMob",
     "formant": "kFormantShift", "bloom": "kChatter", "lofi": "kLofi",
     "formant_follow": "kFormantFollower", "growl": "kDeepthroat",
@@ -428,7 +428,7 @@ def sweeps(slots):
         if card in ("input_gate", "gate"):
             name = "Input gate" if card == "input_gate" else "Feedback Tame"
             found.append(Sweep(i, 1, f"{name} Threshold"))
-            found.append(Sweep(i, 2, f"{name} Decay"))
+            found.append(Sweep(i, 2, f"{name} {'Decay' if card == 'input_gate' else 'Depth'}"))
         if card == "unison":
             found.append(Sweep(i, 1, "Unison Rate"))
             found.append(Sweep(i, 2, "Unison Depth"))

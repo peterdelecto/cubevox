@@ -296,8 +296,8 @@ void checkEnginesToResetAtSlot7() {
   check(enginesToReset(formantShift, apraxia) == bit(Engine::Formant),
         "reset: Formant Shift to Apraxia in slot 3 resets the Formant engine once, which both cards share");
   check(enginesToReset(base, lofi) == (bit(Engine::Distortion) | bit(Engine::Lofi)) &&
-            enginesToReset(base, chatter) == (bit(Engine::Gate) | bit(Engine::Chatter)) &&
-            enginesToReset(chatter, base) == (bit(Engine::Gate) | bit(Engine::Chatter)),
+            enginesToReset(base, chatter) == (bit(Engine::FeedbackTame) | bit(Engine::Chatter)) &&
+            enginesToReset(chatter, base) == (bit(Engine::FeedbackTame) | bit(Engine::Chatter)),
         "reset: a slot 6 or slot 7 swap resets the engine it leaves and the engine it enters");
 }
 

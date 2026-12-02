@@ -414,7 +414,7 @@ def stress_failures():
         failed.append(f"stress.py parse_stats reads the last slot and the EQ bucket as {st[7:]}")
     slots = ["input_gate", "autotune", "octave", "unison", "slapback", "distortion", "gate", "reverb_spring"]
     labels = [s.label for s in stress.sweeps(slots)]
-    for want in ("Input gate Threshold", "Input gate Decay", "Feedback Tame Threshold", "Feedback Tame Decay", "Unison Rate",
+    for want in ("Input gate Threshold", "Input gate Decay", "Feedback Tame Threshold", "Feedback Tame Depth", "Unison Rate",
                  "Unison Depth", "Distortion DRIVE with TONE stepped inside the glide"):
         if want not in labels:
             failed.append(f"stress.py sweeps() has no '{want}' for the default slots")

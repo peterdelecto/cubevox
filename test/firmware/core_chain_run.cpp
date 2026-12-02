@@ -127,11 +127,14 @@ Run runBlock(Rig& rig, const ChainSnapshot& snap, const Block& in, Clock clock) 
 Block byHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
   Block cur = in;
   Block next{};
+  const int tameSlot = feedbackTameSlot(snap.layout);
+  if (tameSlot >= 0) noteTameMic(rig.engines, cur.data(), kN);
   rig.engines.polish.processFront(cur.data(), next.data(), kN, snap.params.eq);
   cur = next;
   PitchPath path;
   for (int s = 0; s < kSlotCount; ++s) {
     const Card c = snap.layout.card[static_cast<size_t>(s)];
+    if (s + 1 == tameSlot && c == Card::Distortion) noteTameKey(rig.engines, cur.data(), kN);
     if (runStage(rig.engines, c, cur.data(), next.data(), kN, snap.params, path)) cur = next;
   }
   rig.engines.polish.processBack(cur.data(), next.data(), kN, snap.params.eq);
@@ -139,35 +142,29 @@ Block byHand(Rig& rig, const ChainSnapshot& snap, const Block& in) {
 }
 
 void checkRouting() {
-  ChainParams p;  // the Input gate is on and the Gate is off
+  ChainParams p;  // the Input gate is on
   p.inputGate.thresholdDb = 0.0f;
   p.inputGate.tuning.holdMs = 0.0f;
-  p.gate.thresholdDb = 0.0f;
-  p.gate.tuning.holdMs = 0.0f;
 
   // A gate that is on has closed after 66 ms of a -10 dBFS tone against a threshold of 0 dB.
-  for (const bool inputGateCard : {true, false}) {
+  for (const bool gateOn : {true, false}) {
     ChainParams params = p;
-    params.inputGate.on = inputGateCard;
-    params.gate.on = !inputGateCard;
-    for (const Card c : {Card::InputGate, Card::Gate}) {
-      auto rig = newRig();
-      const bool shouldClose = (c == Card::InputGate) == inputGateCard;
-      Block in{};
-      Block out{};
-      PitchPath path;
-      bool copied = true;
-      for (int b = 0; b < 50; ++b) {
-        in = tone(b, 0.3f);
-        const bool wrote = runStage(rig->engines, c, in.data(), out.data(), kN, params, path);
-        check(wrote, "stage: a gate card always writes");
-        copied = copied && out == in;
-      }
-      if (shouldClose) {
-        check(rms(out) < 0.5 * rms(in), "stage: a card reads its own gate's settings and closes");
-      } else {
-        check(copied, "stage: a card whose gate is off passes the block untouched");
-      }
+    params.inputGate.on = gateOn;
+    auto rig = newRig();
+    Block in{};
+    Block out{};
+    PitchPath path;
+    bool copied = true;
+    for (int b = 0; b < 50; ++b) {
+      in = tone(b, 0.3f);
+      const bool wrote = runStage(rig->engines, Card::InputGate, in.data(), out.data(), kN, params, path);
+      check(wrote, "stage: a gate card always writes");
+      copied = copied && out == in;
+    }
+    if (gateOn) {
+      check(rms(out) < 0.5 * rms(in), "stage: a card reads its own gate's settings and closes");
+    } else {
+      check(copied, "stage: a card whose gate is off passes the block untouched");
     }
   }
 }
@@ -856,29 +853,55 @@ void checkSlotFlipReverses() {
 }
 
 // The Input gate's engine runs while its slot is off, because its detector feeds the status reply's
-// floor_dbfs and keys the Chatter card. A Gate card stops with its slot. Either way the dry input passes
-// bit for bit.
+// floor_dbfs and keys the Chatter card. The dry input passes bit for bit.
 void checkInputGateKeepsDetector() {
   const Block in = tone(0, 0.3f);
-  for (const bool inputGate : {true, false}) {
-    const Layout layout = layoutOf({inputGate ? Card::InputGate : Card::Gate});
-    const ChainSnapshot off = snapshotToggles(layout, 0.5f, allToggles(false));
-    auto rig = newRig();
-    bool same = true;
-    for (int b = 0; b < 30; ++b) {
-      const Block x = tone(b, 0.3f);
-      const Run run = runBlock(*rig, off, x, StillClock());
-      if (b >= 2 * kSlotFadeBlocks) same = same && run.out == x;
-    }
-    const float peak = inputGate ? rig->engines.inputGate.takeDetectorPeak() : rig->engines.gate.takeDetectorPeak();
-    runBlock(*rig, off, in, StillClock());
-    const float after = inputGate ? rig->engines.inputGate.takeDetectorPeak() : rig->engines.gate.takeDetectorPeak();
-    if (inputGate) {
-      check(peak > 0.1f && after > 0.1f && same, "slot flip: the Input gate's detector keeps reading with its toggle off and the block passes untouched");
-    } else {
-      check(peak > 0.0f && after == 0.0f && same, "slot flip: a Gate card stops with its toggle off and the block passes untouched");
-    }
+  const Layout layout = layoutOf({Card::InputGate});
+  const ChainSnapshot off = snapshotToggles(layout, 0.5f, allToggles(false));
+  auto rig = newRig();
+  bool same = true;
+  for (int b = 0; b < 30; ++b) {
+    const Block x = tone(b, 0.3f);
+    const Run run = runBlock(*rig, off, x, StillClock());
+    if (b >= 2 * kSlotFadeBlocks) same = same && run.out == x;
   }
+  const float peak = rig->engines.inputGate.takeDetectorPeak();
+  runBlock(*rig, off, in, StillClock());
+  const float after = rig->engines.inputGate.takeDetectorPeak();
+  check(peak > 0.1f && after > 0.1f && same, "slot flip: the Input gate's detector keeps reading with its toggle off and the block passes untouched");
+}
+
+// Feedback Tame's taps. The chain copies the mic block ahead of CLEANUP EQ's front half only while the layout
+// places the card, and reads the key peak of the slot directly ahead of it when that slot holds Distortion,
+// toggle on or off. Any other card or an Empty slot there leaves the key shut.
+void checkTameTaps() {
+  const Block in = tone(0, 0.3f);
+  const float peak = 0.3f * 0.9999f;  // the tone's block peak is under its amplitude
+  struct Row {
+    const char* label;
+    Layout layout;
+    bool toggles;
+    bool keyed;
+  };
+  const Row rows[] = {
+      {"Distortion on", layoutOf({Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Distortion, Card::FeedbackTame}), true, true},
+      {"Distortion off", layoutOf({Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Distortion, Card::FeedbackTame}), false, true},
+      {"Lo-fi", layoutOf({Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Lofi, Card::FeedbackTame}), true, false},
+      {"Empty", layoutOf({Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::Empty, Card::FeedbackTame}), true, false},
+  };
+  for (const Row& row : rows) {
+    auto rig = newRig();
+    const ChainSnapshot snap = snapshotToggles(row.layout, 0.5f, allToggles(row.toggles));
+    runBlock(*rig, snap, in, StillClock());
+    const TameTaps& t = rig->engines.tameTaps;
+    const bool micIsInput = std::equal(in.begin(), in.end(), t.mic.begin());
+    const bool keyOk = t.keyed == row.keyed && (row.keyed ? t.keyPeak > 0.9f * peak && t.keyPeak <= 0.3f : t.keyPeak == 0.0f);
+    check(micIsInput && keyOk, (std::string("tame taps: the mic block is the input and the key is read for ") + row.label).c_str());
+  }
+  auto none = newRig();
+  runBlock(*none, snapshotFor(layoutOf({Card::Distortion}), 0.5f, false), in, StillClock());
+  check(allZero(none->engines.tameTaps.mic) && !none->engines.tameTaps.keyed,
+        "tame taps: a layout without the card copies no mic block and reads no key");
 }
 
 // The Input gate switched off in a pause, with the room floor 9 dB under its threshold and the gate
@@ -2006,6 +2029,7 @@ void checkChainRun() {
   checkUnisonToggle();
   checkSlotFlipReverses();
   checkInputGateKeepsDetector();
+  checkTameTaps();
   checkInputGateOffInPause();
   checkPitchCardToggles();
   checkPitchTogglesFadeOwnSlot();

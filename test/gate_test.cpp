@@ -57,21 +57,12 @@ cv::GateParams fixedParams() {
   return p;
 }
 
-// Each card as the box sets it: the registry's pot mapping on top of the chain defaults.
+// The Input gate as the box sets it: the registry's pot mapping on top of the chain defaults.
 cv::GateParams boxInputGate(float thresholdPos, float decayPos) {
   ChainParams chain;
   applyKnob(Card::InputGate, 0, thresholdPos, chain);
   applyKnob(Card::InputGate, 1, decayPos, chain);
   return chain.inputGate;
-}
-
-cv::GateParams boxGate(float thresholdPos, float decayPos) {
-  ChainParams chain;
-  applyKnob(Card::Gate, 0, thresholdPos, chain);
-  applyKnob(Card::Gate, 1, decayPos, chain);
-  cv::GateParams p = chain.gate;
-  p.on = true;
-  return p;
 }
 
 bool report(const char* name, bool ok, const char* fmt, double a, double b = 0.0, double c = 0.0,
@@ -220,13 +211,10 @@ float heldNoteLowestGain(const cv::GateParams& p, double hz, double underDb, dou
 
 bool testHeldNote() {
   const cv::GateParams input = boxInputGate(0.5f, 0.5f);  // -55 dBFS, 3 dB hysteresis
-  cv::GateParams gate = boxGate(0.5f, 0.5f);               // -40 dBFS, 6 dB hysteresis
-  gate.tuning.detectorHpHz = 0.0f;
   float worst = 0.0f;
   for (const double hz : {78.0, 100.0, 220.0, 440.0}) {
     worst = std::fmin(worst, heldNoteLowestGain(input, hz, 0.5, 1.0));  // troughs 1.5 dB under
     worst = std::fmin(worst, heldNoteLowestGain(input, hz, 2.0, 0.0));
-    worst = std::fmin(worst, heldNoteLowestGain(gate, hz, 2.0, 1.0));   // troughs 3 dB under
   }
   return report("held note", worst > -1.0f,
                 "notes 78 to 440 Hz hovering 0.5 to 2 dB under the threshold, 5 Hz +-1 dB vibrato: lowest gain %.2f dB (> -1)",
@@ -277,30 +265,27 @@ bool testCallSizes() {
   constexpr int kSegment = 1000;
   const std::vector<float> in = burstProgram(2);
   bool same = true;
-  for (const bool inputCard : {true, false}) {
-    std::vector<float> want;
-    for (const int chunk : {1, 17, 64, 200, 1000}) {
-      cv::Gate g;
-      g.reset();
-      std::vector<float> out(in.size());
-      for (size_t at = 0; at < in.size(); at += kSegment) {
-        const int seg = static_cast<int>(at / kSegment);
-        cv::GateParams p = inputCard ? boxInputGate(0.2f + 0.01f * static_cast<float>(seg % 50), 0.5f)
-                                     : boxGate(0.2f + 0.01f * static_cast<float>(seg % 50), 0.3f);
-        p.on = (seg / 40) % 2 == 0;
-        const int len = static_cast<int>(std::min<size_t>(kSegment, in.size() - at));
-        for (int done = 0; done < len; done += chunk) {
-          const int m = std::min(chunk, len - done);
-          gInProcess = true;
-          g.process(&in[at + static_cast<size_t>(done)], &out[at + static_cast<size_t>(done)], m, p);
-          gInProcess = false;
-        }
+  std::vector<float> want;
+  for (const int chunk : {1, 17, 64, 200, 1000}) {
+    cv::Gate g;
+    g.reset();
+    std::vector<float> out(in.size());
+    for (size_t at = 0; at < in.size(); at += kSegment) {
+      const int seg = static_cast<int>(at / kSegment);
+      cv::GateParams p = boxInputGate(0.2f + 0.01f * static_cast<float>(seg % 50), 0.5f);
+      p.on = (seg / 40) % 2 == 0;
+      const int len = static_cast<int>(std::min<size_t>(kSegment, in.size() - at));
+      for (int done = 0; done < len; done += chunk) {
+        const int m = std::min(chunk, len - done);
+        gInProcess = true;
+        g.process(&in[at + static_cast<size_t>(done)], &out[at + static_cast<size_t>(done)], m, p);
+        gInProcess = false;
       }
-      if (want.empty()) want = out;
-      else same = same && out == want;
     }
+    if (want.empty()) want = out;
+    else same = same && out == want;
   }
-  return report("call sizes", same, "calls of 17, 64, 200 and 1000 samples equal one sample a call, both cards (%.0f = same)",
+  return report("call sizes", same, "calls of 17, 64, 200 and 1000 samples equal one sample a call (%.0f = same)",
                 same ? 1.0 : 0.0);
 }
 
@@ -370,7 +355,7 @@ Travel measureTravel(float rangeDb, float attackMs, float releaseMs) {
   return {static_cast<double>(rise) / kMs, static_cast<double>(fall - start) / kMs};
 }
 
-// Attack and release are travel times for any range. Both cards share the law.
+// Attack and release are travel times for any range.
 bool testTravelTimes() {
   bool ok = true;
   double worst = 0.0;
@@ -387,18 +372,6 @@ bool testTravelTimes() {
   }
   return report("travel times", ok, "gain within 1 dB of open or closed after the time shown, ranges -80 and -40 dB: worst error %.2f %% (< 3)",
                 100.0 * worst);
-}
-
-// The Gate opens from its full close inside 1.1 ms of a burst, as the Input gate does.
-bool testGateAttack() {
-  const cv::GateParams p = boxGate(0.5f, 0.5f);
-  Rig r;
-  r.gate.reset();
-  r.feed(2 * cv::kSampleRate, 1000.0, 0.0f, p);
-  const std::vector<float> up = r.feed(20 * kMs, 1000.0, dbfs(static_cast<double>(p.thresholdDb) + 10.0), p);
-  const int t = firstWhere(up, 0, [](float g) { return g >= -1.0f; });
-  const double ms = t < 0 ? 1e9 : static_cast<double>(t) / kMs;
-  return report("gate attack", ms <= 1.1, "from a full close, within 1 dB of open after %.3f ms (<= 1.1)", ms);
 }
 
 // Block gains of a floor tone through a gate switched on or off while closed.
@@ -440,28 +413,26 @@ bool testOnOffFade() {
                 off.front(), off.back(), on.front(), on.back());
 }
 
-// A NaN, an infinity or a sample past +80 dBFS does not leave either gate open. The output keeps the
+// A NaN, an infinity or a sample past +80 dBFS does not leave the gate open. The output keeps the
 // bad sample so the chain's guard still sees it.
 bool testBadSamples() {
   bool ok = true;
-  for (const bool inputCard : {true, false}) {
-    const cv::GateParams p = inputCard ? boxInputGate(0.5f, 0.0f) : boxGate(0.5f, 0.0f);
-    for (const float bad : {NAN, INFINITY, -INFINITY, 3e38f, 1e30f, 1e5f}) {
-      Probe r;
-      r.gate.reset();
-      for (int n = 0; n < 100 * kMs; ++n) r.step(0.1f * static_cast<float>(std::sin(2.0 * kPi * 440.0 * n / cv::kSampleRate)), p);
-      const float y = r.step(bad, p);
-      ok = ok && (std::isfinite(bad) || !std::isfinite(y));
-      for (int n = 0; n < 2 * cv::kSampleRate; ++n) r.step(0.0f, p);
-      ok = ok && !r.gate.open() && r.gate.gainDb() <= p.tuning.rangeDb + 1.0f;
-      const float peak = r.gate.takeDetectorPeak();
-      ok = ok && std::isfinite(peak) && peak < 1e4f;
-    }
+  const cv::GateParams p = boxInputGate(0.5f, 0.0f);
+  for (const float bad : {NAN, INFINITY, -INFINITY, 3e38f, 1e30f, 1e5f}) {
+    Probe r;
+    r.gate.reset();
+    for (int n = 0; n < 100 * kMs; ++n) r.step(0.1f * static_cast<float>(std::sin(2.0 * kPi * 440.0 * n / cv::kSampleRate)), p);
+    const float y = r.step(bad, p);
+    ok = ok && (std::isfinite(bad) || !std::isfinite(y));
+    for (int n = 0; n < 2 * cv::kSampleRate; ++n) r.step(0.0f, p);
+    ok = ok && !r.gate.open() && r.gate.gainDb() <= p.tuning.rangeDb + 1.0f;
+    const float peak = r.gate.takeDetectorPeak();
+    ok = ok && std::isfinite(peak) && peak < 1e4f;
   }
   const bool floorOk = peakDbfs(INFINITY) <= 80.0f && std::isfinite(peakDbfs(INFINITY)) && peakDbfs(1e4f) <= 80.001f &&
                        peakDbfs(1.0f) == 0.0f && peakDbfs(0.0f) == kFloorSilentDb && peakDbfs(NAN) == kFloorSilentDb;
   return report("bad samples", ok && floorOk,
-                "NaN, +-inf and huge samples leave both gates shut after 2 s (%.0f), floor_dbfs stays finite (%.0f)",
+                "NaN, +-inf and huge samples leave the gate shut after 2 s (%.0f), floor_dbfs stays finite (%.0f)",
                 ok ? 1.0 : 0.0, floorOk ? 1.0 : 0.0);
 }
 
@@ -470,7 +441,7 @@ bool testHoldClamp() {
   const std::vector<float> in = burstProgram(2);
   std::vector<float> a(in.size()), b(in.size());
   for (int which = 0; which < 2; ++which) {
-    cv::GateParams p = boxGate(0.5f, 0.5f);
+    cv::GateParams p = boxInputGate(0.5f, 0.5f);
     p.tuning.holdMs = which == 0 ? cv::kGateHoldMaxMs : 1e9f;
     cv::Gate g;
     g.reset();
@@ -693,7 +664,6 @@ int main() {
   ok &= testCallSizes();
   ok &= testLevelEdges();
   ok &= testTravelTimes();
-  ok &= testGateAttack();
   ok &= testOnOffFade();
   ok &= testBadSamples();
   ok &= testHoldClamp();

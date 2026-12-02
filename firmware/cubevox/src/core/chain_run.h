@@ -9,13 +9,25 @@
 #include <utility>
 
 #include "core/compose.h"
+#include "core/layout.h"
 #include "core/output_stage.h"
 #include "core/registry.h"
 #include "core/slots.h"
 #include "engine/autotune_fx.h"
+#include "engine/common.h"
 #include "engine/formant_fx.h"
 #include "engine/pitch_shift_fx.h"
 #include "engine/upstream_pitch.h"
+
+// What the Feedback Tame card hears besides its own input. The chain fills it each block while a layout
+// places the card, and runStage hands it to the engine. `mic` is the block as it entered the box, ahead of
+// CLEANUP EQ's front half. `keyPeak` is the block peak (linear) of the input of the slot directly ahead of the
+// card, read before that slot runs, and `keyed` is true only when that slot holds Distortion.
+struct TameTaps {
+  std::array<float, cv::kBlock> mic{};
+  float keyPeak = 0.0f;
+  bool keyed = false;
+};
 
 // Gathers the engines the chain runs, each in reset state once constructed. AutotuneFx, PitchShiftFx, Unison
 // and Distortion are references because the board places them in DTCM.
@@ -31,7 +43,7 @@ struct ChainEngines {
   cv::Unison& unison;
   cv::Slapback slapback;
   cv::Distortion& distortion;
-  cv::Gate gate;
+  cv::FeedbackTame feedbackTame;  // 33 kB, in D1 inside gChain like Mob and Deepthroat
   cv::Reverb reverb;
   cv::Mob mob;  // 60 kB: a ring and a tracker of its own, fed by the Autotune slot when one sits ahead
   cv::Lofi lofi;
@@ -39,6 +51,7 @@ struct ChainEngines {
   cv::Deepthroat deepthroat;  // keeps a 15 kB ring of its own input and a tracker for when no Autotune sits ahead
 
   cv::Polish polish;  // CLEANUP EQ
+  TameTaps tameTaps;  // the block's taps for feedbackTame
 };
 
 // Clears the state of engine `e`. Empty (kNoEngine) clears nothing. The Formant engine's reset clears
@@ -170,6 +183,15 @@ void mixSlotFade(float* wet, const float* dry, int n, int from, int to);
 bool runSlot(ChainEngines& engines, SlotFades& fades, int s, const ChainSnapshot& snap, const float* in, float* out,
              int n, PitchPath& path);
 
+// The slot that holds Feedback Tame, -1 when the layout places none.
+int feedbackTameSlot(const Layout& layout);
+
+// Copies the block `mic` (n <= kBlock samples) into the Feedback Tame taps and clears the key.
+void noteTameMic(ChainEngines& engines, const float* mic, int n);
+
+// Reads the peak of the input `in` of the slot directly ahead of Feedback Tame into the taps and sets `keyed`.
+void noteTameKey(ChainEngines& engines, const float* in, int n);
+
 // The tap runChain calls when its caller wants none.
 struct NoTap {
   void operator()(const float*) const {}
@@ -189,10 +211,13 @@ bool runChain(ChainEngines& engines, SlotFades& fades, float* a, float* b, int n
   const ChainParams& p = snap.params;
   float* const result = a;
   PitchPath path;
+  const int tameSlot = feedbackTameSlot(snap.layout);
+  if (tameSlot >= 0) noteTameMic(engines, a, n);
   const uint32_t frontStart = cycleClock();
   engines.polish.processFront(a, a, n, p.eq);
   const uint32_t frontCycles = cycleClock() - frontStart;
   for (int s = 0; s < kSlotCount; ++s) {
+    if (s + 1 == tameSlot && snap.layout.card[static_cast<size_t>(s)] == Card::Distortion) noteTameKey(engines, a, n);
     const uint32_t start = cycleClock();
     const bool wrote = runSlot(engines, fades, s, snap, a, b, n, path);
     cycles.slot[static_cast<size_t>(s)] = cycleClock() - start;

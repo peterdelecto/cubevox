@@ -303,6 +303,36 @@ void checkNoStaleAudio() {
         "swap at once: the same stale ring with no swap to clear it is heard");
 }
 
+// A 1 kHz tone alone at the mic for 2 s gives Feedback Tame a dip. Swapping slot 7 to Chatter and back clears
+// the engine, so it returns with no dip and no memory of the tone, as at a switch-on.
+void checkFeedbackTameClearsOnSwap() {
+  constexpr double kPi = 3.14159265358979323846;
+  const auto lone = [](int block) {
+    Block x{};
+    for (int i = 0; i < kN; ++i) {
+      const double t = static_cast<double>(block * kN + i) / cv::kSampleRate;
+      x[static_cast<size_t>(i)] = static_cast<float>(0.1 * std::sin(2.0 * kPi * 1000.0 * t));
+    }
+    return x;
+  };
+  const Layout tame = defaultLayout();
+  Layout chatter = tame;
+  chatter.card[6] = Card::Chatter;
+  const auto on = allOnBut(-1);
+  auto box = std::make_unique<Box>(snapshotWith(tame, on));
+  int k = 0;
+  for (; k < 2 * cv::kSampleRate / kN; ++k) box->run(lone(k));
+  const bool dipped = box->engines.feedbackTame.gainDb() < -1.0f;
+  box->publish(snapshotWith(chatter, on));
+  for (int i = 0; i < 100; ++i, ++k) box->run(lone(k));
+  const bool clearedAway = box->engines.feedbackTame.gainDb() == 0.0f && box->engines.feedbackTame.dipDb() == 0.0f;
+  box->publish(snapshotWith(tame, on));
+  for (int i = 0; i < 100; ++i, ++k) box->run(lone(k));
+  const bool clearedBack = box->engines.feedbackTame.gainDb() == 0.0f && box->engines.feedbackTame.dipDb() == 0.0f;
+  check(dipped && clearedAway && clearedBack,
+        "swap at once: Feedback Tame holds a dip on a lone tone and returns clear after slot 7 swaps to Chatter and back");
+}
+
 }  // namespace
 
 void checkSwapAtOnce() {
@@ -311,4 +341,5 @@ void checkSwapAtOnce() {
   checkHeardSwapsFade();
   checkToggleAfterSwap();
   checkNoStaleAudio();
+  checkFeedbackTameClearsOnSwap();
 }
