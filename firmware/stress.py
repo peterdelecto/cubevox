@@ -411,8 +411,8 @@ def open_box(port, wait_s):
 # -- one measured run
 
 def sweeps(slots):
-    """The Sweep list this layout gets: each slot's knobs end to end, the Distortion cases that move a
-    block, and the gates and Unison, whose moving blocks cost more than their settled ones."""
+    """The Sweep list this layout gets: each slot's knobs end to end, and the Distortion cases that move a
+    block."""
     found = []
     for i, card in enumerate(slots):
         if card == "octave":

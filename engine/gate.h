@@ -10,9 +10,9 @@
 #include "engine/smooth.h"
 
 // Gate: a peak detector drives a gain computer with hysteresis, hold, and attack/release smoothing
-// of the gain in dB. The Gate card keeps the default tuning (a detector behind a one-pole high-pass
-// and a soft knee). The slot-1 Input gate runs inputGateTuning() (a plain peak detector and a hard
-// range). Both cards give attack and release as travel times.
+// of the gain in dB. The default tuning puts the detector behind a one-pole high-pass and uses a soft
+// knee. The slot-1 Input gate runs inputGateTuning() (a plain peak detector and a hard range). Attack
+// and release are travel times.
 //
 // The detector reads the larger of two running maxima over consecutive segments of kDetectorSegSmp
 // samples, so a sung note's pitch peaks hold the level between them and the hysteresis keeps its
@@ -40,7 +40,7 @@ constexpr float kGateDecayMaxMs = 1000.0f;
 constexpr float kGateHoldMaxMs = 10000.0f;
 
 struct GateTuning {
-  // The Gate card's defaults sit at the middle of its pots (Decay is the geometric middle).
+  // The release defaults to the geometric middle of the Decay range.
   float attackMs = 1.0f;  // closed range to within 1 dB of open
   float holdMs = 150.0f;
   float releaseMs = __builtin_sqrtf(kGateDecayMinMs * kGateDecayMaxMs);  // open to within 1 dB of closed

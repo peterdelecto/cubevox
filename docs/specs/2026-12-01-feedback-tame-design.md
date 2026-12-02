@@ -38,8 +38,10 @@ review of the parts the simulation never covered.
    bottom (`0 dB`) the card does nothing at all, toggle up or down.
 4. While he sings, he hears no change. The card passes his voice at full level.
 5. When he stops and the PA starts to ring, he hears a faint blip at about −50 dBFS. It lasts 0.13
-   to 0.24 s in the clean chain and up to 0.5 s with Echo. The card drops the level 8 dB inside 20 ms. If the ring holds, the card goes 2 dB deeper every
-   0.3 s, down to 12 dB.
+   to 0.24 s in the clean chain and up to 0.5 s with Echo. The card drops the level 8 dB inside
+   20 ms. If the ring holds, the card dips again about every 0.34 s, each time about 5 dB deeper,
+   until it holds the level 12 dB down. Each dip goes 4 dB under the level it then holds, so the
+   lowest moment at noon is 16 dB down.
 6. Through the rest of the pause the level creeps back up slowly. A ring that returns gets dipped
    again. In the simulation a ring sounded for 1 to 6 % of a pause, against all of the pause with no
    card in the clean chain.
@@ -49,7 +51,8 @@ review of the parts the simulation never covered.
 8. At the next pause the card goes straight to the depth it found in the last one.
 9. With Distortion in slot 6 driven hard (DRIVE 75 % and up), the gaps between his phrases turn down
    by up to 12 dB within about 0.1 s, and his quietest syllables lose about 10 dB at DRIVE 100 %. At
-   DRIVE 50 % and under, and behind Deepthroat or Lo-fi, this part does nothing.
+   DRIVE 50 % it leaves nine in ten of his sung blocks alone, and its worst single block lost
+   3.3 dB. Behind Deepthroat or Lo-fi, and with Distortion off, this part does nothing.
 10. Adam turns THRESHOLD (upper pot) when the card and his level disagree. If the level stays down
     when he comes back in softly, he turns it down. If a ring in a pause comes and goes in bursts,
     he turns it up.
@@ -69,8 +72,9 @@ review of the parts the simulation never covered.
     let go of a held dip at once.
 17. With the top switch set to BYPASS and flipped, Adam hears the dry mic. The card is not heard and
     a ring is not held down. The card still follows the ring underneath, so it comes in already at
-    its depth when BYPASS ends. Under MUTE the PA is silent and nothing rings. A held dip creeps back
-    up, and the level is full when he un-mutes, until a ring is called.
+    its depth when BYPASS ends. Under MUTE the PA is silent and nothing rings. A held dip stays,
+    because it rises 1 dB every 10 s at most (a dip of 24 dB was at 21 dB after 30 s). So the level
+    is still down when he un-mutes, and it comes back when he sings.
 
 What goes wrong, and what Adam hears then:
 
@@ -166,14 +170,14 @@ blocks (1.33 ms).
 | Tone age | at least 0.5 s |
 | Alone | the band less the tone and its 2nd to 5th harmonics is at least 10 dB under the band's peak of the last 2 s, for at least 0.5 s |
 | Trend | at least −3 dB/s |
-| Repeat | a tone that stays steady is called again every 0.3 s of age |
+| Repeat | a tone that stays steady is called again once 0.3 s more of age has passed. Age counts whole frames, so the repeat lands every 8 frames, 0.34 s |
 
 ### 5.3 The dip
 
 | Item | Value |
 |---|---|
 | First call | ceiling −4 dB; the gain dips to 4 dB under the ceiling at 12 dB per 20 ms |
-| Each later call | ceiling = min(ceiling, gain) − 2 dB, no lower than −DEPTH (−12 dB at noon) |
+| Each later call | ceiling = min(ceiling, gain) − 2 dB, no lower than −DEPTH (−12 dB at noon). By the next call the gain has come back to about 3 dB under the ceiling, so each call lands about 5 dB deeper. The ceiling reads −4, −9, −12 dB at noon |
 | After a dip | the gain returns to the ceiling at 3 dB/s |
 | Creep in a pause | the ceiling rises at 0.1 dB/s. From 2 dB under the gain at the last call to 1 dB over it, it rises at 0.02 dB/s. Past that the last call is forgotten |
 | Ramp | the gain moves in a straight line across each block |
@@ -581,3 +585,26 @@ Where the build differs from the sections above:
     work as well. Its clip 3 row reads 17 % over its reference on the slow cores, against 12 %
     allowed. The gate runs `ctest` at normal priority.
 11. Not run: the box stress run for the cost row.
+12. The trend is fitted over 7 frames, 0.26 s, where 5.1 says 0.3 s.
+13. The test for a tone standing alone takes the tone's 2nd to 5th harmonics off the band's power up
+    to 12 kHz, while the band's power is summed only to 11 kHz. For a tone over 2.2 kHz a harmonic
+    past 11 kHz comes off without having been counted, which leans a little toward a call. The
+    engine matched the simulated card with this in, and the simulation is gone, so it stays
+    (code audit finding 14).
+
+An independent code audit followed the merge (`build/audit/audit-feedback-tame-code.md`, 14
+findings, none in the card's behaviour). Its fix pass (v2.02.28, `build/audit/report-feedback-tame-fix-pass.md`)
+did the following:
+
+1. The closed-loop gates sit 5 to 6 dB from the readings, where they had 20 to 32 dB of room. Row 5
+   now allows a pause up to −65.9 dBFS (reads −71.9) and a first ring up to −44.7 dBFS (reads −49.7).
+2. A checkout without `samples/` reports the test to ctest as skipped. A missing single clip fails it.
+3. New rows hold the 0.5 s tone age, the first call's depth, the 0.1 dB/s rise after a single call,
+   the mic's 0.9 line, the clear start after a swap and after a switch-off, and DEPTH's floors at 18
+   and 24 dB in the loop.
+4. The mic copy in the chain cannot overrun. A call of more than 64 samples hands the card no mic
+   block.
+5. The tests do not hold the answer delay. With the answer at 13 blocks every row still passed, and
+   the readings moved by one block at most. So the port check's failure at 13 blocks, on one faint
+   ring in one room, is all that stands behind the choice of 12, and section 8 item 5's "does not
+   move without the check" can no longer be met, because the simulation is gone.

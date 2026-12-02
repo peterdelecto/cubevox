@@ -112,7 +112,7 @@ struct FeedbackTameParams {
 };
 
 struct FeedbackTameTaps {
-  const float* mic;  // n samples, the block as it entered the box
+  const float* mic;  // n samples, the block as it entered the box; null, the detector hears silence
   float keyPeak;     // block peak of slot 6's input (linear)
   bool keyed;        // false: the gap expander stays shut and its references are cleared
 };
@@ -179,6 +179,11 @@ constexpr int kSliceBudget = (kFrameCost + kWorkSlices - 1) / kWorkSlices;
 constexpr int kAnswerBlocks = 12;
 static_assert(kWorkSlices + 1 == kAnswerBlocks, "the answer lands kAnswerBlocks after the frame closes");
 static_assert(kWorkSlices + 2 < kHop / (kBlock / kDecimation), "the frame's work ends before the next frame closes");
+
+// reset() zeroes the decimator's phase and the frame count together, so with whole blocks a frame closes on a
+// block's last decimated sample, and the window slice at the next block's start sees no new samples.
+static_assert(kFrame % (kBlock / kDecimation) == 0 && kHop % (kBlock / kDecimation) == 0,
+              "a frame closes on a block's last decimated sample");
 static_assert(kPoints * kWindowCost <= kSliceBudget, "the window ends in the first slice, before new samples land");
 
 // Compile-time sine in double for the tables.

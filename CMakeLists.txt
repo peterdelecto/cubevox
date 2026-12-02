@@ -170,6 +170,8 @@ cubevox_engine_test(stage_feedback)
 file(GLOB CUBEVOX_CORE_ONLY_SOURCES CONFIGURE_DEPENDS ${CUBEVOX_CORE_DIR}/*.cpp)
 cubevox_engine_test(feedback_tame ${CUBEVOX_CORE_ONLY_SOURCES} ${CMAKE_SOURCE_DIR}/firmware/host/audio_block.cpp)
 target_include_directories(feedback_tame_test PRIVATE ${CMAKE_SOURCE_DIR}/firmware/host ${CMAKE_SOURCE_DIR}/tools/font-editor/fonts)
+# Without samples/ the test runs its engine rows and exits 77, which ctest shows as a skip.
+set_tests_properties(feedback_tame PROPERTIES SKIP_RETURN_CODE 77)
 target_compile_definitions(feedback_tame_test PRIVATE CUBEVOX_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples"
                            CUBEVOX_ROOMS_DIR="${CMAKE_SOURCE_DIR}/test/data/rooms")
 

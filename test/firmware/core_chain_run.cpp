@@ -904,6 +904,51 @@ void checkTameTaps() {
         "tame taps: a layout without the card copies no mic block and reads no key");
 }
 
+// A 1 kHz tone at 0.1 of full scale, alone, that continues across blocks.
+Block loneTone(int block) {
+  constexpr double kPi = 3.14159265358979323846;
+  Block x{};
+  for (int i = 0; i < kN; ++i) {
+    const double t = static_cast<double>(block * kN + i) / cv::kSampleRate;
+    x[static_cast<size_t>(i)] = static_cast<float>(0.1 * std::sin(2.0 * kPi * 1000.0 * t));
+  }
+  return x;
+}
+
+// A lone tone for 2 s gives Feedback Tame a dip, and 1 s of voice then lets it go, so the card keeps a depth
+// for the next pause. Its toggle off past the slot fade and back on starts it clear: no ceiling and no kept depth.
+void checkTameToggleStartsClear() {
+  const Layout layout = layoutOf({Card::FeedbackTame});
+  const ChainSnapshot on = snapshotToggles(layout, 0.5f, allToggles(true));
+  const ChainSnapshot off = snapshotToggles(layout, 0.5f, allToggles(false));
+  auto rig = newRig();
+  const cv::FeedbackTame& fx = rig->engines.feedbackTame;
+  int b = 0;
+  for (; b < 2 * cv::kSampleRate / kN; ++b) runBlock(*rig, on, loneTone(b), StillClock());
+  const bool dipped = fx.dipDb() < -1.0f;
+  for (int k = 0; k < cv::kSampleRate / kN; ++k, ++b) runBlock(*rig, on, tone(b, 0.3f), StillClock());
+  const bool kept = fx.keptDb() < -1.0f;
+  for (int k = 0; k < kSlotFadeBlocks + 4; ++k, ++b) runBlock(*rig, off, tone(b, 0.3f), StillClock());
+  runBlock(*rig, on, tone(b, 0.3f), StillClock());
+  check(dipped && kept && fx.ceilingDb() == 0.0f && fx.keptDb() == 0.0f,
+        "slot flip: Feedback Tame switched off past the fade and back on forgets its ceiling and its kept depth");
+}
+
+// A call of 3 blocks and 5 samples on a layout holding Feedback Tame stays inside the kBlock mic tap (the
+// firmware test runs under ASan) and leaves the card's gain at 0 dB on a quiet tone.
+void checkTameLongCall() {
+  constexpr int kLong = 3 * kN + 5;
+  const ChainSnapshot snap = snapshotToggles(layoutOf({Card::FeedbackTame}), 0.5f, allToggles(true));
+  auto rig = newRig();
+  std::vector<float> a(kLong), b(kLong);
+  for (int i = 0; i < kLong; ++i) a[static_cast<size_t>(i)] = 0.01f * std::sin(0.13f * static_cast<float>(i));
+  ChainCycles cycles;
+  bool finite = true;
+  for (int k = 0; k < 4; ++k) finite = runChain(rig->engines, rig->fades, a.data(), b.data(), kLong, snap, StillClock(), cycles) && finite;
+  check(finite && rig->engines.feedbackTame.gainDb() == 0.0f,
+        "tame taps: a call longer than a block stays inside the mic tap and leaves the card at 0 dB");
+}
+
 // The Input gate switched off in a pause, with the room floor 9 dB under its threshold and the gate
 // shut, brings the floor up to the dry level inside the slot fade and holds it there. The gate's own off
 // fade ends with the slot fade, so the floor does not cut again and swell back after the slot passes the
@@ -2030,6 +2075,8 @@ void checkChainRun() {
   checkSlotFlipReverses();
   checkInputGateKeepsDetector();
   checkTameTaps();
+  checkTameToggleStartsClear();
+  checkTameLongCall();
   checkInputGateOffInPause();
   checkPitchCardToggles();
   checkPitchTogglesFadeOwnSlot();

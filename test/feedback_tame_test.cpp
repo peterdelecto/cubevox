@@ -4,7 +4,9 @@
 // 2. The box's chain (the host audio block, as the simulation ran it) in a loop through three of the
 //    simulation's rooms: rows 4 to 8, 14 to 18, 20, 21, 23 and 24. The same chain with no loop: rows 10 to
 //    13 and 28.
-// No window, no audio device. The rows on Adam's clips read samples/ and skip when it is absent.
+// No window, no audio device. The rows on Adam's clips read samples/. Without the folder the test reports a
+// skip to ctest (kSkipped); with the folder and a clip missing or empty it fails.
+// The loop gates sit a margin off this build's readings, which the comment at each row quotes.
 
 #include <algorithm>
 #include <cmath>
@@ -35,6 +37,9 @@ using testutil::Signal;
 constexpr int kSecond = cv::kSampleRate;
 constexpr float kTickMs = 1000.0f * cv::kBlock / cv::kSampleRate;
 
+// The exit code ctest reads as a skip (SKIP_RETURN_CODE in CMakeLists.txt).
+constexpr int kSkipped = 77;
+
 // Row 3, over every run: the highest gain any block reported, and the samples louder out than in.
 float gTopGainDb = -1e9f;
 long gLouder = 0;
@@ -54,7 +59,7 @@ struct Scene {
 
 struct Trace {
   Signal out;
-  std::vector<float> dip, exp;
+  std::vector<float> dip, exp, ceil;
 };
 
 // DEPTH moves to `depthAfter` from sample `moveAt` on.
@@ -84,6 +89,7 @@ Trace run(const Scene& s, const Knobs& k, int chunk = cv::kBlock, bool inPlace =
     gInProcess = false;
     t.dip.push_back(fx->dipDb());
     t.exp.push_back(fx->expanderDb());
+    t.ceil.push_back(fx->ceilingDb());
     gTopGainDb = std::max(gTopGainDb, fx->gainDb());
   }
   for (size_t i = 0; i < in.size(); ++i) gLouder += std::fabs(t.out[i]) > std::fabs(in[i]) * (1.0f + 1e-6f) ? 1 : 0;
@@ -125,20 +131,44 @@ int firstBelow(const std::vector<float>& v, float db) {
 
 float lowest(const std::vector<float>& v) { return v.empty() ? 0.0f : *std::min_element(v.begin(), v.end()); }
 
+float lowestIn(const std::vector<float>& v, long from, long to) {
+  float m = 0.0f;
+  for (long j = std::max(0L, from); j < std::min(static_cast<long>(v.size()), to); ++j) m = std::min(m, v[static_cast<size_t>(j)]);
+  return m;
+}
+
 long differing(const Signal& a, const Signal& b) {
   long d = 0;
   for (size_t i = 0; i < a.size(); ++i) d += a[i] == b[i] ? 0 : 1;
   return d;
 }
 
-// Adam's three clips, each after 1 s of silence, as the simulation played them. Empty without samples/.
-Signal adamProgram(bool& present) {
-  Signal x;
+// Adam's three clips. `folder` is false when samples/ is not in this checkout; `missing` names the first
+// clip that is absent or empty.
+struct Clips {
+  std::vector<Signal> c;
+  bool folder = false;
+  std::string missing;
+  bool complete() const { return folder && missing.empty(); }
+};
+
+Clips loadClips() {
+  Clips k;
   std::error_code ec;
-  present = std::filesystem::is_directory(CUBEVOX_SAMPLES_DIR, ec);
+  k.folder = std::filesystem::is_directory(CUBEVOX_SAMPLES_DIR, ec);
   for (const char* name : clips::kNames) {
-    const Signal clip = testutil::readWav(std::string(CUBEVOX_SAMPLES_DIR) + "/" + name + ".wav");
-    if (clip.empty()) continue;
+    k.c.push_back(testutil::readWav(std::string(CUBEVOX_SAMPLES_DIR) + "/" + name + ".wav"));
+    if (k.c.back().empty() && k.missing.empty()) k.missing = name;
+  }
+  return k;
+}
+
+Clips gClips;
+
+// Adam's three clips, each after 1 s of silence, as the simulation played them.
+Signal adamProgram() {
+  Signal x;
+  for (const Signal& clip : gClips.c) {
     append(x, silence(1.0));
     append(x, clip);
   }
@@ -159,13 +189,7 @@ bool testSettledOff() {
 
 // Row 2: on, Adam's clips, no loop, slot 6 off. The card copies its input.
 bool testAdamCopies() {
-  bool present = false;
-  const Signal x = adamProgram(present);
-  if (!present) {
-    std::printf("SKIP on, Adam's clips  samples/ is not in this checkout\n");
-    return true;
-  }
-  if (x.empty()) return report("on, Adam's clips", false, "samples/ holds none of the three clips");
+  const Signal x = adamProgram();
   Scene s;
   s.mic = x;
   const Trace t = run(s, noon());
@@ -174,14 +198,18 @@ bool testAdamCopies() {
                 static_cast<double>(differing(t.out, x)), lowest(t.dip), testutil::db(std::pow(testutil::rmsOf(x, 0, x.size()), 2.0)));
 }
 
-// Row 26: a 1 kHz tone alone for 2 s is dipped.
+// Row 26: a 1 kHz tone alone for 2 s is dipped. The first call waits for the tone to be 0.5 s old and dips
+// 4 dB under its -4 dB ceiling; the repeat comes 0.34 s later (reads: 595 ms, -8.00 dB, deepest -16.00 dB).
 bool testToneAlone() {
   Scene s;
   s.mic = tone(1.0, 2.0, -30.0f);
   const Trace t = run(s, noon());
   const int first = firstBelow(t.dip, -0.01f);
-  return report("tone alone", lowest(t.dip) <= -7.9f, "deepest dip %.2f dB (8 under at the first call); first dip %.0f ms after the tone starts",
-                lowest(t.dip), first < 0 ? -1.0 : first * kTickMs - 1000.0);
+  const double ms = first < 0 ? -1.0 : first * kTickMs - 1000.0;
+  const float firstDb = lowestIn(t.dip, first, first + static_cast<long>(300.0f / kTickMs));
+  return report("tone alone", first >= 0 && ms >= 500.0 && ms <= 650.0 && firstDb >= -8.0f - 1e-4f && firstDb <= -7.9f,
+                "first dip %.0f ms after the tone starts (500 to 650), %.2f dB at the first call (-8.0 to -7.9), deepest %.2f dB", ms,
+                firstDb, lowest(t.dip));
 }
 
 // A clip from its first sample over -40 dBFS to its last. Clip 1 ends in 0.8 s of silence, a pause in
@@ -198,13 +226,8 @@ Signal voiced(const Signal& clip) {
 // the simulated card calls it there once, as the engine does. The gate is that one call: 8 dB, no deeper.
 bool testToneUnderSinging() {
   Signal x;
-  std::error_code ec;
-  const bool present = std::filesystem::is_directory(CUBEVOX_SAMPLES_DIR, ec);
-  for (const char* name : clips::kNames) append(x, voiced(testutil::readWav(std::string(CUBEVOX_SAMPLES_DIR) + "/" + name + ".wav")));
-  if (!present) {
-    std::printf("SKIP tone under singing  samples/ is not in this checkout\n");
-    return true;
-  }
+  for (const Signal& clip : gClips.c) append(x, voiced(clip));
+  if (x.empty()) return report("tone under singing", false, "the clips hold no sample over -40 dBFS");
   const Signal hum = tone(0.0, static_cast<double>(x.size()) / kSecond, -30.0f);
   for (size_t i = 0; i < x.size(); ++i) x[i] += hum[i];
   Scene s;
@@ -217,7 +240,7 @@ bool testToneUnderSinging() {
 }
 
 // Row 9: noise swelling at 100 dB/s after 1 s of silence. The faster call dips, finds no tone, and the
-// gain is back at 0 dB within 1 s.
+// gain is back at 0 dB within 0.7 s (reads: -16.00 dB, back at 628 ms).
 bool testNoiseSwell() {
   Scene s;
   s.mic = silence(1.0);
@@ -233,8 +256,8 @@ bool testNoiseSwell() {
     if (t.dip[i] < 0.0f) last = static_cast<int>(i);
   }
   const double backMs = (last + 1 - first) * kTickMs;
-  return report("noise swell", first >= 0 && lowest(t.dip) <= -4.0f && backMs <= 1000.0,
-                "deepest dip %.2f dB (at most -4); back at 0 dB %.0f ms after the dip starts (1000)", lowest(t.dip), backMs);
+  return report("noise swell", first >= 0 && lowest(t.dip) <= -15.9f && backMs <= 700.0,
+                "deepest dip %.2f dB (at most -16); back at 0 dB %.0f ms after the dip starts (700)", lowest(t.dip), backMs);
 }
 
 // Row 25: a call 0.1 s before the voice returns. No let-go before 0.25 s after the call, then 0 dB
@@ -345,6 +368,62 @@ bool testCallsAndNonFinite() {
   ok &= report("non-finite in", broken == 0 && finite && lowest(t.dip) <= -7.9f,
                "finite samples out of finite samples in: %.0f broken (0); gains finite: %.0f (1); the tone is still dipped %.2f dB",
                static_cast<double>(broken), finite ? 1.0 : 0.0, lowest(t.dip));
+  return ok;
+}
+
+// Row 24, the engine's half: one call on a lone tone that stops before the repeat, then silence. The ceiling
+// sits at -4 dB with the call's gain near 0 dB, outside the slow band, so it creeps at 0.1 dB/s and at no
+// other rate.
+bool testSingleCallCreep() {
+  Scene alone;
+  alone.mic = tone(1.0, 3.0, -30.0f);
+  const int call = firstBelow(run(alone, noon()).dip, -0.01f);
+  if (call < 0) return report("one call creep (row 24)", false, "the tone alone was never called");
+  Scene s;
+  s.mic = alone.mic;
+  s.mic.resize(static_cast<size_t>(call) * cv::kBlock + kSecond / 5);
+  append(s.mic, silence(8.0));
+  const Trace t = run(s, noon());
+  const float fast = 0.1f * kTickMs / 1000.0f;
+  long calls = 0, nFast = 0, other = 0;
+  for (size_t j = 1; j < t.ceil.size(); ++j) {
+    const float d = t.ceil[j] - t.ceil[j - 1];
+    calls += d < 0.0f ? 1 : 0;
+    if (d <= 0.0f) continue;
+    if (std::fabs(d - fast) < 0.2f * fast) ++nFast;
+    else ++other;
+  }
+  const float callCeil = t.ceil[static_cast<size_t>(call + 1)];
+  return report("one call creep (row 24)", calls == 1 && callCeil == -4.0f && nFast > 0 && other == 0,
+                "ceiling %.2f dB after the one call (-4); blocks it rose at 0.1 dB/s: %.0f (over 0), at another rate: %.0f (0)", callCeil,
+                static_cast<double>(nFast), static_cast<double>(other));
+}
+
+// Rule 4.7: a held dip does not let go for a mic that reaches 0.9 of full scale, however loud. A lone tone is
+// called, then a voice stand-in (noise at -20 dBFS RMS) arrives with one sample of each block at `peak`.
+// At 0.95 the dip holds to the end; at 0.85 the same voice lets it go, which shows the scene reaches the test.
+bool testPeakHolds() {
+  bool ok = true;
+  for (const float peak : {0.95f, 0.85f}) {
+    Scene s;
+    s.mic = tone(1.0, 2.0, -30.0f);
+    const size_t voiceFrom = s.mic.size();
+    const Signal v = testutil::noise(3 * kSecond, std::sqrt(3.0f) * 0.1f, 61);
+    append(s.mic, v);
+    for (size_t i = voiceFrom + 32; i < s.mic.size(); i += cv::kBlock) s.mic[i] = (i / cv::kBlock) % 2 == 0 ? peak : -peak;
+    const Trace t = run(s, noon());
+    const int call = firstBelow(t.dip, -0.01f);
+    long open = 0;
+    for (size_t j = static_cast<size_t>(std::max(call, 0)); j < t.dip.size(); ++j) open += t.dip[j] == 0.0f ? 1 : 0;
+    const long voiceBlock = static_cast<long>(voiceFrom) / cv::kBlock;
+    const float heldAtVoice = t.dip[static_cast<size_t>(voiceBlock - 1)];
+    char name[80];
+    std::snprintf(name, sizeof name, "mic peak %.2f under a held dip (rule 4.7, %s)", static_cast<double>(peak),
+                  peak > 0.9f ? "holds" : "lets go");
+    const bool pass = call >= 0 && heldAtVoice < -3.0f && (peak > 0.9f ? open == 0 : open > 0);
+    ok &= report(name, pass, "dip %.1f dB when the voice arrives; blocks at 0 dB after the first call: %.0f", heldAtVoice,
+                 static_cast<double>(open));
+  }
   return ok;
 }
 
@@ -551,21 +630,6 @@ LoopTrace runLoop(const Signal& voice, const Signal* h, double g0Db, const std::
   return t;
 }
 
-// Adam's three clips, as the simulation had them, and the program built from them.
-struct Clips {
-  std::vector<Signal> c;
-  bool present = false;
-};
-
-Clips loadClips() {
-  Clips k;
-  std::error_code ec;
-  k.present = std::filesystem::is_directory(CUBEVOX_SAMPLES_DIR, ec);
-  for (const char* name : clips::kNames) k.c.push_back(testutil::readWav(std::string(CUBEVOX_SAMPLES_DIR) + "/" + name + ".wav"));
-  for (const Signal& s : k.c) k.present = k.present && !s.empty();
-  return k;
-}
-
 // A program: singing stretches (clip indices, 1 s apart) with pauses between. Times in seconds.
 struct Program {
   Signal x;
@@ -623,11 +687,11 @@ double voiceBackS(const Signal& x, double fromS) {
   }
 }
 
-// Row 5's gates on pause `n` of a run (0 = the first): the pause's output RMS, its ring's top, the ring
-// dip at exactly 0 dB on every block before the first pause's PA step, and the gain within 0.5 dB of
-// 0 dB from 0.25 s to 1 s after his voice is heard again. `backMs` is when the gain got there for good.
+// Row 5's readings on pause `n` of a run (0 = the first): the pause's output RMS, its ring's top, the blocks
+// whose ring dip is off 0 dB before the first pause's PA step, and `backMs`, when the gain got within 0.5 dB
+// of 0 dB for good (over the 1 s) after his voice is heard again.
 struct PauseReading {
-  double rmsDb, ringDb, backDb, backMs;
+  double rmsDb, ringDb, backMs;
   long offBefore;
 };
 
@@ -639,9 +703,6 @@ PauseReading readPause(const LoopTrace& t, const Program& p, size_t n) {
   r.offBefore = 0;
   for (long j = 0; j < blockAt(p.singEnd[0] + 0.5); ++j) r.offBefore += t.dip[static_cast<size_t>(j)] != 0.0f ? 1 : 0;
   const double back = voiceBackS(p.x, p.singStart[n + 1]);
-  r.backDb = 0.0;
-  for (long j = blockAt(back + 0.25); j < blockAt(back + 1.0); ++j)
-    r.backDb = std::min(r.backDb, static_cast<double>(t.dip[static_cast<size_t>(j)] + t.exp[static_cast<size_t>(j)]));
   long last = blockAt(back);
   for (long j = blockAt(back); j < blockAt(back + 1.0); ++j)
     last = t.dip[static_cast<size_t>(j)] + t.exp[static_cast<size_t>(j)] < -0.5f ? j + 1 : last;
@@ -649,11 +710,22 @@ PauseReading readPause(const LoopTrace& t, const Program& p, size_t n) {
   return r;
 }
 
-bool reportPause(const char* name, const PauseReading& r) {
-  const bool ok = r.rmsDb < -40.0 && r.ringDb < -30.0 && r.offBefore == 0 && r.backDb >= -0.5;
-  std::printf("%s %s  pause %.1f dBFS RMS (under -40), ring top %.1f dBFS (under -30), %ld blocks off 0 dB before the pause (0), "
-              "gain from 0.25 s after his voice is heard %.2f dB (-0.5), back within 0.5 dB at %.0f ms\n",
-              ok ? "PASS" : "FAIL", name, r.rmsDb, r.ringDb, r.offBefore, r.backDb, r.backMs);
+// A pause's gates. The ring dip stays at 0 dB before the pause in every scene.
+struct PauseGates {
+  double rmsDb, ringDb, backMs;
+};
+
+// Gates from a pause's readings: the RMS 6 dB and the ring's top 5 dB over theirs, the let-go at 1.5 times its
+// reading or 20 ms later, whichever is later.
+PauseGates gatesFrom(double rmsDb, double ringDb, double backMs) {
+  return {rmsDb + 6.0, ringDb + 5.0, std::max(1.5 * backMs, backMs + 20.0)};
+}
+
+bool reportPause(const char* name, const PauseReading& r, const PauseGates& g) {
+  const bool ok = r.rmsDb < g.rmsDb && r.ringDb < g.ringDb && r.offBefore == 0 && r.backMs <= g.backMs;
+  std::printf("%s %s  pause %.1f dBFS RMS (under %.1f), ring top %.1f dBFS (under %.1f), %ld blocks off 0 dB before the pause (0), "
+              "back within 0.5 dB at %.0f ms (%.0f)\n",
+              ok ? "PASS" : "FAIL", name, r.rmsDb, g.rmsDb, r.ringDb, g.ringDb, r.offBefore, r.backMs, g.backMs);
   return ok;
 }
 
@@ -664,7 +736,6 @@ struct Rooms {
 
 constexpr double kG0r1Clean = 1.133, kG0r2Clean = 3.047, kG0r2Echo = -0.098, kG0r6Show = 4.277;
 
-Clips gClips;
 Rooms gRooms;
 
 // One clip set (adam1, adam2, adam3), a 15 s pause, adam1.
@@ -683,11 +754,8 @@ long firstDipIn(const LoopTrace& t, long from, long to) {
   return -1;
 }
 
-float lowestIn(const std::vector<float>& v, long from, long to) {
-  float m = 0.0f;
-  for (long j = std::max(0L, from); j < std::min(static_cast<long>(v.size()), to); ++j) m = std::min(m, v[static_cast<size_t>(j)]);
-  return m;
-}
+// A howling pause sits within 6 dB of its reading of -1.4 dBFS RMS (rows 4, 14, 20 and 21).
+constexpr double kHowlDb = -1.4 - 6.0;
 
 // Row 4: r2, clean, PA 6 dB over the howl point, no card: the scene does howl.
 bool testLoopNoCard() {
@@ -696,65 +764,89 @@ bool testLoopNoCard() {
   off.on = false;
   const LoopTrace t = pauseRun(gRooms.r2, kG0r2Clean, kClean, 6.0, off, p);
   const double rms = rmsDbOver(t.out, p.singEnd[0] + 0.5, p.singStart[1] - 0.5);
-  return report("loop, no card", rms > -10.0, "r2 clean +6 dB: pause %.1f dBFS RMS (over -10; simulated -1.7)", rms);
+  return report("loop, no card", rms > kHowlDb, "r2 clean +6 dB: pause %.1f dBFS RMS (over %.1f; simulated -1.7)", rms, kHowlDb);
+}
+
+// How long the let-go state holds once his voice returns after `fromS`: from his first block over THRESHOLD
+// (noon, -35 dBFS RMS over 64 samples) to the end of his first quiet run of 0.3 s, when the singing test's
+// hang runs out.
+double letGoHoldsS(const Signal& x, double fromS) {
+  const double over = std::pow(10.0, -35.0 / 10.0);
+  const long blocks = static_cast<long>(x.size()) / cv::kBlock, hang = blockAt(0.3);
+  long start = -1, quiet = 0;
+  for (long j = blockAt(fromS); j < blocks; ++j) {
+    double e = 0.0;
+    for (int i = 0; i < cv::kBlock; ++i) e += std::pow(static_cast<double>(x[static_cast<size_t>(j * cv::kBlock + i)]), 2.0);
+    const bool loud = e / cv::kBlock > over;
+    if (start < 0 && !loud) continue;
+    if (start < 0) start = j;
+    quiet = loud ? 0 : quiet + 1;
+    if (quiet == hang) return (j + 1 - start) * kTickMs / 1000.0;
+  }
+  return start < 0 ? 0.0 : (blocks - start) * kTickMs / 1000.0;
 }
 
 // Rows 5, 8 and 23: r2, clean, PA +6 dB, two pauses with the simulation's 21 s of singing between.
+// Reads: pause 1 -71.9 / -49.7 dBFS, back at 19 ms; pause 2 -75.9 / -49.9 dBFS, back at 15 ms; kept -11.42 dB,
+// pause 2's first dip -15.42 dB against pause 1's -8.00 dB; the kept depth risen 0.34 dB.
 bool testLoopTwoPauses() {
   const Program p = program(gClips, {{0, 1, 2}, {0, 1, 2, 0}, {0}}, 15.0);
   const LoopTrace t = pauseRun(gRooms.r2, kG0r2Clean, kClean, 6.0, Card7{}, p);
-  bool ok = reportPause("loop r2 clean +6 (row 5)", readPause(t, p, 0));
-  ok &= reportPause("loop r2 clean +6, pause 2", readPause(t, p, 1));
+  bool ok = reportPause("loop r2 clean +6 (row 5)", readPause(t, p, 0), gatesFrom(-71.9, -49.7, 19.0));
+  ok &= reportPause("loop r2 clean +6, pause 2", readPause(t, p, 1), gatesFrom(-75.9, -49.9, 15.0));
   const long call1 = firstDipIn(t, blockAt(p.singEnd[0]), blockAt(p.singStart[1]));
   const long call2 = firstDipIn(t, blockAt(p.singEnd[1]), blockAt(p.singStart[2]));
   if (call1 < 0 || call2 < 0) return report("kept depth", false, "pause 1 call at block %.0f, pause 2 at %.0f", call1, call2);
   const float deep1 = lowestIn(t.dip, call1, call1 + blockAt(0.4)), deep2 = lowestIn(t.dip, call2, call2 + blockAt(0.4));
   const float keptAtLetGo = lowestIn(t.kept, blockAt(p.singStart[1]), blockAt(p.singStart[1] + 1.0));
   const float keptAtCall = t.kept[static_cast<size_t>(call2 - 1)];
-  ok &= report("kept depth (row 8)", keptAtCall < -0.01f && deep2 < deep1,
-               "kept %.2f dB when pause 2 calls; its first dip %.2f dB against pause 1's %.2f dB", keptAtCall, deep2, deep1);
-  const double singing = p.singEnd[1] - p.singStart[1];
-  ok &= report("kept depth forgotten (row 23)", keptAtCall - keptAtLetGo >= 0.0f && keptAtCall - keptAtLetGo <= 0.1 * singing + 0.01,
-               "kept %.2f dB at the let-go, %.2f dB at pause 2's call: risen %.2f dB", keptAtLetGo, keptAtCall,
-               static_cast<double>(keptAtCall - keptAtLetGo));
-  std::printf("      (%.1f s of singing between the pauses; the kept depth creeps 0.1 dB/s while the let-go holds)\n", singing);
-  return ok;
-}
-
-// Row 16 at one THRESHOLD: row 5's pause gates, and the gain within 0.5 dB of 0 dB for good by `letGoMs`
-// after his voice is heard. The top end is stricter about what counts as singing, so it lets go later.
-bool reportThreshold(const char* name, const PauseReading& r, double letGoMs) {
-  const bool ok = r.rmsDb < -40.0 && r.ringDb < -30.0 && r.offBefore == 0 && r.backMs <= letGoMs;
-  std::printf("%s %s  pause %.1f dBFS RMS (under -40), ring top %.1f dBFS (under -30), %ld blocks off 0 dB before the pause (0), "
-              "back within 0.5 dB at %.0f ms (%.0f)\n",
-              ok ? "PASS" : "FAIL", name, r.rmsDb, r.ringDb, r.offBefore, r.backMs, letGoMs);
+  ok &= report("kept depth (row 8)", keptAtCall < -11.42f + 5.0f && deep2 < -15.42f + 5.0f && deep2 < deep1,
+               "kept %.2f dB when pause 2 calls (under -6.42); its first dip %.2f dB (under -10.42) against pause 1's %.2f dB", keptAtCall,
+               deep2, deep1);
+  const double holds = letGoHoldsS(p.x, p.singStart[1]);
+  const double limit = 0.1 * holds + 0.05;
+  const double risen = keptAtCall - keptAtLetGo;
+  ok &= report("kept depth forgotten (row 23)", risen > 0.0 && risen <= limit,
+               "risen %.2f dB between the let-go and pause 2's call (over 0, at most %.2f: 0.1 dB/s over the %.2f s the let-go holds, "
+               "and 0.05 dB)",
+               risen, limit, holds);
   return ok;
 }
 
 // Rows 6, 7 and 16: row 5's gates in other scenes, and row 16 at -41 dB, noon (-35 dB) and -29 dB.
+// Reads: Echo -74.1 / -50.6 dBFS, back at 12 ms; r1 -74.3 / -50.7 dBFS, back at 3 ms. Row 16's pauses read as
+// rows 5 and 6; it lets go at 17 / 11 ms (-41 dB), 19 / 12 ms (-35 dB) and 300 / 293 ms (-29 dB), clean / Echo.
+// The top end is stricter about what counts as singing, so it lets go later; its gate stays at the 350 ms the
+// row was ruled to, under the 1.5 times its reading would give.
 bool testLoopScenes() {
   const Program p = onePause();
-  bool ok = reportPause("loop r2 Echo +6 (row 6)", readPause(pauseRun(gRooms.r2, kG0r2Echo, kEcho, 6.0, Card7{}, p), p, 0));
-  ok &= reportPause("loop r1 clean +3 (row 7)", readPause(pauseRun(gRooms.r1, kG0r1Clean, kClean, 3.0, Card7{}, p), p, 0));
+  bool ok = reportPause("loop r2 Echo +6 (row 6)", readPause(pauseRun(gRooms.r2, kG0r2Echo, kEcho, 6.0, Card7{}, p), p, 0),
+                        gatesFrom(-74.1, -50.6, 12.0));
+  ok &= reportPause("loop r1 clean +3 (row 7)", readPause(pauseRun(gRooms.r1, kG0r1Clean, kClean, 3.0, Card7{}, p), p, 0),
+                    gatesFrom(-74.3, -50.7, 3.0));
   struct Position {
     int pct, db;
-    double letGoMs;
+    double cleanMs, echoMs;
   };
-  for (const Position at : {Position{0, -41, 250.0}, Position{50, -35, 250.0}, Position{100, -29, 350.0}}) {
+  for (const Position at : {Position{0, -41, 17.0, 11.0}, Position{50, -35, 19.0, 12.0}, Position{100, -29, 300.0, 293.0}}) {
     Card7 c;
     c.thresholdPct = at.pct;
+    PauseGates clean = gatesFrom(-71.9, -49.7, at.cleanMs), echo = gatesFrom(-74.1, -50.6, at.echoMs);
+    clean.backMs = std::min(clean.backMs, 350.0);
+    echo.backMs = std::min(echo.backMs, 350.0);
     char name[80];
     std::snprintf(name, sizeof name, "THRESHOLD %d dB, r2 clean +6 (row 16)", at.db);
-    ok &= reportThreshold(name, readPause(pauseRun(gRooms.r2, kG0r2Clean, kClean, 6.0, c, p), p, 0), at.letGoMs);
+    ok &= reportPause(name, readPause(pauseRun(gRooms.r2, kG0r2Clean, kClean, 6.0, c, p), p, 0), clean);
     std::snprintf(name, sizeof name, "THRESHOLD %d dB, r2 Echo +6 (row 16)", at.db);
-    ok &= reportThreshold(name, readPause(pauseRun(gRooms.r2, kG0r2Echo, kEcho, 6.0, c, p), p, 0), at.letGoMs);
+    ok &= reportPause(name, readPause(pauseRun(gRooms.r2, kG0r2Echo, kEcho, 6.0, c, p), p, 0), echo);
   }
   return ok;
 }
 
-// Rows 14, 15 and 17: DEPTH 0 is a copy and the pause howls; at DEPTH 6, 18 and 24 dB the ceiling never goes
-// under -DEPTH and the gain never more than min(4 dB, DEPTH / 3) under that; at 24 dB his level over the
-// first 0.2 s back after a second pause is read.
+// Rows 14, 15 and 17: DEPTH 0 is a copy and the pause howls. At DEPTH 6, 18 and 24 dB the loop drives the
+// ceiling down to -DEPTH and holds it there, and the gain never goes more than min(4 dB, DEPTH / 3) under
+// that; the deeper DEPTHs need the PA further over the howl point to get there. At DEPTH 24 and PA +6 dB his
+// level over the first 0.2 s back after a second pause sits within 1.5 dB of 0 dB (reads -0.33 dB).
 bool testLoopDepths() {
   const Program p = onePause();
   Card7 zero;
@@ -763,47 +855,53 @@ bool testLoopDepths() {
   long moved = 0;
   for (size_t j = 0; j < t0.dip.size(); ++j) moved += t0.dip[j] != 0.0f || t0.exp[j] != 0.0f ? 1 : 0;
   const double rms0 = rmsDbOver(t0.out, p.singEnd[0] + 0.5, p.singStart[1] - 0.5);
-  bool ok = report("DEPTH 0 in the loop (row 14)", moved == 0 && rms0 > -10.0, "%.0f blocks off 0 dB (0); the pause howls at %.1f dBFS RMS (over -10)",
-                   static_cast<double>(moved), rms0);
-  const Program two = program(gClips, {{0, 1, 2}, {0, 1, 2, 0}, {0}}, 15.0);
-  for (const int pct : {25, 75, 100}) {
-    const float depth = 24.0f * static_cast<float>(pct) / 100.0f, extra = std::min(4.0f, depth / 3.0f);
+  bool ok = report("DEPTH 0 in the loop (row 14)", moved == 0 && rms0 > kHowlDb,
+                   "%.0f blocks off 0 dB (0); the pause howls at %.1f dBFS RMS (over %.1f)", static_cast<double>(moved), rms0, kHowlDb);
+  struct Scene15 {
+    int pct;
+    double paDb;
+  };
+  for (const Scene15 at : {Scene15{25, 6.0}, Scene15{75, 20.0}, Scene15{100, 26.0}}) {
+    const float depth = 24.0f * static_cast<float>(at.pct) / 100.0f, extra = std::min(4.0f, depth / 3.0f);
     Card7 c;
-    c.depthPct = pct;
-    const Program& q = pct == 100 ? two : p;
-    const LoopTrace t = pauseRun(gRooms.r2, kG0r2Clean, kClean, 6.0, c, q);
+    c.depthPct = at.pct;
+    const LoopTrace t = pauseRun(gRooms.r2, kG0r2Clean, kClean, at.paDb, c, p);
     const float ceilLow = lowestIn(t.ceil, 0, static_cast<long>(t.ceil.size())), gainLow = lowestIn(t.dip, 0, static_cast<long>(t.dip.size()));
     char name[64];
-    std::snprintf(name, sizeof name, "DEPTH %.0f in the loop (row 15)", static_cast<double>(depth));
-    ok &= report(name, ceilLow >= -depth - 1e-4f && gainLow >= -depth - extra - 1e-4f,
-                 "lowest ceiling %.2f dB (-DEPTH), lowest gain %.2f dB (-DEPTH less %.2f)", ceilLow, gainLow, extra);
-    if (pct != 100) continue;
-    double sum = 0.0;
-    int n = 0;
-    for (long j = blockAt(q.singStart[2]); j < blockAt(q.singStart[2] + 0.2); ++j) {
-      if (rmsDbOver(q.x, j * kTickMs / 1000.0, (j + 1) * kTickMs / 1000.0) < -45.0) continue;
-      sum += t.dip[static_cast<size_t>(j)] + t.exp[static_cast<size_t>(j)];
-      ++n;
-    }
-    std::printf("REPORT DEPTH 24, his level over the first 0.2 s back after pause 2 (row 17)  %.2f dB mean over %d voiced blocks\n",
-                n > 0 ? sum / n : 0.0, n);
+    std::snprintf(name, sizeof name, "DEPTH %.0f in the loop, PA +%.0f (row 15)", static_cast<double>(depth), at.paDb);
+    ok &= report(name, ceilLow >= -depth - 1e-4f && ceilLow <= -depth + 0.01f && gainLow >= -depth - extra - 1e-4f,
+                 "lowest ceiling %.2f dB (reaches -DEPTH, no lower), lowest gain %.2f dB (-DEPTH less %.2f)", ceilLow, gainLow, extra);
   }
+  const Program two = program(gClips, {{0, 1, 2}, {0, 1, 2, 0}, {0}}, 15.0);
+  Card7 deepest;
+  deepest.depthPct = 100;
+  const LoopTrace t = pauseRun(gRooms.r2, kG0r2Clean, kClean, 6.0, deepest, two);
+  double sum = 0.0;
+  int n = 0;
+  for (long j = blockAt(two.singStart[2]); j < blockAt(two.singStart[2] + 0.2); ++j) {
+    if (rmsDbOver(two.x, j * kTickMs / 1000.0, (j + 1) * kTickMs / 1000.0) < -45.0) continue;
+    sum += t.dip[static_cast<size_t>(j)] + t.exp[static_cast<size_t>(j)];
+    ++n;
+  }
+  const double mean = n > 0 ? sum / n : -100.0;
+  ok &= report("DEPTH 24, his level back after pause 2 (row 17)", n > 0 && mean >= -1.5,
+               "%.2f dB mean over %.0f voiced blocks of the first 0.2 s (-1.5)", mean, n);
   return ok;
 }
 
-// Row 18: r6, the show chain, PA +6 dB. The gain is never over 0 dB (row 3) and the ring dip is at 0 dB
-// before the pause; the ring is read, not gated, because the loop is chaotic with Autotune.
+// Row 18: r6, the show chain, PA +6 dB. The ring dip is at 0 dB before the pause. The loop is chaotic with
+// Autotune, so its level gates sit 10 dB over the readings (-76.4 / -52.5 dBFS); the let-go keeps the usual
+// rule on its reading of 276 ms.
 bool testLoopShow() {
   const Program p = onePause();
   const PauseReading r = readPause(pauseRun(gRooms.r6, kG0r6Show, kShow, 6.0, Card7{}, p), p, 0);
-  return report("loop r6 show chain +6 (row 18)", r.offBefore == 0,
-                "%.0f blocks off 0 dB before the pause (0); pause %.1f dBFS RMS, ring top %.1f dBFS (read only)",
-                static_cast<double>(r.offBefore), r.rmsDb, r.ringDb);
+  const PauseGates g{-76.4 + 10.0, -52.5 + 10.0, gatesFrom(0.0, 0.0, 276.0).backMs};
+  return reportPause("loop r6 show chain +6 (row 18)", r, g);
 }
 
 // Rows 20 and 21: the toggle flipped 2 s into the pause. Flipped down, the card's dip leaves the output
 // within the slot's 8 ms fade and the pause howls again; flipped up into a pause that already howls, the
-// card dips within 1 s.
+// card dips within 750 ms. Reads: held -14.1 dB, risen 14.2 dB, howl -1.4 dBFS; first dip at 613 ms.
 bool testLoopToggle() {
   Program p = program(gClips, {{0, 1, 2}}, 0.0);
   append(p.x, silence(8.0));
@@ -817,15 +915,15 @@ bool testLoopToggle() {
   const double before = rmsDbOver(down.out, (flip - 3) * kTickMs / 1000.0, flip * kTickMs / 1000.0);
   const double after = rmsDbOver(down.out, (flip + 6) * kTickMs / 1000.0, (flip + 9) * kTickMs / 1000.0);
   const double howl = rmsDbOver(down.out, flipS + 4.0, flipS + 6.0);
-  bool ok = report("toggle down in a pause (row 20)", held < -3.0f && after - before >= -held - 1.0 && howl > -10.0,
-                   "dip held %.1f dB; the output's 3 blocks from 8 ms after the flip sit %.1f dB over the 3 before it; then it howls at "
-                   "%.1f dBFS",
+  bool ok = report("toggle down in a pause (row 20)", held < -14.1f + 5.0f && after - before >= -held - 1.0 && howl > kHowlDb,
+                   "dip held %.1f dB (under -9.1); the output's 3 blocks from 8 ms after the flip sit %.1f dB over the 3 before it "
+                   "(the dip less 1); then it howls at %.1f dBFS",
                    held, after - before, howl);
   const LoopTrace up = runLoop(p.x, &gRooms.r2, kG0r2Clean, gains, snapshotOf(kClean, off), {{flip, snapshotOf(kClean, Card7{})}});
   const double howling = rmsDbOver(up.out, flipS - 1.0, flipS);
   const long dip = firstDipIn(up, flip, flip + blockAt(2.0));
-  ok &= report("toggle up in a howl (row 21)", howling > -10.0 && dip >= 0 && (dip - flip) * kTickMs <= 1000.0,
-               "the pause howls at %.1f dBFS before the flip; first dip %.0f ms after it (1000)", howling,
+  ok &= report("toggle up in a howl (row 21)", howling > kHowlDb && dip >= 0 && (dip - flip) * kTickMs <= 750.0,
+               "the pause howls at %.1f dBFS before the flip; first dip %.0f ms after it (750)", howling,
                dip < 0 ? -1.0 : (dip - flip) * kTickMs);
   return ok;
 }
@@ -920,12 +1018,18 @@ float percentile(std::vector<float> v, int pct) {
   return v[v.size() * static_cast<size_t>(pct) / 100];
 }
 
-// The gap expander's gain reduction on the voiced blocks and on the gap blocks of a run.
-void expanderTakes(const LoopTrace& t, const std::vector<char>& voiced, const std::vector<char>& gap, std::vector<float>& onVoice,
-                   std::vector<float>& inGaps) {
+// The gap expander's gain reduction (dB, positive) on the voiced blocks and on the gap blocks of the runs, and
+// its most on any block.
+struct Takes {
+  std::vector<float> onVoice, inGaps;
+  float most = 0.0f;
+};
+
+void expanderTakes(const LoopTrace& t, const std::vector<char>& voiced, const std::vector<char>& gap, Takes& k) {
   for (size_t j = 0; j < t.exp.size(); ++j) {
-    if (voiced[j]) onVoice.push_back(-t.exp[j]);
-    if (gap[j]) inGaps.push_back(-t.exp[j]);
+    if (voiced[j]) k.onVoice.push_back(-t.exp[j]);
+    if (gap[j]) k.inGaps.push_back(-t.exp[j]);
+    k.most = std::max(k.most, -t.exp[j]);
   }
 }
 
@@ -950,32 +1054,40 @@ std::vector<ClipRun> studyClips() {
   return runs;
 }
 
-void expanderOverClips(const std::vector<ClipRun>& runs, const Setting& s, std::vector<float>& onVoice, std::vector<float>& inGaps) {
-  for (const ClipRun& r : runs) expanderTakes(runLoop(r.x, nullptr, 0.0, {}, snapshotOf(s, Card7{})), r.voiced, r.gap, onVoice, inGaps);
+Takes expanderOverClips(const std::vector<ClipRun>& runs, const Setting& s) {
+  Takes k;
+  for (const ClipRun& r : runs) expanderTakes(runLoop(r.x, nullptr, 0.0, {}, snapshotOf(s, Card7{})), r.voiced, r.gap, k);
+  return k;
 }
 
+float most(const std::vector<float>& v) { return v.empty() ? 0.0f : *std::max_element(v.begin(), v.end()); }
+
 // Rows 11 and 12: the gap expander behind Distortion, no loop, on the voiced blocks of the simulation's
-// expander study. At DRIVE 100 % it takes at most 1 dB at their 90th percentile and at least 8 dB in the
-// gaps; at DRIVE 50 % and with slot 6 off it stays within 0.1 dB of 0 dB at their 90th percentile.
+// expander study. At DRIVE 100 % it takes at most 1 dB at their 90th percentile and at least 11 dB on 90 % of
+// the gaps (reads 0.82 dB, 12.0 dB). At DRIVE 50 % it takes at most 0.1 dB at the voiced 90th percentile and
+// on every gap block (reads 0.00 dB), and its worst voiced block sits within 1 dB of its reading of 3.26 dB.
+// With slot 6 off the key is slot 7's input, the lift is 0 dB, and it sits at exactly 0 dB on every block.
 bool testExpander() {
   const std::vector<ClipRun> runs = studyClips();
-  std::vector<float> onVoice, inGaps;
-  expanderOverClips(runs, kDrive100, onVoice, inGaps);
-  const float p90 = percentile(onVoice, 90), gapLow = percentile(inGaps, 10);
-  bool ok = report("expander at DRIVE 100 % (row 11)", p90 <= 1.0f && gapLow >= 8.0f,
-                   "takes %.2f dB at the voiced 90th percentile (1; simulated 0.94), at least %.1f dB on 90 %% of gap blocks (8)", p90, gapLow);
-  for (const Setting& s : {kDrive50, kClean}) {
-    std::vector<float> v, g;
-    expanderOverClips(runs, s, v, g);
-    const float vp90 = percentile(v, 90), most = v.empty() ? 0.0f : *std::max_element(v.begin(), v.end());
-    ok &= report(s.on != 0 ? "expander at DRIVE 50 % (row 12)" : "expander, slot 6 off (row 12)", vp90 <= 0.1f,
-                 "takes %.2f dB at the voiced 90th percentile (0.1), %.2f dB on its worst voiced block (read only)", vp90, most);
-  }
+  const Takes hard = expanderOverClips(runs, kDrive100);
+  const float p90 = percentile(hard.onVoice, 90), gapLow = percentile(hard.inGaps, 10);
+  bool ok = report("expander at DRIVE 100 % (row 11)", p90 <= 1.0f && gapLow >= 11.0f,
+                   "takes %.2f dB at the voiced 90th percentile (1; simulated 0.94), at least %.1f dB on 90 %% of gap blocks (11)", p90, gapLow);
+  const Takes half = expanderOverClips(runs, kDrive50);
+  const float vp90 = percentile(half.onVoice, 90), worst = most(half.onVoice);
+  const float gapMost = most(half.inGaps);
+  ok &= report("expander at DRIVE 50 % (row 12)", vp90 <= 0.1f && worst <= 3.26f + 1.0f && gapMost <= 0.1f,
+               "takes %.2f dB at the voiced 90th percentile (0.1), %.2f dB on its worst voiced block (4.26), %.2f dB on its worst gap "
+               "block (0.1)",
+               vp90, worst, gapMost);
+  const Takes off = expanderOverClips(runs, kClean);
+  ok &= report("expander, slot 6 off (row 12)", off.most == 0.0f, "takes %.2f dB at most on any block (exactly 0)", off.most);
   return ok;
 }
 
 // Row 13: behind Deepthroat and behind Lo-fi the expander sits at exactly 0 dB, and a swap of slot 6 from a
-// driven Distortion to either leaves it at exactly 0 dB from the first block the key reads unkeyed.
+// driven Distortion to either leaves it at exactly 0 dB from the first block the key reads unkeyed. Reads:
+// the expander at -12.0 dB before the swap, unkeyed 68 ms after it.
 bool testExpanderShut() {
   const Program p = program(gClips, {{0, 1, 2}}, 0.0);
   const Setting slot6On{bit(6), {{6, 0, 50}, {6, 1, 50}}};
@@ -998,9 +1110,9 @@ bool testExpanderShut() {
     const float acting = lowestIn(s.exp, 0, swap);
     char row[64];
     std::snprintf(row, sizeof row, "expander shut behind %s (row 13)", name);
-    ok &= report(row, moved == 0 && keyed == 0 && acting < -1.0f && shut >= 0 && (shut - swap) * kTickMs <= 200.0 && after == 0,
-                 "placed: %.0f blocks off 0 dB (0); swapped in: expander at %.1f dB before, unkeyed %.0f ms after the swap, then "
-                 "off 0 dB on blocks counted below",
+    ok &= report(row, moved == 0 && keyed == 0 && acting < -12.0f + 5.0f && shut >= 0 && (shut - swap) * kTickMs <= 1.5 * 68.0 && after == 0,
+                 "placed: %.0f blocks off 0 dB (0); swapped in: expander at %.1f dB before (under -7), unkeyed %.0f ms after the swap "
+                 "(102), then off 0 dB on blocks counted below",
                  static_cast<double>(moved), acting, shut < 0 ? -1.0 : (shut - swap) * kTickMs);
     std::printf("      %ld blocks keyed while placed (0), %ld blocks off 0 dB once unkeyed (0)\n", keyed, after);
   }
@@ -1030,11 +1142,6 @@ bool testLoudRing() {
 }
 
 bool testLoopRows() {
-  gClips = loadClips();
-  if (!gClips.present) {
-    std::printf("SKIP the box's chain rows  samples/ is not in this checkout\n");
-    return true;
-  }
   gRooms = {loadRoom("r1"), loadRoom("r2"), loadRoom("r6")};
   if (gRooms.r1.empty() || gRooms.r2.empty() || gRooms.r6.empty()) return report("rooms", false, "test/data/rooms is missing a room");
   bool ok = testLoopNoCard();
@@ -1060,18 +1167,30 @@ bool testNeverOver() {
 }  // namespace
 
 int main() {
+  gClips = loadClips();
   bool ok = true;
   ok &= testSettledOff();
-  ok &= testAdamCopies();
   ok &= testToneAlone();
-  ok &= testToneUnderSinging();
   ok &= testNoiseSwell();
   ok &= testLetGoArming();
   ok &= testDepthZero();
   ok &= testDepthLimits();
   ok &= testDepthTurnedDown();
   ok &= testCallsAndNonFinite();
-  ok &= testLoopRows();
+  ok &= testSingleCallCreep();
+  ok &= testPeakHolds();
+  if (gClips.complete()) {
+    ok &= testAdamCopies();
+    ok &= testToneUnderSinging();
+    ok &= testLoopRows();
+  } else if (gClips.folder) {
+    std::printf("FAIL Adam's clips  samples/%s.wav is missing or empty\n", gClips.missing.c_str());
+    ok = false;
+  } else {
+    std::printf("SKIP Adam's clips  samples/ is not in this checkout, so rows 2, 4 to 8, 10 to 18, 20, 21, 23, 24, 27 and 28 "
+                "did not run\n");
+  }
   ok &= testNeverOver();
-  return ok ? 0 : 1;
+  if (!ok) return 1;
+  return gClips.folder ? 0 : kSkipped;
 }

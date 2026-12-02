@@ -303,8 +303,9 @@ void checkNoStaleAudio() {
         "swap at once: the same stale ring with no swap to clear it is heard");
 }
 
-// A 1 kHz tone alone at the mic for 2 s gives Feedback Tame a dip. Swapping slot 7 to Chatter and back clears
-// the engine, so it returns with no dip and no memory of the tone, as at a switch-on.
+// A 1 kHz tone alone at the mic for 2 s gives Feedback Tame a dip, and 1 s of voice then lets it go, so the
+// card keeps a depth for the next pause. Swapping slot 7 to Chatter and back clears the engine, so it returns
+// with no dip, no ceiling and no kept depth, as at a switch-on.
 void checkFeedbackTameClearsOnSwap() {
   constexpr double kPi = 3.14159265358979323846;
   const auto lone = [](int block) {
@@ -320,17 +321,22 @@ void checkFeedbackTameClearsOnSwap() {
   chatter.card[6] = Card::Chatter;
   const auto on = allOnBut(-1);
   auto box = std::make_unique<Box>(snapshotWith(tame, on));
+  const cv::FeedbackTame& fx = box->engines.feedbackTame;
+  const auto clear = [&fx] { return fx.gainDb() == 0.0f && fx.dipDb() == 0.0f && fx.ceilingDb() == 0.0f && fx.keptDb() == 0.0f; };
   int k = 0;
   for (; k < 2 * cv::kSampleRate / kN; ++k) box->run(lone(k));
-  const bool dipped = box->engines.feedbackTame.gainDb() < -1.0f;
+  const bool dipped = fx.gainDb() < -1.0f;
+  for (int i = 0; i < cv::kSampleRate / kN; ++i, ++k) box->run(voice(k));
+  const bool kept = fx.keptDb() < -1.0f;
   box->publish(snapshotWith(chatter, on));
   for (int i = 0; i < 100; ++i, ++k) box->run(lone(k));
-  const bool clearedAway = box->engines.feedbackTame.gainDb() == 0.0f && box->engines.feedbackTame.dipDb() == 0.0f;
+  const bool clearedAway = clear();
   box->publish(snapshotWith(tame, on));
   for (int i = 0; i < 100; ++i, ++k) box->run(lone(k));
-  const bool clearedBack = box->engines.feedbackTame.gainDb() == 0.0f && box->engines.feedbackTame.dipDb() == 0.0f;
-  check(dipped && clearedAway && clearedBack,
-        "swap at once: Feedback Tame holds a dip on a lone tone and returns clear after slot 7 swaps to Chatter and back");
+  const bool clearedBack = clear();
+  check(dipped && kept && clearedAway && clearedBack,
+        "swap at once: Feedback Tame holds a dip on a lone tone, keeps its depth past the let-go, and returns with no ceiling and "
+        "no kept depth after slot 7 swaps to Chatter and back");
 }
 
 }  // namespace
