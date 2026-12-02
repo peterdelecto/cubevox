@@ -349,7 +349,7 @@ void checkToggleGuards() {
   r.layout.card[2] = Card::Unison;
   r.ticks(2);
   check(sameCanvas(r.live, readout), "face: a new card in another slot leaves the toggle readout up");
-  r.layout.card[5] = Card::Gate;
+  r.layout.card[5] = Card::FeedbackTame;
   r.tick();
   check(sameCanvas(r.live, blend(readout, lineScreen(), kStep1Level)), "face: a new card in the toggle's slot dissolves the readout away at once");
   r.ticks(2);
@@ -365,7 +365,7 @@ void checkMutedReadout() {
   r.turn(6, 0, 0.5f);
   const uint32_t touched = r.now;
   r.ticks(3);
-  check(sameCanvas(r.live, readoutScreen(r.layout, 6, 0, -40.0f)), "face: a knob turned while muted shows its readout");
+  check(sameCanvas(r.live, readoutScreen(r.layout, 6, 0, -35.0f)), "face: a knob turned while muted shows its readout");
   r.runUntil(touched, kReadoutHoldMs);
   r.ticks(3);
   check(sameCanvas(r.live, word), "face: the readout falls back to the voice screen with the MUTED banner");

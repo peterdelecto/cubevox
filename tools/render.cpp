@@ -1,5 +1,5 @@
 // cubevox-render: loop in, the front half of CLEANUP EQ, gates + autotune + formant shift + pitch shift + mob +
-// unison + slapback + deepthroat + distortion + lofi + gate + chatter + reverb, then the back half of CLEANUP EQ
+// unison + slapback + deepthroat + distortion + lofi + chatter + reverb, then the back half of CLEANUP EQ
 // and the output ceiling like the box, processed mono 48 kHz f32 WAV out.
 
 #include <cmath>
@@ -34,7 +34,6 @@ struct TuningField {
 
 struct RenderParams {
   bool inGateOn = false;
-  bool gateOn = false;
   bool autotuneOn = false;  // Autotune runs, so Autotune's tracker serves the formant shift, mob and deepthroat cards
   bool formantOn = false;   // also true for Apraxia
   bool pitchShiftOn = false;
@@ -51,7 +50,6 @@ struct RenderParams {
   const char* drivePath = nullptr;  // where Apraxia's drive goes, one value a sample
   const char* shiftPath = nullptr;  // where the glided SHIFT goes, -7..0 st onto -1..0, one value a sample
   cv::GateParams inGate;
-  cv::GateParams gate;
   cv::PitchCardParams pitchCards;
   cv::FormantFollowerParams follower;
   cv::MobParams mob;
@@ -80,7 +78,7 @@ int usage() {
                "       [--slap <0..1>] [--drive <0..1>] [--tone <0..1>]\n"
                "       [--growl <0..1>, GROWL] [--gdrive <0..1>, the Deepthroat card's DRIVE, default 0.5]\n"
                "       [--reverb spring|chasm] [--time <0..1>] [--mix <0..1>]\n"
-               "       [--ingate <-80..-30 dB>] [--gate <-70..-10 dB>]\n"
+               "       [--ingate <-80..-30 dB>]\n"
                "       [--lofi <0..1>, the AMOUNT pot] [--lofi-tone <0..1>, the TONE pot]\n"
                "       [--amount <0..1>] [--length <20..3000 ms>]\n"
                "       [--cleanup-eq off|light|strong] [--ceiling-stats]\n"
@@ -105,12 +103,12 @@ int usage() {
                "  lofi runs with --lofi or --lofi-tone (the other one defaults to 0.5), where slot 6 sits, after distortion\n"
                "  at least one stage must run; order is eq front, ingate, autotune, formant shift, pitch shift, mob, unison, slapback,\n"
                "  deepthroat, distortion,\n"
-               "  lofi, gate, chatter, reverb, eq back\n"
+               "  lofi, chatter, reverb, eq back\n"
                "  chatter, the Chatter card, runs with --amount (AMOUNT, default 0.5) or --length (LENGTH, default 300 ms); with --ingate its\n"
                "  word key is the input gate's open state, otherwise it listens to its own input; it cuts its slices from\n"
                "  its own input, which is also its dry path\n"
                "  the box's output ceiling, bit-exact below -2 dBFS, always runs after the last stage\n"
-               "  ingate and gate run only with their flag; a flag enables that gate at that threshold\n"
+               "  ingate runs only with its flag; the flag enables the gate at that threshold\n"
                "  CLEANUP EQ's front half (40 Hz subsonic high-pass, de-esser, and at strong the 70 Hz high-pass and 6 kHz low-pass) runs ahead of every\n"
                "  stage and its back half (300 Hz dip, 3.5 kHz presence, trim) runs after the last stage\n"
                "  the eq runs by default at strong (the box's menu default is off); --cleanup-eq off switches both halves out\n"
@@ -157,8 +155,6 @@ int usage() {
                "     chatterDriveWord (0.1..20) chatterDriveBell (0..20) chatterDrift (0..0.2)\n"
                "     ingAttackMs ingHoldMs ingReleaseMs ingRangeDb ingKneeDb ingDetectorHpHz ingHysteresisDb\n"
                "     ingDetectorAttackMs ingDetectorReleaseMs\n"
-               "     gtAttackMs gtHoldMs gtReleaseMs gtRangeDb gtKneeDb gtDetectorHpHz gtHysteresisDb\n"
-               "     gtDetectorAttackMs gtDetectorReleaseMs\n"
                "     (the gate keys: the attack and release times above 0, hold 0..10000 ms, the detector times 0 and up,\n"
                "     the range 0 dB and under, the knee, hysteresis and detector high-pass 0 and up)\n"
                "     lofiFcLoHz lofiFcHiHz lofiHpStartHz lofiHpEndRatio lofiLpStartHz lofiLpEndRatio lofiHonkDb lofiHonkQ\n"
@@ -335,7 +331,6 @@ bool applyTuning(RenderParams& rp, const char* kv) {
   cv::DeepthroatTuning& grt = rp.deepthroat.tuning;
   cv::PolishTuning& et = rp.eq.tuning;
   cv::GateTuning& ig = rp.inGate.tuning;
-  cv::GateTuning& gt = rp.gate.tuning;
   cv::LofiTuning& lt = rp.lofi.tuning;
   cv::ChatterTuning& bt = rp.chatter.tuning;
   cv::FormantFollowerTuning& fft = rp.follower.tuning;
@@ -418,11 +413,6 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       {"ingKneeDb", &ig.kneeDb},              {"ingDetectorHpHz", &ig.detectorHpHz},
       {"ingHysteresisDb", &ig.hysteresisDb},
       {"ingDetectorAttackMs", &ig.detectorAttackMs}, {"ingDetectorReleaseMs", &ig.detectorReleaseMs},
-      {"gtAttackMs", &gt.attackMs},           {"gtHoldMs", &gt.holdMs},
-      {"gtReleaseMs", &gt.releaseMs},         {"gtRangeDb", &gt.rangeDb},
-      {"gtKneeDb", &gt.kneeDb},               {"gtDetectorHpHz", &gt.detectorHpHz},
-      {"gtHysteresisDb", &gt.hysteresisDb},
-      {"gtDetectorAttackMs", &gt.detectorAttackMs}, {"gtDetectorReleaseMs", &gt.detectorReleaseMs},
       {"lofiFcLoHz", &lt.fcLoHz},             {"lofiFcHiHz", &lt.fcHiHz},
       {"lofiHpStartHz", &lt.hpStartHz},       {"lofiHpEndRatio", &lt.hpEndRatio},
       {"lofiLpStartHz", &lt.lpStartHz},       {"lofiLpEndRatio", &lt.lpEndRatio},
@@ -474,7 +464,7 @@ bool applyTuning(RenderParams& rp, const char* kv) {
       return false;
     if (!mobTuningInRange(ct) || !lofiTuningInRange(lt) || !deepthroatTuningInRange(grt)) return false;
     if (!slapbackTuningInRange(st) || !distortionTuningInRange(dt)) return false;
-    if (!unisonTuningInRange(t) || !gateTuningInRange(ig) || !gateTuningInRange(gt)) return false;
+    if (!unisonTuningInRange(t) || !gateTuningInRange(ig)) return false;
     if (!cv::polishParamsInRange(rp.eq)) return false;
     if (!inside(fft.decayMs, cv::kFollowerMinDecayMs, cv::kFollowerMaxDecayMs)) return false;
     spr.chirpSections = static_cast<int>(springSections);
@@ -498,7 +488,6 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
   bool haveLofi = false;
   bool haveReverb = false;
   bool haveInGate = false;
-  bool haveGate = false;
   bool haveChatter = false;
   bool haveKnobs = false;  // --time or --mix: the reverb takes the panel's positions through applyKnobs
   float time = 0.5f, mix = 0.5f;
@@ -545,11 +534,6 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
           rp.inGate.thresholdDb > cv::kInputGateThresholdMaxDb)
         return false;
       haveInGate = true;
-    } else if (std::strcmp(a, "--gate") == 0 && i + 1 < argc) {
-      if (!parseFloat(argv[++i], &rp.gate.thresholdDb) || rp.gate.thresholdDb < cv::kGateThresholdMinDb ||
-          rp.gate.thresholdDb > cv::kGateThresholdMaxDb)
-        return false;
-      haveGate = true;
     } else if (std::strcmp(a, "--amount") == 0 && i + 1 < argc) {
       if (!parseFloat(argv[++i], &rp.chatter.amount) || rp.chatter.amount < 0.0f || rp.chatter.amount > 1.0f) return false;
       haveChatter = true;
@@ -683,12 +667,10 @@ bool parseArgs(int argc, char** argv, const char** in, const char** out,
   rp.eq.on = rp.eqOn;
   rp.inGateOn = haveInGate;
   rp.inGate.on = haveInGate;
-  rp.gateOn = haveGate;
-  rp.gate.on = haveGate;
   rp.chatterOn = haveChatter;
   rp.chatter.on = haveChatter;
   rp.chatter.keyFromGate = haveInGate;
-  return rp.inGateOn || rp.gateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.mobOn || rp.unisonOn || rp.slapOn || rp.deepthroatOn || rp.distOn || rp.lofiOn ||
+  return rp.inGateOn || rp.autotuneOn || rp.formantOn || rp.pitchShiftOn || rp.mobOn || rp.unisonOn || rp.slapOn || rp.deepthroatOn || rp.distOn || rp.lofiOn ||
          rp.chatterOn ||
          rp.reverbOn ||
          rp.eqOn;
@@ -750,7 +732,6 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   }
 
   static cv::Gate inGate;
-  static cv::Gate gate;
   static cv::AutotuneFx autotune;
   static cv::FormantFx formant;
   static cv::PitchShiftFx pitchShift;
@@ -765,7 +746,6 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
   static cv::Reverb reverb;
   static cv::Polish polish;
   inGate.reset();
-  gate.reset();
   autotune.reset();
   formant.reset();
   pitchShift.reset();
@@ -866,11 +846,6 @@ int render(const char* inPath, const char* outPath, const RenderParams& rp) {
       }
       if (rp.lofiOn) {
         lofi.process(src, scratch[next], n, rp.lofi);
-        src = scratch[next];
-        next ^= 1;
-      }
-      if (rp.gateOn) {
-        gate.process(src, scratch[next], n, rp.gate);
         src = scratch[next];
         next ^= 1;
       }

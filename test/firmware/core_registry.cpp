@@ -58,8 +58,8 @@ void checkCardTable() {
     Card back = Card::Empty;
     check(cardFromId(d.id, back) && back == card(i), d.id);
   }
-  Card out = Card::Gate;
-  check(!cardFromId("nope", out) && !cardFromId("", out) && !cardFromId(nullptr, out) && out == Card::Gate,
+  Card out = Card::FeedbackTame;
+  check(!cardFromId("nope", out) && !cardFromId("", out) && !cardFromId(nullptr, out) && out == Card::FeedbackTame,
         "table: an unknown id finds nothing and leaves the output alone");
   check(&cardDesc(Card::Count) == &cardDesc(Card::Empty) && &cardDesc(card(200)) == &cardDesc(Card::Empty),
         "table: an out-of-range card reads as Empty");
@@ -150,7 +150,7 @@ void checkKnobsMove() {
 float engineValue(Card c, int knob, const ChainParams& p) {
   switch (c) {
     case Card::InputGate: return knob == 0 ? p.inputGate.thresholdDb : p.inputGate.tuning.releaseMs;
-    case Card::Gate: return knob == 0 ? p.gate.thresholdDb : p.gate.tuning.releaseMs;
+    case Card::FeedbackTame: return knob == 0 ? p.feedbackTame.thresholdDb : p.feedbackTame.depthDb;
     case Card::Autotune: return p.pitchCards.autotune.responseMs;
     case Card::PitchShift: return p.pitchCards.pitchShift.mix;
     case Card::Unison: return knob == 0 ? p.unison.tuning.lfoHz[0] : p.unison.depth;
@@ -215,10 +215,14 @@ void checkKnobTargets() {
   check(std::fabs(p.inputGate.tuning.releaseMs - 2000.0f) < 1e-1f, "input gate decay max 2000 ms");
   check(knobShown(*knobDesc(Card::InputGate, 0), 0.5f) == -55 && knobShown(*knobDesc(Card::InputGate, 0), 0.02f) == -79,
         "input gate threshold shows in whole dB");
-  applyKnob(Card::Gate, 0, 0.0f, p);
-  check(std::fabs(p.gate.thresholdDb - (-70.0f)) < 1e-4f, "gate threshold min -70 dB");
-  applyKnob(Card::Gate, 1, 1.0f, p);
-  check(std::fabs(p.gate.tuning.releaseMs - 1000.0f) < 1e-2f, "gate decay max 1000 ms");
+  applyKnob(Card::FeedbackTame, 0, 0.0f, p);
+  check(std::fabs(p.feedbackTame.thresholdDb - (-41.0f)) < 1e-4f, "feedback tame threshold min -41 dB");
+  applyKnob(Card::FeedbackTame, 0, 1.0f, p);
+  check(std::fabs(p.feedbackTame.thresholdDb - (-29.0f)) < 1e-4f, "feedback tame threshold max -29 dB");
+  applyKnob(Card::FeedbackTame, 1, 0.0f, p);
+  check(std::fabs(p.feedbackTame.depthDb) < 1e-4f, "feedback tame depth min 0 dB");
+  applyKnob(Card::FeedbackTame, 1, 1.0f, p);
+  check(std::fabs(p.feedbackTame.depthDb - 24.0f) < 1e-3f, "feedback tame depth max 24 dB");
   applyKnob(Card::Autotune, 0, 12.0f, p);
   check(p.pitchCards.autotune.key == 11, "autotune key step 12 is key index 11");
   applyKnob(Card::Autotune, 0, 0.0f, p);
@@ -266,7 +270,7 @@ void checkKnobClamps() {
 }
 
 void checkRegistryBounds() {
-  check(knobDesc(Card::Count, 0) == nullptr && knobDesc(Card::Gate, kKnobsPerCard) == nullptr && knobDesc(Card::Gate, -1) == nullptr,
+  check(knobDesc(Card::Count, 0) == nullptr && knobDesc(Card::FeedbackTame, kKnobsPerCard) == nullptr && knobDesc(Card::FeedbackTame, -1) == nullptr,
         "bounds: an out-of-range card or knob has no descriptor");
   check(knobSteps(Card::Count, 0) == 0 && knobSteps(Card::Autotune, kKnobsPerCard) == 0 && knobSteps(Card::Autotune, -1) == 0,
         "bounds: an invalid card or knob has no steps");
@@ -276,8 +280,8 @@ void checkRegistryBounds() {
   unsigned char before[sizeof(ChainParams)];
   std::memcpy(before, &after, sizeof before);
   applyKnob(Card::Count, 0, 1.0f, after);
-  applyKnob(Card::Gate, kKnobsPerCard, 1.0f, after);
-  applyKnob(Card::Gate, -1, 1.0f, after);
+  applyKnob(Card::FeedbackTame, kKnobsPerCard, 1.0f, after);
+  applyKnob(Card::FeedbackTame, -1, 1.0f, after);
   check(std::memcmp(before, &after, sizeof(ChainParams)) == 0, "bounds: an invalid card or knob changes nothing");
 }
 
@@ -291,22 +295,17 @@ void checkChainDefaults() {
             std::fabs(t.detectorAttackMs - 0.1f) < 1e-6f && std::fabs(t.detectorReleaseMs - 5.0f) < 1e-6f &&
             t.detectorHpHz == 0.0f,
         "defaults: input gate on with the hard -80 dB range, 3 dB hysteresis and 30 ms hold");
-  const cv::GateTuning& g = p.gate.tuning;
-  check(g.kneeDb == 12.0f && g.rangeDb == -40.0f && g.hysteresisDb == 6.0f && g.holdMs == 150.0f &&
-            g.detectorAttackMs == 0.0f && g.detectorReleaseMs == 20.0f && g.detectorHpHz == 120.0f &&
-            t.rangeDb != g.rangeDb,
-        "defaults: the Gate keeps its soft-knee tuning");
 
-  // Both cards start at the middle of their pots.
+  // Feedback Tame starts at the middle of its pots.
   const ChainParams mid = [] {
     ChainParams m;
-    applyKnob(Card::Gate, 0, 0.5f, m);
-    applyKnob(Card::Gate, 1, 0.5f, m);
+    applyKnob(Card::FeedbackTame, 0, 0.5f, m);
+    applyKnob(Card::FeedbackTame, 1, 0.5f, m);
     return m;
   }();
-  check(p.gate.thresholdDb == mid.gate.thresholdDb && std::fabs(g.releaseMs - mid.gate.tuning.releaseMs) < 1e-4f,
-        "defaults: the Gate starts at its pots' middle, -40 dB and 70.7 ms");
-  check(!p.gate.on && !p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on && !p.unison.on &&
+  check(p.feedbackTame.thresholdDb == mid.feedbackTame.thresholdDb && p.feedbackTame.depthDb == mid.feedbackTame.depthDb,
+        "defaults: Feedback Tame starts at its pots' middle, -35 dB and 12 dB");
+  check(!p.feedbackTame.on && !p.pitchCards.autotune.on && !p.pitchCards.pitchShift.on && !p.unison.on &&
             !p.slapback.on && !p.distortion.on && !p.reverb.on && !p.mob.on,
         "defaults: every other stage off");
   check(std::fabs(p.pitchCards.pitchShift.mix - 0.10f) < 1e-6f,
@@ -386,8 +385,8 @@ void checkShownNumbers() {
             knobShown(semitones, NAN) == -12,
         "shown: a stepped reading clamps to the positions");
 
-  const KnobDesc& threshold = *knobDesc(Card::Gate, 0);
-  check(shownText(threshold, 0.0f) == "-70" && shownText(threshold, 1.0f) == "-10" && knobShown(threshold, 0.5f) == -40,
+  const KnobDesc& threshold = *knobDesc(Card::FeedbackTame, 0);
+  check(shownText(threshold, 0.0f) == "-41" && shownText(threshold, 1.0f) == "-29" && knobShown(threshold, 0.5f) == -35,
         "shown: a threshold reads whole dB with no plus");
   const KnobDesc& mix = *knobDesc(Card::PitchShift, 1);
   check(shownText(mix, 0.0f) == "0" && shownText(mix, 0.65f) == "65" && shownText(mix, 1.0f) == "100",
@@ -445,11 +444,38 @@ void checkMobVoices() {
   check(top.mob.voicesStep == cv::kVoicesMob, "mob: a VOICES reading past the top lands on MOB");
 }
 
+// The Feedback Tame row: the stored id stays "gate", the pots are Threshold and Depth in dB, and the toggle
+// reaches the engine's `on`.
+void checkFeedbackTameRow() {
+  const CardDesc& d = cardDesc(Card::FeedbackTame);
+  check(std::strcmp(d.name, "Feedback Tame") == 0 && std::strcmp(d.id, "gate") == 0 && d.engine == Engine::FeedbackTame &&
+            d.knobCount == 2,
+        "feedback tame: the card is named Feedback Tame, keeps the id gate and runs its own engine");
+  const KnobDesc& threshold = d.knob[0];
+  const KnobDesc& depth = d.knob[1];
+  check(std::strcmp(threshold.name, "Threshold") == 0 && threshold.kind == KnobKind::Continuous && threshold.min == -41.0f &&
+            threshold.max == -29.0f && std::strcmp(threshold.unit, "dB") == 0 && threshold.curve == Curve::Linear,
+        "feedback tame: the upper pot is Threshold, -41 to -29 dB linear");
+  check(std::strcmp(depth.name, "Depth") == 0 && depth.kind == KnobKind::Continuous && depth.min == 0.0f &&
+            depth.max == 24.0f && std::strcmp(depth.unit, "dB") == 0 && depth.curve == Curve::Linear,
+        "feedback tame: the lower pot is Depth, 0 to 24 dB linear");
+  Card back = Card::Empty;
+  check(cardFromId("gate", back) && back == Card::FeedbackTame, "feedback tame: the id gate finds the card");
+  ChainParams p;
+  applyToggle(Card::FeedbackTame, true, p);
+  check(p.feedbackTame.on, "feedback tame: the toggle sets the engine's on");
+  applyToggle(Card::FeedbackTame, false, p);
+  check(!p.feedbackTame.on, "feedback tame: the toggle clears the engine's on");
+  check(cardDesc(Card::FeedbackTame).cost.avg == costs::kFeedbackTame.avg &&
+            cardDesc(Card::FeedbackTame).cost.worst == costs::kFeedbackTame.worst && !cardDesc(Card::FeedbackTame).cost.measured,
+        "feedback tame: the row is its costs.h estimate");
+}
+
 // Formant Shift and the Formant follower, alternates for Pitch Shift in slot 3, Lo-fi, an alternate for Distortion in
 // slot 6, and Chatter, an alternate for Feedback Tame in slot 7. They sit after the Mob card in the table, so every earlier id keeps its meaning in a
 // saved layout. Each row is the estimate in costs.h until the stress run replaces it.
 void checkAppendedCards() {
-  check(static_cast<int>(Card::Gate) == 7 && static_cast<int>(Card::Mob) == 10 && static_cast<int>(Card::FormantShift) == 11 &&
+  check(static_cast<int>(Card::FeedbackTame) == 7 && static_cast<int>(Card::Mob) == 10 && static_cast<int>(Card::FormantShift) == 11 &&
             static_cast<int>(Card::Lofi) == 12 && static_cast<int>(Card::Chatter) == 13 &&
             static_cast<int>(Card::FormantFollower) == 14 && static_cast<int>(Card::Deepthroat) == 15 &&
             kCardCount == 16,
@@ -674,8 +700,8 @@ void checkCells() {
   const Case cases[] = {
       {Card::PitchShift, 0, 3},      // -12..+12 is a sign cell and 2 digits
       {Card::PitchShift, 1, 3},      // 0..100 %
-      {Card::Gate, 0, 3},        // -70..-10 dB is a sign cell and 2 digits
-      {Card::Gate, 1, 4},        // 5..1000 ms
+      {Card::FeedbackTame, 0, 3},  // -41..-29 dB is a sign cell and 2 digits
+      {Card::FeedbackTame, 1, 2},  // 0..24 dB
       {Card::InputGate, 0, 3},   // -80..-30 dB is a sign cell and 2 digits
       {Card::InputGate, 1, 4},   // 20..2000 ms
       {Card::Slapback, 0, 3},    // 30..500 ms
@@ -694,14 +720,14 @@ void checkFormatCells() {
   check(cellsOf(semitones, 5) == "+ 5" && cellsOf(semitones, 0) == "  0" && cellsOf(semitones, -5) == "- 5" &&
             cellsOf(semitones, 12) == "+12" && cellsOf(semitones, -12) == "-12",
         "cells: semitones keep the sign in its own cell and a blank tens cell for one digit");
-  const KnobDesc& threshold = *knobDesc(Card::Gate, 0);
-  check(cellsOf(threshold, -24) == "-24" && cellsOf(threshold, -70) == "-70" && cellsOf(threshold, -10) == "-10",
+  const KnobDesc& threshold = *knobDesc(Card::FeedbackTame, 0);
+  check(cellsOf(threshold, -35) == "-35" && cellsOf(threshold, -41) == "-41" && cellsOf(threshold, -29) == "-29",
         "cells: a threshold is the minus and its two digits");
   const KnobDesc& mix = *knobDesc(Card::PitchShift, 1);
   check(cellsOf(mix, 0) == "  0" && cellsOf(mix, 65) == " 65" && cellsOf(mix, 99) == " 99" && cellsOf(mix, 100) == "100",
         "cells: a percent is right-aligned with blank cells on the left, and no sign cell");
-  const KnobDesc& decay = *knobDesc(Card::Gate, 1);
-  check(cellsOf(decay, 5) == "   5" && cellsOf(decay, 150) == " 150" && cellsOf(decay, 1000) == "1000", "cells: decay has 4 digit cells");
+  const KnobDesc& depth = *knobDesc(Card::FeedbackTame, 1);
+  check(cellsOf(depth, 0) == " 0" && cellsOf(depth, 12) == "12" && cellsOf(depth, 24) == "24", "cells: depth has 2 digit cells and no sign");
 
   // A number wider than its cells keeps the rightmost characters, and a negative number in a range with no sign loses its minus.
   check(cellsOf(mix, 1234) == "234" && cellsOf(mix, -7) == "  7", "cells: a number past the field keeps its low digits");
@@ -775,6 +801,7 @@ void checkRegistry() {
   checkShownLabels();
   checkMobVoices();
   checkAppendedCards();
+  checkFeedbackTameRow();
   checkFormantShiftCard();
   checkApraxiaCard();
   checkLofiCard();

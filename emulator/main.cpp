@@ -81,7 +81,6 @@ struct ProtoParams {
   int source = 0;
   float inputGainDb = 0.0f;  // mic only, -12..+24
   cv::GateParams inputGate;
-  cv::GateParams gate;
   cv::PitchCardParams pitchCards;
   cv::MobParams mob;
   cv::UnisonParams unison{false, kStartDepth, {}};
@@ -108,7 +107,6 @@ struct ProtoParams {
   ProtoParams() {
     inputGate.on = true;
     applyInputGateDefaults(inputGate);
-    gate.on = false;
     pitchCards.pitchShift.on = false;
     unison.on = false;
     distortion.on = false;
@@ -132,7 +130,6 @@ struct ProtoState {
   bool voiced = false;
   float correctionSemis = 0.0f;
   float inGateDb = 0.0f;
-  float gateDb = 0.0f;
 };
 
 struct LoopBuffer {
@@ -165,7 +162,6 @@ unsigned gInputRate = 0;                 // UI-thread-only; its sample rate
 
 // Audio-thread-only.
 cv::Gate gInputGate;
-cv::Gate gGate;
 PitchSeries gPitchSeries;
 cv::Mob gMob;
 cv::Unison gUnison;
@@ -238,7 +234,6 @@ void publishState(float peak, const LoopBuffer* loop) {
   s.voiced = gPitchSeries.pitch().voiced;
   s.correctionSemis = gPitchSeries.correctionSemis();
   s.inGateDb = gInputGate.gainDb();
-  s.gateDb = gGate.gainDb();
   s.playheadNorm = (loop != nullptr && !loop->samples.empty())
                        ? static_cast<float>(gReadPos) / static_cast<float>(loop->samples.size())
                        : 0.0f;
@@ -258,7 +253,6 @@ void dataCallback(ma_device*, void* output, const void* input, ma_uint32 frameCo
     gLastLoop = loop;
     gReadPos = 0;
     gInputGate.reset();
-    gGate.reset();
     gPitchSeries.reset();
     gMob.reset();
     gUnison.reset();
@@ -308,9 +302,8 @@ void dataCallback(ma_device*, void* output, const void* input, ma_uint32 frameCo
     gMob.process(tmp.data(), in.data(), n, params.mob, gPitchSeries.mobPitch());
     gUnison.process(in.data(), mono.data(), n, params.unison);
     gSlapback.process(mono.data(), tmp.data(), n, params.slapback);
-    gDistortion.process(tmp.data(), mono.data(), n, params.distortion);
-    gGate.process(mono.data(), tmp.data(), n, params.gate);
-    gReverb.process(tmp.data(), mono.data(), n, params.reverb);
+    gDistortion.process(tmp.data(), in.data(), n, params.distortion);
+    gReverb.process(in.data(), mono.data(), n, params.reverb);
     gPolish.processBack(mono.data(), mono.data(), n, params.eq);
     // The box's output ceiling, last in the chain.
     for (int i = 0; i < n; ++i) mono[i] = cv::softCeiling(mono[i]);
@@ -360,18 +353,17 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
   const int n = std::snprintf(
       buf, size,
       "%s\n"
-      "Choices: Input gate on; Gate %s; Autotune %s; Pitch Shift %s; Mob %s; Unison %s; Slapback %s; "
+      "Choices: Input gate on; Autotune %s; Pitch Shift %s; Mob %s; Unison %s; Slapback %s; "
       "Distortion %s; Reverb %s, engine %s; Output EQ %s\n"
-      "Knobs: Input gate THRESHOLD %.0f dB, DECAY %.0f ms; Gate THRESHOLD %.0f dB, DECAY %.0f ms; Autotune KEY %s, RESPONSE "
+      "Knobs: Input gate THRESHOLD %.0f dB, DECAY %.0f ms; Autotune KEY %s, RESPONSE "
       "%.0f %% mechanical (%.0f ms); Pitch Shift SEMITONES %+d, MIX %.0f %%; Mob DIVERGE "
       "%.0f %%, VOICES %s; Unison DEPTH "
       "%.0f %%, RATE %.0f %%; Slapback AMOUNT %.0f %%, TIME %.0f ms; Distortion DRIVE %.0f %%, TONE %.0f %%; Reverb MIX "
       "%.0f %%, TIME %.0f %% (wet %.0f %%, decay %.0f %%)\n",
-      macros, onOff(p.gate.on), onOff(at.on), onOff(o.on), onOff(p.mob.on), onOff(p.unison.on),
+      macros, onOff(at.on), onOff(o.on), onOff(p.mob.on), onOff(p.unison.on),
       onOff(p.slapback.on), onOff(p.distortion.on), onOff(r.on), kReverb[re], onOff(p.eq.on),
       static_cast<double>(p.inputGate.thresholdDb),
-      static_cast<double>(p.inputGate.tuning.releaseMs), static_cast<double>(p.gate.thresholdDb),
-      static_cast<double>(p.gate.tuning.releaseMs),
+      static_cast<double>(p.inputGate.tuning.releaseMs),
       cv::kKeyName[at.key],
       static_cast<double>(cv::AutotuneVoice::mechanicalOf(at.responseMs) * 100.0f),
       static_cast<double>(at.responseMs), o.semitones,
@@ -393,7 +385,7 @@ size_t snapshotLines(const ProtoParams& p, char* buf, size_t size) {
 // Fills gTuningText with the copied-settings text.
 void formatTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
                   const cv::DistortionTuning& d, const cv::ChasmTuning& c, const cv::PolishParams& e,
-                  const cv::GateTuning& ig, const cv::GateTuning& g, const cv::AutotuneTuning& at,
+                  const cv::GateTuning& ig, const cv::AutotuneTuning& at,
                   const ProtoParams& params) {
   const int prefix = static_cast<int>(snapshotLines(params, gTuningText, sizeof(gTuningText)));
   std::snprintf(
@@ -441,20 +433,17 @@ void formatTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, cons
   std::snprintf(
       gTuningText + used, sizeof(gTuningText) - used,
       "\nInputGateTuning{%.1ff, %.0ff, %.0ff, %.1ff, %.1ff, %.0ff, %.1ff, %.1ff, %.1ff}"
-      "\nGateTuning{%.1ff, %.0ff, %.0ff, %.1ff, %.1ff, %.0ff, %.1ff, %.1ff, %.1ff}"
       "\nAutotuneTuning{%.1ff, %.0ff}",
       ig.attackMs, ig.holdMs, ig.releaseMs, ig.rangeDb, ig.kneeDb, ig.detectorHpHz, ig.hysteresisDb,
       ig.detectorAttackMs, ig.detectorReleaseMs,
-      g.attackMs, g.holdMs, g.releaseMs, g.rangeDb, g.kneeDb, g.detectorHpHz, g.hysteresisDb,
-      g.detectorAttackMs, g.detectorReleaseMs,
       at.trimDb, at.grainDelay);
 }
 
 void printTuning(const cv::PitchShiftTuning& o, const cv::UnisonTuning& t, const cv::SlapbackTuning& s,
                  const cv::DistortionTuning& d, const cv::ChasmTuning& c, const cv::PolishParams& e,
-                 const cv::GateTuning& ig, const cv::GateTuning& g, const cv::AutotuneTuning& at,
+                 const cv::GateTuning& ig, const cv::AutotuneTuning& at,
                  const ProtoParams& params) {
-  formatTuning(o, t, s, d, c, e, ig, g, at, params);
+  formatTuning(o, t, s, d, c, e, ig, at, params);
   std::printf(
       "// AutotuneTuning: trimDb, grainDelay\n"
       "// GateTuning: attackMs, holdMs, releaseMs, rangeDb, kneeDb, detectorHpHz, hysteresisDb, "
@@ -770,7 +759,6 @@ void drawTuningButtons(ProtoParams& params, float resetW, float copyW) {
     params.reverb.spring.tuning = cv::SpringTuning{};
     params.eq.tuning = cv::PolishTuning{};
     params.inputGate.tuning = cv::inputGateTuning();
-    params.gate.tuning = cv::GateTuning{};
     params.macros = cv::macros::State{};
   }
   ImGui::SameLine();
@@ -782,7 +770,7 @@ void drawTuningButtons(ProtoParams& params, float resetW, float copyW) {
                     ImVec2(copyW, 0.0f))) {
     printTuning(ot, params.unison.tuning, params.slapback.tuning, params.distortion.tuning,
                 params.reverb.chasm.tuning, params.eq, params.inputGate.tuning,
-                params.gate.tuning, params.pitchCards.autotune.tuning, params);
+                params.pitchCards.autotune.tuning, params);
     copiedAt = ImGui::GetTime();
   }
 }
@@ -949,7 +937,6 @@ std::vector<StateField> stateFields(ProtoParams& p) {
     f.push_back({n + ".release", 'f', &g.tuning.releaseMs});
   };
   gate("ingate", p.inputGate);
-  gate("gate", p.gate);
   cv::AutotuneParams& at = p.pitchCards.autotune;
   add("autotune.on", &at.on);
   add("autotune.key", &at.key);
@@ -1186,7 +1173,7 @@ void drawDistortionTuning(cv::DistortionTuning& t, cv::macros::State& m) {
 }
 
 // Plain names, technical term in the hint. The input gate carries its threshold here;
-// the GATE module keeps THRESHOLD on its face. Mute amount runs right = more muting.
+// Mute amount runs right = more muting.
 void drawGateTuning(cv::GateParams& g, const char* block) {
   if (!tuningHeader(block)) return;
   const ImGuiSliderFlags log = ImGuiSliderFlags_Logarithmic;
@@ -1306,13 +1293,11 @@ void gateLed(bool on, float gainDb) {
   ImGui::SameLine();
 }
 
-// The input gate is always on and keeps its threshold under Tuning.
-// Both gates carry the same controls (owner 2026-10-02): THRESHOLD and DECAY on the
+// The input gate is always on and keeps its threshold under Tuning. It carries THRESHOLD and DECAY on the
 // face, Mute amount / Fade in / Stay open under Tuning.
 struct GatePots {
   float thresholdMinDb, thresholdMaxDb, decayMinMs, decayMaxMs;
 };
-constexpr GatePots kPanelGatePots = {-70.0f, -10.0f, 5.0f, 1000.0f};
 constexpr GatePots kInputGatePots = {cv::kInputGateThresholdMinDb, cv::kInputGateThresholdMaxDb,
                                      cv::kInputGateDecayMinMs, cv::kInputGateDecayMaxMs};
 
@@ -1567,7 +1552,7 @@ void pedal(const char* name, bool& on, float width, const F& knobs) {
 // Panel knobs only, signal order left to right. Encoders sit below the knobs. Where a stompbox
 // has two knobs they run in the slot's pot order, upper first, the amount knob last.
 void drawPedals(ProtoParams& params) {
-  constexpr int kPedals = 8;
+  constexpr int kPedals = 7;
   const float w = (ImGui::GetContentRegionAvail().x - (kPedals - 1) * kPedalGap) / kPedals;
   gPedalRight = 0.0f;
   gPedalBottom = 0.0f;
@@ -1618,11 +1603,6 @@ void drawPedals(ProtoParams& params) {
   pedal("DISTORTION", params.distortion.on, w, [&] {
     pedalPercent("TONE", params.distortion.tone);
     pedalPercent("DRIVE", params.distortion.drive);
-  });
-  next();
-  pedal("GATE", params.gate.on, w, [&] {
-    pedalRange("THRESHOLD", params.gate.thresholdDb, -70.0f, -10.0f, false, "%.0f dB");
-    pedalRange("DECAY", params.gate.tuning.releaseMs, 5.0f, 1000.0f, true, "%.0f ms");
   });
   next();
   cv::ReverbParams& r = params.reverb;
@@ -1742,8 +1722,6 @@ void drawColumns(ProtoParams& params, const ProtoState& state) {
   column(2, colW, [&] {
     moduleBox("slapbackBox", true, [&] { drawSlapbackBlock(params.slapback); });
     moduleBox("distortionBox", false, [&] { drawDistortionBlock(params.distortion, params.macros); });
-    moduleBox("gateBox", false,
-              [&] { drawGateBlock("gate", "GATE", params.gate, state.gateDb, kPanelGatePots); });
   });
   ImGui::SameLine(0.0f, kColumnGap);
   column(3, colW, [&] {
@@ -1794,7 +1772,6 @@ int runLayoutProbe() {
       {true, "distortion", nullptr},
       {true, "reverb", nullptr, false, kChasm},  {true, "reverb", nullptr, false, kSpring},
       {true, "eq", nullptr},         {true, "ingate", nullptr},
-      {true, "gate", nullptr},
       {true, nullptr, nullptr, true},
       {true, "octave", nullptr, true},          {true, "unison", nullptr, true},
       {true, "unison", "Chorus (LFO-wobbled delay)", true},
@@ -1806,7 +1783,7 @@ int runLayoutProbe() {
       {true, "reverb", "Chasm", true},          {true, "reverb", "Chasm levels", true},
       {true, "reverb", "Spring", true},         {true, "reverb", "Spring levels", true},
       {true, "eq", nullptr, true},              {true, "ingate", nullptr, true},
-      {true, "autotune", nullptr, true},        {true, "gate", nullptr, true},
+      {true, "autotune", nullptr, true},
       {true, nullptr, nullptr, false, -1, true},
       {true, nullptr, nullptr, false, -1, false, true},
       {true, nullptr, nullptr, false, -1, true, true},
@@ -1926,7 +1903,7 @@ int runLayoutProbe() {
   // Default macro positions must reproduce the engine tuning defaults (the firmware's).
   const auto tuningText = [](const ProtoParams& q) {
     formatTuning(q.pitchCards.pitchShift.tuning, q.unison.tuning, q.slapback.tuning, q.distortion.tuning,
-                 q.reverb.chasm.tuning, q.eq, q.inputGate.tuning, q.gate.tuning,
+                 q.reverb.chasm.tuning, q.eq, q.inputGate.tuning,
                  q.pitchCards.autotune.tuning, q);
     return std::string(gTuningText);
   };
@@ -2066,7 +2043,7 @@ int printDefaults() {
   applyMacros(params);
   printTuning(params.pitchCards.pitchShift.tuning, params.unison.tuning, params.slapback.tuning,
               params.distortion.tuning, params.reverb.chasm.tuning, params.eq,
-              params.inputGate.tuning, params.gate.tuning, params.pitchCards.autotune.tuning, params);
+              params.inputGate.tuning, params.pitchCards.autotune.tuning, params);
   ImGui::DestroyContext();
   return 0;
 }

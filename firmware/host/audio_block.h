@@ -67,6 +67,9 @@ class AudioBlock {
   // Main thread. The Input gate's highest detector level since the last take.
   float takeGatePeak() { return gatePeak_.exchange(0.0f, std::memory_order_acq_rel); }
 
+  // Tests read the engines' state between blocks.
+  const ChainEngines& enginesForTest() const { return engines_; }
+
  private:
   void syncSnapshot();
   void swapSnapshot();

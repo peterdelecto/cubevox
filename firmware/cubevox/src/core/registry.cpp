@@ -22,16 +22,16 @@ constexpr int kFormantShiftPositions = kFormantShiftMax - kFormantShiftMin + 1;
 
 constexpr KnobDesc kNoKnob = {"", KnobKind::Continuous, 0, 0.0f, 0.0f, ""};
 constexpr KnobDesc kPercent(const char* name) { return {name, KnobKind::Continuous, 0, 0.0f, 100.0f, "%"}; }
-constexpr KnobDesc kThreshold = {"Threshold", KnobKind::Continuous, 0, cv::kGateThresholdMinDb, cv::kGateThresholdMaxDb,
-                                 "dB"};
+constexpr KnobDesc kTameThreshold = {"Threshold", KnobKind::Continuous, 0, cv::kFeedbackTameThresholdMinDb,
+                                     cv::kFeedbackTameThresholdMaxDb, "dB"};
+constexpr KnobDesc kTameDepth = {"Depth", KnobKind::Continuous, 0, cv::kFeedbackTameDepthMinDb,
+                                 cv::kFeedbackTameDepthMaxDb, "dB"};
 constexpr KnobDesc kInputThreshold = {"Threshold", KnobKind::Continuous, 0, cv::kInputGateThresholdMinDb,
                                       cv::kInputGateThresholdMaxDb, "dB"};
 constexpr KnobDesc kInputDecay = {"Decay", KnobKind::Continuous, 0, cv::kInputGateDecayMinMs,
                                   cv::kInputGateDecayMaxMs, "ms", Curve::Log};
 constexpr KnobDesc kSlapbackTime = {"Time", KnobKind::Continuous, 0, cv::Slapback::kTimeMinMs,
                                     cv::Slapback::kTimeMaxMs, "ms", Curve::Log};
-constexpr KnobDesc kDecay = {"Decay", KnobKind::Continuous, 0, cv::kGateDecayMinMs, cv::kGateDecayMaxMs, "ms",
-                             Curve::Log};
 constexpr KnobDesc kResponse = {"Response", KnobKind::Continuous, 0, cv::AutotuneVoice::kMinResponseMs,
                                 cv::AutotuneVoice::kMaxResponseMs, "ms", Curve::LogReversed};
 constexpr KnobDesc kFormantShift = {"SHIFT", KnobKind::Stepped, kFormantShiftPositions, kFormantShiftMin,
@@ -62,7 +62,8 @@ constexpr std::array<CardDesc, kCardCount> kCards = {{
      costs::kSlapback},
     {Card::Distortion, "distortion", "Distortion", Engine::Distortion, 2, {kPercent("Tone"), kPercent("Drive")},
      Group::None, costs::kDistortion},
-    {Card::Gate, "gate", "Feedback Tame", Engine::Gate, 2, {kThreshold, kDecay}, Group::None, costs::kGate},
+    {Card::FeedbackTame, "gate", "Feedback Tame", Engine::FeedbackTame, 2, {kTameThreshold, kTameDepth}, Group::None,
+     costs::kFeedbackTame},
     {Card::ReverbSpring, "reverb_spring", "Spring Reverb", Engine::Reverb, 2, {kPercent("Time"), kPercent("Mix")},
      Group::Reverb, costs::kReverbSpring},
     {Card::ReverbChasm, "reverb_chasm", "Chasm Reverb", Engine::Reverb, 2, {kPercent("Time"), kPercent("Mix")},
@@ -105,13 +106,19 @@ int stepIndex(const KnobDesc& k, float v) {
   return static_cast<int>(v);
 }
 
-// GateParams carries two knobs per stage, so the Input gate and the Gate share one setter and bring
-// their own ranges.
-void applyGateKnob(int knob, float v, cv::GateParams& g, const KnobDesc& threshold, const KnobDesc& decay) {
+void applyInputGateKnob(int knob, float v, cv::GateParams& g) {
   if (knob == 0) {
-    g.thresholdDb = knobValue(threshold, v);
+    g.thresholdDb = knobValue(kInputThreshold, v);
   } else {
-    g.tuning.releaseMs = knobValue(decay, v);
+    g.tuning.releaseMs = knobValue(kInputDecay, v);
+  }
+}
+
+void applyFeedbackTameKnob(int knob, float v, cv::FeedbackTameParams& t) {
+  if (knob == 0) {
+    t.thresholdDb = knobValue(kTameThreshold, v);
+  } else {
+    t.depthDb = knobValue(kTameDepth, v);
   }
 }
 
@@ -262,8 +269,8 @@ void applyKnob(Card c, int knob, float v, ChainParams& out) {
   if (!k) return;
   if (k->kind == KnobKind::Stepped) v = static_cast<float>(stepIndex(*k, v));
   switch (c) {
-    case Card::InputGate: applyGateKnob(knob, v, out.inputGate, kInputThreshold, kInputDecay); break;
-    case Card::Gate: applyGateKnob(knob, v, out.gate, kThreshold, kDecay); break;
+    case Card::InputGate: applyInputGateKnob(knob, v, out.inputGate); break;
+    case Card::FeedbackTame: applyFeedbackTameKnob(knob, v, out.feedbackTame); break;
     case Card::Autotune: applyAutotuneKnob(knob, v, out.pitchCards.autotune); break;
     case Card::PitchShift: applyPitchShiftKnob(knob, v, out.pitchCards.pitchShift); break;
     case Card::Unison: applyUnisonKnob(knob, v, out.unison); break;
@@ -292,7 +299,7 @@ void applyToggle(Card c, bool on, ChainParams& out) {
     case Card::Unison: out.unison.on = on; break;
     case Card::Slapback: out.slapback.on = on; break;
     case Card::Distortion: out.distortion.on = on; break;
-    case Card::Gate: out.gate.on = on; break;
+    case Card::FeedbackTame: out.feedbackTame.on = on; break;
     case Card::ReverbSpring:
     case Card::ReverbChasm: out.reverb.on = on; break;
     case Card::Mob: out.mob.on = on; break;

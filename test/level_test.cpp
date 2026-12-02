@@ -26,6 +26,7 @@
 #include "engine/chatter.h"
 #include "engine/mob.h"
 #include "engine/distortion.h"
+#include "engine/feedback_tame.h"
 #include "engine/gate.h"
 #include "engine/lofi.h"
 #include "engine/polish.h"
@@ -156,12 +157,12 @@ cv::GateParams inputGate() {
   return chain.inputGate;
 }
 
-// The Gate as the box sets it, both pots at mid travel (-40 dBFS, 70.7 ms).
-cv::GateParams gateCard() {
+// Feedback Tame as the box sets it, both pots at mid travel (-35 dB, 12 dB).
+cv::FeedbackTameParams feedbackTameCard() {
   ChainParams chain;
-  applyKnob(Card::Gate, 0, 0.5f, chain);
-  applyKnob(Card::Gate, 1, 0.5f, chain);
-  cv::GateParams p = chain.gate;
+  applyKnob(Card::FeedbackTame, 0, 0.5f, chain);
+  applyKnob(Card::FeedbackTame, 1, 0.5f, chain);
+  cv::FeedbackTameParams p = chain.feedbackTame;
   p.on = true;
   return p;
 }
@@ -902,33 +903,37 @@ bool distortionRows(const Signal& program) {
   return ok;
 }
 
-// Both gates at their pots' middle on Adam's clips. The synthetic program carries a -40 dBFS noise floor
-// that keeps both gates open, so it cannot show a gate's level; on the clips both close on 8 to 23 % of
-// their blocks. Each clip is held to the rule with its slack.
+// The Input gate at its pots' middle on Adam's clips. The synthetic program carries a -40 dBFS noise floor
+// that keeps the gate open, so it cannot show the gate's level; on the clips it closes on 8 to 23 % of
+// its blocks. Each clip is held to the rule with its slack.
 bool gateRows() {
-  bool ok = true;
-  const struct {
-    const char* label;
-    cv::GateParams params;
-  } cards[] = {{"input gate -55", inputGate()}, {"gate -40", gateCard()}};
-  for (const auto& card : cards) {
-    double mean = 0.0;
-    int count = 0;
-    ok &= clipRows(
-        card.label,
-        [&](const Signal& padded) {
-          auto s = std::make_unique<Stage<cv::Gate>>();
-          return Through{padded, run(padded, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, card.params); })};
-        },
-        kLoDb - kSlackDb, kHiDb + kSlackDb, mean, count);
-  }
-  return ok;
+  double mean = 0.0;
+  int count = 0;
+  const cv::GateParams params = inputGate();
+  return clipRows(
+      "input gate -55",
+      [&](const Signal& padded) {
+        auto s = std::make_unique<Stage<cv::Gate>>();
+        return Through{padded, run(padded, [&](const float* i, float* o, int n) { s->fx.process(i, o, n, params); })};
+      },
+      kLoDb - kSlackDb, kHiDb + kSlackDb, mean, count);
+}
+
+// Feedback Tame alone at its pots' middle, with no key and the mic tap fed the program it processes. It
+// copies its input, so it reads 0.00 dB.
+bool feedbackTameRow(const Signal& in) {
+  auto s = std::make_unique<Stage<cv::FeedbackTame>>();
+  const cv::FeedbackTameParams p = feedbackTameCard();
+  return check("feedback tame -35 / 12", in, [&](const float* i, float* o, int n) {
+    s->fx.process(i, o, n, p, cv::FeedbackTameTaps{i, 0.0f, false});
+  });
 }
 
 // The slot stages at their default engaged settings.
 bool slotRows(const Signal& in) {
   bool ok = true;
   ok &= gateRows();
+  ok &= feedbackTameRow(in);
 
   cv::PitchCardParams autotune = pitchOff();
   autotune.autotune.on = true;

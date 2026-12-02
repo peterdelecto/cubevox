@@ -146,8 +146,8 @@ constexpr costs::Cost kDefaultRest = costs::kInputGate + costs::kAutotune + cost
                                      costs::kDistortion + costs::kReverbSpring + costs::kFixed + costs::kTracker;
 constexpr costs::Cost kSwappedRest = costs::kInputGate + costs::kAutotune + costs::kMob + costs::kSlapback +
                                      costs::kDistortion + costs::kReverbChasm + costs::kFixed + costs::kTracker;
-constexpr costs::Cost kDefaultSum = kDefaultRest + costs::kPitchShift + costs::kGate;
-constexpr costs::Cost kSwappedSum = kSwappedRest + costs::kPitchShift + costs::kGate;
+constexpr costs::Cost kDefaultSum = kDefaultRest + costs::kPitchShift + costs::kFeedbackTame;
+constexpr costs::Cost kSwappedSum = kSwappedRest + costs::kPitchShift + costs::kFeedbackTame;
 
 // The slot 3 cards in the menu's swap order, and the slot 7 cards in its cycle order, with the row
 // each costs. `id` is the card's registry id; `--proof` takes `arg`, or the id as an alias.
@@ -172,14 +172,14 @@ constexpr std::array<CardRow, 2> kSlot8Rows = {{{Card::ReverbChasm, "reverb_chas
                                                 {Card::ReverbSpring, "reverb_spring", "spring", "SPRING",
                                                  costs::kReverbSpring}}};
 constexpr std::array<CardRow, 2> kSlot7Rows = {{{Card::Chatter, "bloom", "chatter", "CHATTER", costs::kChatter},
-                                                {Card::Gate, "gate", "gate", "FDBK TAME", costs::kGate}}};
+                                                {Card::FeedbackTame, "gate", "gate", "FDBK TAME", costs::kFeedbackTame}}};
 
 // The slot 4 cards picked out of the menu's cycle order, so each pick takes two steps or one, and
 // what the default layout costs without slot 4's card.
 constexpr std::array<CardRow, 2> kSlot4Rows = {{{Card::Mob, "crowd", "mob", "MOB", costs::kMob},
                                                 {Card::Unison, "unison", "unison", "UNISON", costs::kUnison}}};
 constexpr costs::Cost kSlot4Rest = costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kSlapback +
-                                   costs::kDistortion + costs::kGate + costs::kReverbSpring + costs::kFixed +
+                                   costs::kDistortion + costs::kFeedbackTame + costs::kReverbSpring + costs::kFixed +
                                    costs::kTracker;
 
 bool costIs(const LayoutCost& cost, const costs::Cost& expected) {
@@ -224,7 +224,7 @@ void checkSlot3(const CheckClips& clips, bool swapped, std::vector<std::string>&
     rig.box.swapReverb();
   }
   rig.run(kCheckSwapMs, true);
-  expect(cardIs(rig.box.layout(), kSlot3, "octave") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kGate),
+  expect(cardIs(rig.box.layout(), kSlot3, "octave") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kFeedbackTame),
          "slot 3 starts on Pitch Shift at the sum of its rows");
 
   for (const CardRow& row : kSlot3Rows) {
@@ -237,7 +237,7 @@ void checkSlot3(const CheckClips& clips, bool swapped, std::vector<std::string>&
     const float dbfs = lastSecondDbfs(rig.output);
     const std::string name = std::string("slot 3 ") + row.name;
     expect(cardIs(rig.box.layout(), kSlot3, row.id), name + " is in slot 3 after the swap");
-    expect(costIs(cost, rest + row.cost + costs::kGate), name + " costs the sum of its rows, kFixed and kTracker");
+    expect(costIs(cost, rest + row.cost + costs::kFeedbackTame), name + " costs the sum of its rows, kFixed and kTracker");
     expect(layoutValid(rig.box.layout()).ok(), name + " layout passes the placement rules");
     expect(finite, name + " output is finite");
     expect(dbfs > static_cast<float>(kCheckMinDbfs), name + " output RMS of the last second is above -40 dBFS");
@@ -257,7 +257,7 @@ void checkSlot6(const CheckClips& clips, bool swapped, std::vector<std::string>&
     if (!ok) failed.push_back(std::string(where) + ": " + what);
   };
   const auto sumWith = [&rest](const costs::Cost& card) {
-    const costs::Cost others = rest + costs::kPitchShift + costs::kGate + card;
+    const costs::Cost others = rest + costs::kPitchShift + costs::kFeedbackTame + card;
     return costs::Cost{static_cast<uint8_t>(others.avg - costs::kDistortion.avg),
                        static_cast<uint8_t>(others.worst - costs::kDistortion.worst), others.measured};
   };
@@ -341,7 +341,7 @@ void checkSlot7(const CheckClips& clips, bool swapped, std::vector<std::string>&
     rig.box.swapReverb();
   }
   rig.run(kCheckSwapMs, true);
-  expect(cardIs(rig.box.layout(), kSlot7, "gate") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kGate),
+  expect(cardIs(rig.box.layout(), kSlot7, "gate") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kFeedbackTame),
          "slot 7 starts on Gate at the sum of its rows");
 
   for (const CardRow& row : kSlot7Rows) {
@@ -561,7 +561,7 @@ int runCheck(const char* argv0) {
 struct ProofSetup {
   Card slot3 = Card::PitchShift;
   Card slot6 = Card::Distortion;
-  Card slot7 = Card::Gate;
+  Card slot7 = Card::FeedbackTame;
   Card slot8 = Card::ReverbSpring;
   std::array<bool, kSlotCount> on{};  // every toggle off, the window's start state
   uint32_t ms = kProofMs;

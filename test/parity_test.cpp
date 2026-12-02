@@ -59,13 +59,10 @@ void expectNear(const std::string& key, float pos, float fw, float em) {
 
 // ---- Emulator mapping, transcribed -------------------------------------------------
 
-// emulator/main.cpp pedalRange; the faces in drawGateBlock (THRESHOLD linear, DECAY log).
+// emulator/main.cpp pedalRange; the Input gate face in drawGateBlock (THRESHOLD linear, DECAY log).
 float emuLinear(float lo, float hi, float p) { return lo + p * (hi - lo); }
 float emuLog(float lo, float hi, float p) { return lo * std::pow(hi / lo, p); }
 
-// emulator/main.cpp drawGateBlock and drawPedals: -70..-10 dB, 5..1000 ms log.
-constexpr float kEmuThresholdLoDb = -70.0f, kEmuThresholdHiDb = -10.0f;
-constexpr float kEmuDecayLoMs = 5.0f, kEmuDecayHiMs = 1000.0f;
 // emulator/main.cpp kInputGatePots (the engine's kInputGate* ranges): -80..-30 dB, 20..2000 ms log.
 constexpr float kEmuInThresholdLoDb = -80.0f, kEmuInThresholdHiDb = -30.0f;
 constexpr float kEmuInDecayLoMs = 20.0f, kEmuInDecayHiMs = 2000.0f;
@@ -239,7 +236,6 @@ void cmpReverb(const std::string& p, float pos, const cv::ReverbParams& f, const
 // drawFrame overrides. Engine structs keep their engine defaults where main.cpp does.
 struct EmuState {
   cv::GateParams inputGate;
-  cv::GateParams gate;
   cv::PitchCardParams pitchCards;
   cv::MobParams mob;
   cv::UnisonParams unison;
@@ -263,7 +259,6 @@ EmuState emuStart() {
   s.inputGate.thresholdDb = -55.0f;
   s.inputGate.tuning = cv::inputGateTuning();
   // The rest of the ProtoParams constructor
-  s.gate.on = false;
   s.pitchCards.pitchShift.mix = cv::kPitchShiftDefaultMix;
   s.pitchCards.autotune.key = kStartKey;
   s.reverb.engine = cv::kReverbSpring;
@@ -297,8 +292,6 @@ ChainParams fwAtEmuStart(const EmuState& em) {
   ChainParams fw;
   applyKnob(Card::InputGate, 0, posLinear(kEmuInThresholdLoDb, kEmuInThresholdHiDb, em.inputGate.thresholdDb), fw);
   applyKnob(Card::InputGate, 1, posLog(kEmuInDecayLoMs, kEmuInDecayHiMs, em.inputGate.tuning.releaseMs), fw);
-  applyKnob(Card::Gate, 0, posLinear(kEmuThresholdLoDb, kEmuThresholdHiDb, em.gate.thresholdDb), fw);
-  applyKnob(Card::Gate, 1, posLog(kEmuDecayLoMs, kEmuDecayHiMs, em.gate.tuning.releaseMs), fw);
   applyKnob(Card::Autotune, 0, static_cast<float>(cv::stepOfKey(em.pitchCards.autotune.key)), fw);
   applyKnob(Card::Autotune, 1, cv::AutotuneVoice::mechanicalOf(em.pitchCards.autotune.responseMs), fw);
   applyKnob(Card::PitchShift, 0, static_cast<float>(em.pitchCards.pitchShift.semitones - kEmuSemiLo), fw);
@@ -323,23 +316,16 @@ constexpr int kSweepSteps = 100;
 
 float sweepPos(int i) { return static_cast<float>(i) / kSweepSteps; }
 
-void sweepGate(Card card, const char* name) {
-  const bool plain = card == Card::Gate;
+void sweepInputGate() {
   for (int knob = 0; knob < 2; ++knob) {
     for (int i = 0; i <= kSweepSteps; ++i) {
       const float p = sweepPos(i);
       EmuState em = emuStart();
       ChainParams fw = fwAtEmuStart(em);
-      cv::GateParams& e = plain ? em.gate : em.inputGate;
-      applyKnob(card, knob, p, fw);
-      const float thrLo = plain ? kEmuThresholdLoDb : kEmuInThresholdLoDb;
-      const float thrHi = plain ? kEmuThresholdHiDb : kEmuInThresholdHiDb;
-      const float decLo = plain ? kEmuDecayLoMs : kEmuInDecayLoMs;
-      const float decHi = plain ? kEmuDecayHiMs : kEmuInDecayHiMs;
-      if (knob == 0) e.thresholdDb = emuLinear(thrLo, thrHi, p);
-      else e.tuning.releaseMs = emuLog(decLo, decHi, p);
-      cmpGate(std::string("sweep.") + name + (knob == 0 ? ".threshold" : ".decay"), p,
-              plain ? fw.gate : fw.inputGate, e, false);
+      applyKnob(Card::InputGate, knob, p, fw);
+      if (knob == 0) em.inputGate.thresholdDb = emuLinear(kEmuInThresholdLoDb, kEmuInThresholdHiDb, p);
+      else em.inputGate.tuning.releaseMs = emuLog(kEmuInDecayLoMs, kEmuInDecayHiMs, p);
+      cmpGate(std::string("sweep.inputGate") + (knob == 0 ? ".threshold" : ".decay"), p, fw.inputGate, em.inputGate, false);
     }
   }
 }
@@ -470,7 +456,6 @@ void defaults() {
   const EmuState em = emuStart();
   const ChainParams fw = fwAtEmuStart(em);
   cmpGate("default.inputGate", 0.0f, fw.inputGate, em.inputGate, true);
-  cmpGate("default.gate", 0.0f, fw.gate, em.gate, true);
   cmpAutotune("default.autotune", 0.0f, fw.pitchCards.autotune, em.pitchCards.autotune);
   cmpPitchShift("default.pitch_shift", 0.0f, fw.pitchCards.pitchShift, em.pitchCards.pitchShift, true);
   cmpMob("default.mob", 0.0f, fw.mob, em.mob);
@@ -512,8 +497,7 @@ void report() {
 }  // namespace
 
 int main() {
-  sweepGate(Card::InputGate, "inputGate");
-  sweepGate(Card::Gate, "gate");
+  sweepInputGate();
   sweepAutotune();
   sweepPitchShift();
   sweepMob();

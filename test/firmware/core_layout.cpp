@@ -22,7 +22,7 @@ namespace {
 
 void checkDefaultLayout() {
   const Card expected[kSlotCount] = {Card::InputGate, Card::Autotune, Card::PitchShift, Card::Unison,
-                                     Card::Slapback, Card::Distortion, Card::Gate, Card::ReverbSpring};
+                                     Card::Slapback, Card::Distortion, Card::FeedbackTame, Card::ReverbSpring};
   int reverbs = 0;
   const Layout layout = defaultLayout();
   for (int s = 0; s < kSlotCount; ++s) {
@@ -33,11 +33,11 @@ void checkDefaultLayout() {
     // Autotune fix pass, with one extra worst point from the stress run, so it stays an estimate until
     // a board bench of the pair. Pitch Shift's row is the host bench of its rewrite; the stress run reads it
     // only together with the pitch stage. Distortion's row is the llvm-mca model of its stage-major
-    // rewrite until a stress run with the Distortion sweeps reads it on the board. The Input gate's and
-    // the Gate's rows are the model figures after the gate fix pass, and wait for the same run.
+    // rewrite until a stress run with the Distortion sweeps reads it on the board. The Input gate's row is the
+    // model figure after the gate fix pass, and Feedback Tame's row is a hand count, and both wait for the same run.
     check(d.cost.measured || layout.card[s] == Card::Autotune || layout.card[s] == Card::PitchShift ||
               layout.card[s] == Card::Distortion || layout.card[s] == Card::InputGate ||
-              layout.card[s] == Card::Gate,
+              layout.card[s] == Card::FeedbackTame,
           "a default layout card's cost comes from the board");
   }
   const LayoutCost sums = layoutCost(layout);
@@ -61,7 +61,7 @@ void checkMobLayout() {
   layout.card[3] = Card::Mob;
   const costs::Cost rows[] = {
       costs::kFixed,    costs::kInputGate,  costs::kAutotune,    costs::kPitchShift,  costs::kMob,
-      costs::kSlapback, costs::kDistortion, costs::kReverbSpring, costs::kGate,   costs::kTracker,
+      costs::kSlapback, costs::kDistortion, costs::kReverbSpring, costs::kFeedbackTame,   costs::kTracker,
   };
   int avg = 0;
   int worst = 0;
@@ -294,9 +294,9 @@ void checkSlot6And7Costs() {
     costs::Cost other;  // the default card of the other slot of the two
     const char* name;
   };
-  const Row rows[] = {{Card::Gate, 6, costs::kGate, costs::kDistortion, "Feedback Tame"},
+  const Row rows[] = {{Card::FeedbackTame, 6, costs::kFeedbackTame, costs::kDistortion, "Feedback Tame"},
                       {Card::Chatter, 6, costs::kChatter, costs::kDistortion, "Chatter"},
-                      {Card::Lofi, 5, costs::kLofi, costs::kGate, "Lo-fi"}};
+                      {Card::Lofi, 5, costs::kLofi, costs::kFeedbackTame, "Lo-fi"}};
   const costs::Cost defaultRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kUnison +
                                   costs::kSlapback + costs::kReverbSpring + costs::kTracker;
   const costs::Cost heavyRest = costs::kFixed + costs::kInputGate + costs::kAutotune + costs::kPitchShift + costs::kMob +
@@ -320,9 +320,9 @@ void checkSlot6And7Costs() {
   }
 
   // With the stress-run rows no layout the registry allows goes over a line. The heaviest set, Input
-  // gate, Formant Shift without Autotune (which pays the pitch stage), Unison, MOB, Distortion, Gate, Chasm and
+  // gate, Formant Shift without Autotune (which pays the pitch stage), Unison, MOB, Distortion, Feedback Tame, Chasm and
   // Chatter, sits inside both lines, and layoutValid accepts it.
-  const Layout heavyChatter = {{Card::InputGate, Card::FormantShift, Card::Unison, Card::Mob, Card::Gate, Card::Distortion,
+  const Layout heavyChatter = {{Card::InputGate, Card::FormantShift, Card::Unison, Card::Mob, Card::FeedbackTame, Card::Distortion,
                               Card::Chatter, Card::ReverbChasm}};
   const LayoutCost heavyCost = layoutCost(heavyChatter);
   check(heavyCost.avg <= costs::kBudgetAvgPercent && heavyCost.worst <= costs::kBudgetWorstPercent &&
@@ -431,11 +431,11 @@ PanelReading panelWithToggles(bool on) {
 void checkComposeToggles() {
   const Layout layout = defaultLayout();
   const ChainSnapshot off = composeSnapshot(layout, panelWithToggles(false), Settings(), BenchOverrides());
-  check(!off.params.distortion.on && !off.params.unison.on && !off.params.reverb.on && !off.params.gate.on &&
+  check(!off.params.distortion.on && !off.params.unison.on && !off.params.reverb.on && !off.params.feedbackTame.on &&
             !off.params.pitchCards.autotune.on && !off.params.pitchCards.pitchShift.on,
         "toggles off leave every stage off");
   const ChainSnapshot on = composeSnapshot(layout, panelWithToggles(true), Settings(), BenchOverrides());
-  check(on.params.distortion.on && on.params.unison.on && on.params.reverb.on && on.params.gate.on &&
+  check(on.params.distortion.on && on.params.unison.on && on.params.reverb.on && on.params.feedbackTame.on &&
             on.params.pitchCards.autotune.on && on.params.pitchCards.pitchShift.on,
         "toggles on turn every stage on");
   check(on.layout.card == layout.card, "snapshot carries the layout");
@@ -534,7 +534,7 @@ void checkComposeInto() {
   composeSnapshotInto(*into, other, off, Settings(), BenchOverrides());
   const ChainSnapshot fresh = composeSnapshot(other, off, Settings(), BenchOverrides());
   check(into->layout == other && !into->params.chatter.on && !into->params.chatter.keyFromGate && !into->params.lofi.on &&
-            into->slotOn == fresh.slotOn && into->params.gate.on == fresh.params.gate.on,
+            into->slotOn == fresh.slotOn && into->params.feedbackTame.on == fresh.params.feedbackTame.on,
         "composeInto: a reused object keeps nothing from the layout before");
 }
 
@@ -596,7 +596,7 @@ void checkComposeBenchLevers() {
 
   bench.slotsForcedOn = 0xFF;
   snap = composeSnapshot(layout, toggleOff, Settings(), bench);
-  check(snap.params.distortion.on && snap.params.unison.on && snap.params.reverb.on && snap.params.gate.on &&
+  check(snap.params.distortion.on && snap.params.unison.on && snap.params.reverb.on && snap.params.feedbackTame.on &&
             snap.params.pitchCards.autotune.on && snap.params.pitchCards.pitchShift.on,
         "all eight slots forced on turn every stage on");
 
@@ -925,7 +925,7 @@ void checkSlot7CardSlot() {
   check(slot7CardSlot(layout) == -1, "slot7CardSlot: -1 when no slot holds one of the two");
   layout.card[4] = Card::Chatter;
   check(slot7CardSlot(layout) == 4, "slot7CardSlot: the slot that holds it, wherever it is");
-  layout.card[1] = Card::Gate;
+  layout.card[1] = Card::FeedbackTame;
   check(slot7CardSlot(layout) == 1, "slot7CardSlot: the first slot when several are placed");
 }
 
@@ -936,7 +936,7 @@ void checkCycleSlot7Card() {
   const Settings before = s;
   Layout layout = defaultLayout();
   bool others = true;
-  for (const Card want : {Card::Chatter, Card::Gate, Card::Chatter}) {
+  for (const Card want : {Card::Chatter, Card::FeedbackTame, Card::Chatter}) {
     const Layout last = layout;
     const bool changed = ui::applyAction(UiAction::CycleSlot7Card, s, layout) == ui::ApplyResult::LayoutChanged;
     for (int slot = 0; slot < kSlotCount; ++slot) others = others && (slot == 6 || layout.card[slot] == last.card[slot]);
@@ -948,7 +948,7 @@ void checkCycleSlot7Card() {
         "action: CycleSlot7Card touches no other slot and no setting");
 
   Layout moved = defaultLayout();  // the card in slot 3, Pitch Shift's, with Gate gone from slot 7
-  moved.card[2] = Card::Gate;
+  moved.card[2] = Card::FeedbackTame;
   moved.card[6] = Card::Empty;
   check(ui::applyAction(UiAction::CycleSlot7Card, s, moved) == ui::ApplyResult::LayoutChanged &&
             moved.card[2] == Card::Chatter && moved.card[6] == Card::Empty,
@@ -964,7 +964,7 @@ void checkCycleSlot7Card() {
   // layout goes over a CPU line with the stress-run rows, so a repeat is the refusal that remains. The
   // expected result follows layoutValid, not a fixed verdict.
   Layout tight = {{Card::ReverbSpring, Card::InputGate, Card::Unison, Card::Mob, Card::Slapback, Card::Distortion,
-                   Card::Gate, Card::Chatter}};
+                   Card::FeedbackTame, Card::Chatter}};
   Layout withChatter = tight;
   withChatter.card[6] = Card::Chatter;
   const Layout tightBefore = tight;
@@ -1030,7 +1030,7 @@ void checkRecoverLayout() {
 
   // With every group held, the later card of a clash becomes Empty.
   Layout allHeld = {{Card::InputGate, Card::Autotune, Card::PitchShift, Card::Unison, Card::Lofi, Card::Distortion,
-                     Card::Gate, Card::ReverbSpring}};
+                     Card::FeedbackTame, Card::ReverbSpring}};
   Layout allHeldFixed = allHeld;
   allHeldFixed.card[5] = Card::Empty;
   const Recovery full = recoverLayout(allHeld);

@@ -52,13 +52,12 @@ CASES=(
   "slapback|--slap 0.5"
   "distortion|--drive 0.5 --tone 0.5"
   "deepthroat|--growl 0.5 --gdrive 0.5"
-  "gate|--gate -40"
   "lofi|--lofi 0.5 --lofi-tone 0.5"
   "chatter|--amount 0.5 --length 200"
   "spring|--reverb spring --time 0.5 --mix 0.5"
   "chasm|--reverb chasm --time 0.5 --mix 0.5"
   "cleanup_eq|--cleanup-eq strong"
-  "full_chain|--ingate -40 --autotune --response 100 --pitch-shift -12 --pitch-shift-mix 0.5 --formant-shift -3 --formant-shift-mix 0.5 --follower 12 --sensitivity 0.5 --mob --width 0.5 --voices 4 --on 1 --depth 0.5 --slap 0.5 --drive 0.5 --tone 0.5 --growl 0.5 --gdrive 0.5 --gate -40 --lofi 0.5 --lofi-tone 0.5 --amount 0.5 --length 200 --reverb spring --time 0.5 --mix 0.5"
+  "full_chain|--ingate -40 --autotune --response 100 --pitch-shift -12 --pitch-shift-mix 0.5 --formant-shift -3 --formant-shift-mix 0.5 --follower 12 --sensitivity 0.5 --mob --width 0.5 --voices 4 --on 1 --depth 0.5 --slap 0.5 --drive 0.5 --tone 0.5 --growl 0.5 --gdrive 0.5 --lofi 0.5 --lofi-tone 0.5 --amount 0.5 --length 200 --reverb spring --time 0.5 --mix 0.5"
 )
 for c in "${CASES[@]}"; do
   name="${c%%|*}"

@@ -30,7 +30,7 @@ constexpr float kInputGateThresholdMaxDb = -30.0f;
 constexpr float kInputGateDecayMinMs = 20.0f;
 constexpr float kInputGateDecayMaxMs = 2000.0f;
 
-// The Gate card's pots, same laws.
+// The spans the engine's default threshold and release sit in the middle of. No card's pots use them.
 constexpr float kGateThresholdMinDb = -70.0f;
 constexpr float kGateThresholdMaxDb = -10.0f;
 constexpr float kGateDecayMinMs = 5.0f;

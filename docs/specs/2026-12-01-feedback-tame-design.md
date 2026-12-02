@@ -5,7 +5,8 @@ is happening and unlikely to howl during singing". Then, on the simulated card: 
 acceptable", "twice in severl hundred runs in nothing", and "spec it".
 
 Status: spec written, UX-audited and reviewed by Astra 2026-12-01. The owner settled its six open
-questions the same day (section 13). Nothing is built. The build waits for the owner's word.
+questions the same day (section 13) and said build. Built 2026-12-01, v2.02.27 (section 18). Open:
+the box stress run that reads the card's cost row.
 The card was designed in a simulation of a PA, a room and a mic round the box's own chain code,
 on Adam's three clips. The owner cannot test in a real room, so the simulation and the demo files in
 `build/feedback-demo/` are the evidence. Section 16 lists the reports, and section 15 holds Astra's
@@ -490,7 +491,7 @@ Six questions went to the owner with a pick for each. Owner: "go with your rec o
 | 5 | The face when the card acts | It shows nothing. Adam judges the card by ear |
 | 6 | The fast opening squeal, 6 of 156 runs | Accepted. It is not chased, and no simulation round is run for it |
 
-Nothing is open for the owner. The build waits for the owner's word.
+Nothing is open for the owner. The owner then said "go", and the card was built the same day.
 
 ## 14. Not measured
 
@@ -539,8 +540,44 @@ files, and marks its own guesses.
 | `build/audit/sim-feedback-round4.md` | the card that acts only in pauses (section 6) | PC1 |
 | `build/audit/sim-feedback-opening-catch.md` | the faster call (2.3), the held-out and new rooms (5), chance or cause (6) | PR3, the card of this spec |
 
-## 17. Supersedes, once built
+## 17. Supersedes
 
 1. `2026-10-01-gate-design.md`: the GATE instance after Distortion. The Input gate's instance stands.
 2. `2026-11-01-slot-7-choices-design.md` section 8: "It is still the Gate engine on its own input",
    and item 1's sentence that the code keeps `Card::Gate` and the Gate engine.
+
+## 18. As built (2026-12-01, v2.02.27)
+
+| Item | Reading |
+|---|---|
+| Port check (12.1), 96 runs, 5 minutes | ring share within 0.10 points of the simulated card (bound 1), mean first ring within 0.32 dB (bound 3), his singing before the pause untouched, 1 of 48 runs opening a pause at full level, the same run as the card's |
+| `ctest` on the branch, three runs | `100% tests passed, 0 tests failed out of 38` each time; `feedback_tame` takes 14 s |
+| `cubevox-emulator --check` | `emulator check: ok` |
+| Firmware images (`firmware/build.sh`, release and bench) | both build, warning gate clean; app flash 38.0 %, DTCM 36.4 %, D1 74.4 % (76.1 % bench) |
+| Engine state | 32,268 B, in `.bss` inside `gChain` |
+| Host time per block (Apple M2 Max) | mean about 620 ns, worst about 1,850 ns, 3.0 times the mean |
+| Closed loop, r2, clean, PA +6 dB | pause −1.4 dBFS with no card; −71.9 dBFS with the card, first ring −49.7 dBFS, level back 19 ms after his voice returns |
+| Gap expander, DRIVE 100 % | 0.82 dB at the 90th percentile of voiced blocks, 12 dB down in the gaps |
+
+Where the build differs from the sections above:
+
+1. The detector's answer lands 12 blocks (16 ms) after a frame closes, so calls come about 16 ms
+   later than the simulated card's. The port check passed at 12 blocks and failed at 13 or more, on
+   one faint ring in one room. `kAnswerBlocks` holds it.
+2. The engine keeps shorter histories than the simulated card under the same rules. A track keeps 8
+   frames of level, and the faster call keeps 32 blocks of level with a count of quiet blocks.
+3. Timers count blocks. The 60 ms repeat of the faster call is 45 blocks.
+4. The dip's attack is 600 dB/s at every DEPTH.
+5. The gain moves on one straight line a block for the two parts together.
+6. When DEPTH moves, the gain is held no lower than −DEPTH less the extra dip, read through the
+   20 ms smoother, so a held dip follows the pot in about 0.1 s.
+7. A sample at a listening point that is not finite, or over 8.0 in size, reads as 0.
+8. The closed-loop rows live in `test/feedback_tame_test.cpp` and run the box's chain through
+   `host::AudioBlock`. The rooms are `test/data/rooms/r1.f32`, `r2.f32` and `r6.f32` (seeds 101, 102
+   and 106 of the simulation's generator), and each room's howl point is a constant in the test.
+9. Rows 11 and 12 use the voiced mask of the expander study, because the spec's 0.94 dB came from
+   it. At DRIVE 50 % the worst single voiced block lost 3.3 dB, with the 90th percentile at 0.00 dB.
+10. `pitch_spikes` fails on this Mac when `ctest` runs at background priority, on `main` before this
+    work as well. Its clip 3 row reads 17 % over its reference on the slow cores, against 12 %
+    allowed. The gate runs `ctest` at normal priority.
+11. Not run: the box stress run for the cost row.

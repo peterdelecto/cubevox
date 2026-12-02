@@ -85,6 +85,19 @@ Signal runMob(const Signal& in, const ChainParams& a, const ChainParams& b) {
   return out;
 }
 
+// Runs `in` through Feedback Tame as the chain does with no key: the mic tap is the card's own input.
+Signal runTame(const Signal& in, const ChainParams& a, const ChainParams& b) {
+  auto fx = std::make_unique<cv::FeedbackTame>();
+  fx->reset();
+  Signal out(in.size());
+  for (int i = 0; i < kTotal; i += cv::kBlock) {
+    const size_t k = static_cast<size_t>(i);
+    const ChainParams& p = i < kStepAt ? a : b;
+    fx->process(&in[k], &out[k], cv::kBlock, p.feedbackTame, cv::FeedbackTameTaps{&in[k], 0.0f, false});
+  }
+  return out;
+}
+
 // The engine a card runs, mapped as runStage in core/chain_run.cpp maps it.
 Signal runCard(Card c, const Signal& in, const ChainParams& a, const ChainParams& b) {
   switch (engineOf(c)) {
@@ -98,7 +111,7 @@ Signal runCard(Card c, const Signal& in, const ChainParams& a, const ChainParams
     case Engine::Unison: return runFx<cv::Unison>(in, a, b, &ChainParams::unison);
     case Engine::Slapback: return runFx<cv::Slapback>(in, a, b, &ChainParams::slapback);
     case Engine::Distortion: return runFx<cv::Distortion>(in, a, b, &ChainParams::distortion);
-    case Engine::Gate: return runFx<cv::Gate>(in, a, b, &ChainParams::gate);
+    case Engine::FeedbackTame: return runTame(in, a, b);
     case Engine::Reverb: return runFx<cv::Reverb>(in, a, b, &ChainParams::reverb);
     case Engine::Mob: return runMob(in, a, b);
     case Engine::Lofi: return runFx<cv::Lofi>(in, a, b, &ChainParams::lofi);
@@ -293,7 +306,7 @@ bool distortionEdgeRows(const Signal& in) {
   return ok;
 }
 
-// The gates. A gate that sits open at unity shows nothing, so each gate row runs a short program that
+// The Input gate. A gate that sits open at unity shows nothing, so each gate row runs a short program that
 // leaves the gain moving at the step, and reads the applied gain rather than the tone: a gate closing
 // is an event with a kink in its gain, and the kink would swamp a click in a curvature ratio. A click
 // is a jump of the gain, and the gain obeys a one-pole law, so a sample of the gain's second difference
@@ -301,9 +314,7 @@ bool distortionEdgeRows(const Signal& in) {
 // The tone sits at one level throughout.
 //   Input gate Threshold: just inside the hysteresis, where the gate sits open. The step raises the
 //     threshold past the close level and the gain falls through the window after it.
-//   Threshold of the Gate: 3 dB under the close level, inside the soft knee. The hold has run out and
-//     the release is under way, and the step moves its target.
-//   Decay of both: 3 dB under the close level, with the release under way at the step.
+//   Input gate Decay: 3 dB under the close level, with the release under way at the step.
 constexpr double kGateAfterMs = 150.0;
 constexpr double kGateLeadInMs = 60.0;
 constexpr double kReleaseUnderwayMs = 12.0;
@@ -313,7 +324,7 @@ struct GateProgram {
   int stepAt;
 };
 
-const cv::GateParams& gateOf(Card c, const ChainParams& p) { return c == Card::InputGate ? p.inputGate : p.gate; }
+const cv::GateParams& gateOf(Card, const ChainParams& p) { return p.inputGate; }
 
 // The first sample at or past `from` where the gain has left 0 dB by more than 0.01 dB, or -1.
 int releaseStart(Card c, const Signal& in, const ChainParams& p, int from) {
@@ -493,6 +504,24 @@ bool lofiToggleRows() {
   return ok;
 }
 
+// Feedback Tame's toggle, off to on and on to off, with no key and no ring. The card copies its input
+// either way, so the edge adds no curvature.
+bool feedbackTameToggleRows(const Signal& in) {
+  bool ok = true;
+  for (const bool turnOn : {true, false}) {
+    ChainParams a = background(Card::FeedbackTame);
+    ChainParams b = a;
+    a.feedbackTame.on = !turnOn;
+    b.feedbackTame.on = turnOn;
+    const double r = stepRatio(runTame(in, a, b));
+    const bool pass = r <= kMaxRatio;
+    std::printf("%s %-14s %-48s peak curvature x%.5f of steady state (<= %.2f)\n", pass ? "PASS" : "FAIL",
+                cardDesc(Card::FeedbackTame).name, turnOn ? "enable" : "disable", r, kMaxRatio);
+    ok &= pass;
+  }
+  return ok;
+}
+
 // Peak curvature just after the step over the larger steady-state peak of the two settings.
 double unisonStepRatio(const Signal& out) {
   const double steady = std::max(peakCurvature(out, kUnisonStepAt - kUnisonSteadyWindow, kUnisonStepAt),
@@ -561,13 +590,14 @@ int main() {
       continue;
     }
     const Signal in = tone(kToneHz);
-    const bool gate = engineOf(c) == Engine::InputGate || engineOf(c) == Engine::Gate;
+    const bool gate = engineOf(c) == Engine::InputGate;
     for (int k = 0; k < cardDesc(c).knobCount; ++k) ok &= gate ? checkGateKnob(c, k) : checkKnob(c, k, in);
     if (c == Card::Autotune) {
       for (double hz : kLowTones) ok &= checkKnob(c, 0, tone(hz), hz);
     }
     if (c == Card::Distortion) ok &= distortionEdgeRows(in);
     if (c == Card::Lofi) ok &= lofiToggleRows();
+    if (c == Card::FeedbackTame) ok &= feedbackTameToggleRows(in);
   }
   std::printf("%s knob step\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;

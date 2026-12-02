@@ -1,6 +1,7 @@
 #include "core/chain_run.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "core/layout_fade.h"
 #include "engine/common.h"
@@ -150,7 +151,33 @@ void runChatter(ChainEngines& engines, const float* in, float* out, int n, const
   engines.chatter.process(in, out, n, p.chatter, engines.inputGate.open());
 }
 
+// Runs the Feedback Tame card with the taps the chain noted for this block.
+void runFeedbackTame(ChainEngines& engines, const float* in, float* out, int n, const ChainParams& p) {
+  const TameTaps& t = engines.tameTaps;
+  engines.feedbackTame.process(in, out, n, p.feedbackTame, cv::FeedbackTameTaps{t.mic.data(), t.keyPeak, t.keyed});
+}
+
 }  // namespace
+
+int feedbackTameSlot(const Layout& layout) {
+  for (int s = 0; s < kSlotCount; ++s) {
+    if (layout.card[static_cast<size_t>(s)] == Card::FeedbackTame) return s;
+  }
+  return -1;
+}
+
+void noteTameMic(ChainEngines& engines, const float* mic, int n) {
+  std::copy(mic, mic + n, engines.tameTaps.mic.begin());
+  engines.tameTaps.keyPeak = 0.0f;
+  engines.tameTaps.keyed = false;
+}
+
+void noteTameKey(ChainEngines& engines, const float* in, int n) {
+  float peak = 0.0f;
+  for (int i = 0; i < n; ++i) peak = std::max(peak, std::fabs(in[i]));
+  engines.tameTaps.keyPeak = peak;
+  engines.tameTaps.keyed = true;
+}
 
 void resetEngine(ChainEngines& engines, Engine e) {
   switch (e) {
@@ -164,7 +191,7 @@ void resetEngine(ChainEngines& engines, Engine e) {
     case Engine::Unison: engines.unison.reset(); break;
     case Engine::Slapback: engines.slapback.reset(); break;
     case Engine::Distortion: engines.distortion.reset(); break;
-    case Engine::Gate: engines.gate.reset(); break;
+    case Engine::FeedbackTame: engines.feedbackTame.reset(); break;
     case Engine::Reverb: engines.reverb.reset(); break;
     case Engine::Mob: engines.mob.reset(); break;
     case Engine::Lofi: engines.lofi.reset(); break;
@@ -189,7 +216,7 @@ bool runStage(ChainEngines& engines, Card c, const float* in, float* out, int n,
     case Engine::Unison: engines.unison.process(in, out, n, p.unison); break;
     case Engine::Slapback: engines.slapback.process(in, out, n, p.slapback); break;
     case Engine::Distortion: engines.distortion.process(in, out, n, p.distortion); break;
-    case Engine::Gate: engines.gate.process(in, out, n, p.gate); break;
+    case Engine::FeedbackTame: runFeedbackTame(engines, in, out, n, p); break;
     case Engine::Reverb: engines.reverb.process(in, out, n, p.reverb); break;
     case Engine::Mob: runMob(engines, in, out, n, p, path); break;
     case Engine::Lofi: engines.lofi.process(in, out, n, p.lofi); break;

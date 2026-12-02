@@ -20,7 +20,7 @@ enum class Card : uint8_t {
   Unison,
   Slapback,
   Distortion,
-  Gate,
+  FeedbackTame,
   ReverbSpring,
   ReverbChasm,
   Mob,
@@ -43,7 +43,7 @@ constexpr size_t kCardIdBytes = 16;
 // own slot. The Mob, Deepthroat and Formant engines read Autotune's tracker when an Autotune card sits ahead
 // of them, and run a tracker of their own otherwise. Count ends the list.
 enum class Engine : uint8_t {
-  InputGate, Autotune, PitchShift, Formant, Unison, Slapback, Distortion, Gate, Reverb, Mob, Lofi, Chatter, Deepthroat, Count
+  InputGate, Autotune, PitchShift, Formant, Unison, Slapback, Distortion, FeedbackTame, Reverb, Mob, Lofi, Chatter, Deepthroat, Count
 };
 
 constexpr int kEngineCount = static_cast<int>(Engine::Count);
