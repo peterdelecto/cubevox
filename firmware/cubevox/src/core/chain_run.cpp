@@ -151,10 +151,12 @@ void runChatter(ChainEngines& engines, const float* in, float* out, int n, const
   engines.chatter.process(in, out, n, p.chatter, engines.inputGate.open());
 }
 
-// Runs the Feedback Tame card with the taps the chain noted for this block.
+// Runs the Feedback Tame card with the taps the chain noted for this block. The tap holds kBlock samples, so a
+// longer call hands the card no mic and its detector hears silence for that call.
 void runFeedbackTame(ChainEngines& engines, const float* in, float* out, int n, const ChainParams& p) {
   const TameTaps& t = engines.tameTaps;
-  engines.feedbackTame.process(in, out, n, p.feedbackTame, cv::FeedbackTameTaps{t.mic.data(), t.keyPeak, t.keyed});
+  const float* mic = n <= cv::kBlock ? t.mic.data() : nullptr;
+  engines.feedbackTame.process(in, out, n, p.feedbackTame, cv::FeedbackTameTaps{mic, t.keyPeak, t.keyed});
 }
 
 }  // namespace
@@ -167,7 +169,7 @@ int feedbackTameSlot(const Layout& layout) {
 }
 
 void noteTameMic(ChainEngines& engines, const float* mic, int n) {
-  std::copy(mic, mic + n, engines.tameTaps.mic.begin());
+  std::copy(mic, mic + std::min(n, cv::kBlock), engines.tameTaps.mic.begin());
   engines.tameTaps.keyPeak = 0.0f;
   engines.tameTaps.keyed = false;
 }

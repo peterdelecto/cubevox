@@ -140,7 +140,7 @@ CheckClips pickCheckClips(const Source& source, const char* argv0) {
 
 // What the default layout costs, from the cost table's own rows, and what it costs with MOB in
 // slot 4 and Chasm in slot 8. The tracker is paid once, because Autotune is placed. Each "rest" is
-// every row but slot 3's and slot 7's, which are Pitch Shift and Gate in the default layout and one of two
+// every row but slot 3's and slot 7's, which are Pitch Shift and Feedback Tame in the default layout and one of two
 // cards each after a swap or a pick.
 constexpr costs::Cost kDefaultRest = costs::kInputGate + costs::kAutotune + costs::kUnison + costs::kSlapback +
                                      costs::kDistortion + costs::kReverbSpring + costs::kFixed + costs::kTracker;
@@ -322,7 +322,7 @@ void checkSlot8(const CheckClips& clips, std::vector<std::string>& failed) {
   }
 }
 
-// The two slot 7 cards through the box's card switch, round the menu's cycle and back to Gate.
+// The two slot 7 cards through the box's card switch, round the menu's cycle and back to Feedback Tame.
 // After each pick the layout holds the card in slot 7, its cost is the rest of the layout's rows
 // plus Pitch Shift's and the card's own, and the audio through the box is finite and above the floor.
 // `swapped` puts MOB in slot 4 and Chasm in slot 8 first, the heaviest layout the cards share. A
@@ -342,7 +342,7 @@ void checkSlot7(const CheckClips& clips, bool swapped, std::vector<std::string>&
   }
   rig.run(kCheckSwapMs, true);
   expect(cardIs(rig.box.layout(), kSlot7, "gate") && costIs(rig.box.cost(), rest + costs::kPitchShift + costs::kFeedbackTame),
-         "slot 7 starts on Gate at the sum of its rows");
+         "slot 7 starts on Feedback Tame at the sum of its rows");
 
   for (const CardRow& row : kSlot7Rows) {
     const size_t from = rig.output.size();

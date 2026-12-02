@@ -186,7 +186,8 @@ bool runSlot(ChainEngines& engines, SlotFades& fades, int s, const ChainSnapshot
 // The slot that holds Feedback Tame, -1 when the layout places none.
 int feedbackTameSlot(const Layout& layout);
 
-// Copies the block `mic` (n <= kBlock samples) into the Feedback Tame taps and clears the key.
+// Copies the block `mic` into the Feedback Tame taps and clears the key. A call longer than kBlock copies the
+// first kBlock samples, and the card then runs with no mic (runStage).
 void noteTameMic(ChainEngines& engines, const float* mic, int n);
 
 // Reads the peak of the input `in` of the slot directly ahead of Feedback Tame into the taps and sets `keyed`.
