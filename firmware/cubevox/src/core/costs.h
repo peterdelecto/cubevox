@@ -73,7 +73,7 @@ constexpr Cost kPitchShift{2, 3, true};    // 8.6k to 8.8k / 12.9k to 15.0k, str
 constexpr Cost kUnison{2, 3, true};        // 10.5k / 13.7k to 15.7k, stress run 2026-11-05 (v2.01.40, default, lofi, chatter and chasm layouts: mean 1.6 %, worst 2.1 to 2.5 %)
 constexpr Cost kSlapback{1, 3, true};      // 2.7k to 2.9k / 13.5k to 13.8k, stress run 2026-11-02 (v2.01.11, all seven layouts, TIME and AMOUNT swept, ten toggle flips: mean 0.4 to 0.5 %, worst 2.1 to 2.15 %, lowest run worst per layout); the host bench estimate of 6.4k to 8.3k worst missed the block after an enable
 constexpr Cost kDistortion{4, 6, true};    // 24.1k to 24.2k / 32.8k to 33.0k, stress run 2026-11-05 (v2.01.40, default, lofi, chatter and chasm layouts: mean 3.8 %, worst 5.1 to 5.2 %)
-constexpr Cost kFeedbackTame{2, 3, false};  // est.: a hand count from 2026-12-01-feedback-tame-design.md section 9 (mean 5.65k cycles, 0.9 %; worst 10.5k to 11.8k, 1.6 to 1.8 %), until the box stress run
+constexpr Cost kFeedbackTame{4, 6, true};   // 20.0k / 32.4k, stress run 2026-12-04 (v2.02.28 with the 28-slice frame work, default layout under Adam's clip: mean 3.1 %, worst 5.1 %)
 constexpr Cost kReverbSpring{6, 7, true};   // 33.4k to 33.7k / 38.3k to 40.5k, stress run 2026-11-02 (v2.01.11, the six Spring layouts, MIX swept: mean 5.2 to 5.3 %, worst 6.0 to 6.3 %, lowest run worst per layout); the M7 model read 35.3k / 39.3k
 constexpr Cost kReverbChasm{5, 7, true};    // 30.3k / 38.8k, stress run 2026-11-05 (v2.01.40, chasm layout, MIX swept: mean 4.7 %, worst 6.06 %, which the old worst of 6 failed); the 2026-11-02 run (v2.01.11, chasm and Mob-chasm layouts) read 29.6k to 29.7k / 35.1k to 35.3k, and the M7 model read 28.6k / 32.6k
 

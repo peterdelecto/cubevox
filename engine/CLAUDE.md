@@ -107,14 +107,13 @@
   one gain that never goes over 0 dB. The chain hands it `FeedbackTameTaps`: the mic block copied ahead of CLEANUP
   EQ's front half, and the block peak of the input of the slot ahead of it, keyed only when that slot holds
   Distortion. Its 32,268 B sit in D1 inside `gChain`, kept in `.bss` by a constructor that calls `reset()`, as Mob's
-  is. The frame's analysis runs in slices at the start of each block, and its answer lands `kAnswerBlocks` (12)
-  blocks after the frame closes. The card matched the simulated card at 12 blocks; at 13 the simulation's check
-  failed on one faint ring in one room. The simulation is gone and no test catches a one-block move: with the answer
-  at 13 blocks every row of `feedback_tame_test` passed and its readings moved by one block at most. So the tests
-  hold what the card does (levels, depths, let-go times), not that constant, and a change to it or to the slice
-  weights is a change to the engine's timing that nothing checks against the simulated card. While both parts rest
-  at 0 dB the card is a bit-exact copy. A call of more than kBlock samples hands the card no mic block, and its
-  detector hears silence for that call.
+  is. The frame's analysis runs in slices at the start of each block, and its answer lands `kAnswerBlocks` (29)
+  blocks after the frame closes. The frame's work is spread over 28 blocks because 11 put one slice near 38,000
+  cycles on the H7, 6 % of a block (read 2026-12-04). The simulated card answered at 12 blocks and is gone, so
+  `feedback_tame_test` holds what the card does (levels, depths, let-go times), not that constant; a change to it
+  or to the slice weights moves the engine's timing, so rerun the test and re-read the card's cost on the box.
+  While both parts rest at 0 dB the card is a bit-exact copy. A call of more than kBlock samples hands the card no
+  mic block, and its detector hears silence for that call.
 - The tracker reads its history from the caller's ring, so the ring must hold the whole call before
   `PitchTracker::push` runs (each engine writes its ring first). The tests use `RingedTracker`
   (`test/ringed_tracker.h`), which keeps a ring of its own, and `PitchSeries` (`test/pitch_series.h`), which
