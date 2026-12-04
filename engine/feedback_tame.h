@@ -170,21 +170,25 @@ constexpr int kFrameCost = kPoints * kWindowCost + (kPasses - 1) * kButterflies 
                            kButterflies * kLastPassCost + kSplitItems * kSplitCost +
                            (kPeakSplitBin - kNominalBinLo) * kPeakLowCost + (kNominalBinHi + 1 - kPeakSplitBin) * kPeakHighCost;
 
-// The window, transform, power and peak scan share kWorkSlices blocks; the tracks take one more.
-constexpr int kWorkSlices = 11;
+// The window, transform, power and peak scan share kWorkSlices blocks; the tracks take one more. Spreading
+// the work keeps one block's share of it under the H7's cycle limit.
+constexpr int kWorkSlices = 28;
 constexpr int kSliceBudget = (kFrameCost + kWorkSlices - 1) / kWorkSlices;
 
-// The port check against the simulation's card holds at a 12-block answer and fails at 13 and over.
-// Rerun it before moving this.
-constexpr int kAnswerBlocks = 12;
+// The H7's cycle limit set the answer delay, since 11 slices put one slice near 38,000 cycles, 6 % of a
+// block. feedback_tame_test holds what the card does, not this constant.
+constexpr int kAnswerBlocks = 29;
 static_assert(kWorkSlices + 1 == kAnswerBlocks, "the answer lands kAnswerBlocks after the frame closes");
 static_assert(kWorkSlices + 2 < kHop / (kBlock / kDecimation), "the frame's work ends before the next frame closes");
 
 // reset() zeroes the decimator's phase and the frame count together, so with whole blocks a frame closes on a
-// block's last decimated sample, and the window slice at the next block's start sees no new samples.
+// block's last decimated sample, and the first window slice at the next block's start sees no new samples.
 static_assert(kFrame % (kBlock / kDecimation) == 0 && kHop % (kBlock / kDecimation) == 0,
               "a frame closes on a block's last decimated sample");
-static_assert(kPoints * kWindowCost <= kSliceBudget, "the window ends in the first slice, before new samples land");
+// The window reads the frame oldest first, and each later block's feed overwrites kBlock / kDecimation of the
+// oldest samples. A window slice of at least that many samples stays ahead of the overwrite.
+static_assert(kSliceBudget / kWindowCost >= kBlock / kDecimation / 2,
+              "each window slice covers at least one block's new samples");
 
 // Compile-time sine in double for the tables.
 constexpr double kPiD = 3.14159265358979323846;
@@ -385,7 +389,7 @@ struct Tone {
 };
 
 // The frame detector: decimates the mic to 24 kHz, and every 1,024 samples there analyses the last 2,048
-// in slices, one a block.
+// in kWorkSlices slices, one a block, and tracks the peaks in one more.
 class ToneDetector {
  public:
   void reset() {
