@@ -5,8 +5,9 @@ is happening and unlikely to howl during singing". Then, on the simulated card: 
 acceptable", "twice in severl hundred runs in nothing", and "spec it".
 
 Status: spec written, UX-audited and reviewed by Astra 2026-12-01. The owner settled its six open
-questions the same day (section 13) and said build. Built 2026-12-01, v2.02.27 (section 18). Open:
-the box stress run that reads the card's cost row.
+questions the same day (section 13) and said build. Built 2026-12-01, v2.02.27 (section 18). The box
+read the card's cost on 2026-12-04, the frame's work was spread wider and the cost row is measured,
+v2.02.29 (section 19).
 The card was designed in a simulation of a PA, a room and a mic round the box's own chain code,
 on Adam's three clips. The owner cannot test in a real room, so the simulation and the demo files in
 `build/feedback-demo/` are the evidence. Section 16 lists the reports, and section 15 holds Astra's
@@ -301,11 +302,11 @@ and `CLAUDE.md` carries the sentence.
    any `n`, and calls no libm inside a per-sample loop.
 4. Its state sits in D1 inside `gChain`, like Mob's, because DTCM is tight. A constructor that
    calls `reset()` keeps it in `.bss`, as Mob's does.
-5. The frame's work is spread. The window, the transform, the power and the peak scan share 11
-   blocks under a budget weighted by measured cost, and the tracks take a 12th. The detector's
-   answer lands 12 blocks (16 ms) after the frame closes. The simulation had the answer at once. The
-   port check passes at 12 blocks and fails at 13 or more, so the delay is a named constant that
-   does not move without the check.
+5. The frame's work is spread. The window, the transform, the power and the peak scan share 28
+   blocks under a budget weighted by cost, and the tracks take a 29th. The detector's answer lands
+   29 blocks (38.7 ms) after the frame closes. The simulation had the answer at once, and the engine
+   matched it at 12 blocks. The H7's cycles set the wider spread (section 19), and
+   `feedback_tame_test` holds what the card does at this delay.
 6. The engine carries its own transform. No engine has one today (the only FFT in the tree is the
    tests', in `test/signal_util.h`). The plan is Astra's. The windowed frame's even and odd samples
    are packed as 1,024 complex values, a radix-4 transform runs five passes of 256 butterflies, and
@@ -321,24 +322,22 @@ and `CLAUDE.md` carries the sentence.
 
 | Item | Value | Standing |
 |---|---|---|
-| Mean block | about 5,650 cycles, 0.9 % load | hand count, not measured |
-| Worst block, frame spread over 8 blocks | about 10,500 cycles, 1.6 % load | hand count, not measured |
-| The same with Astra's transform budget (65,000 cycles a frame against 55,000) | about 5,950 cycles mean, 0.9 % load; about 11,750 worst, 1.8 % load | Astra's estimate, not measured |
-| State | about 33 kB in D1 | hand count |
-| Cost row | `kFeedbackTame{2, 3, false}` | estimate until the box stress run |
-| Today's row | `kGate{3, 4, true}` (2.1 % mean, 3.2 % worst) | measured 2026-11-05 |
+| Mean block | 20.0k cycles, 3.1 % load | box stress run 2026-12-04, default layout, Adam's clip |
+| Worst block, frame spread over 28 blocks | 32.4k cycles, 5.1 % load | the same run |
+| State | 32,268 B in D1 | from the build |
+| Cost row | `kFeedbackTame{4, 6, true}` | measured |
+| The old Gate card's row | `kGate{3, 4, true}` (2.1 % mean, 3.2 % worst) | measured 2026-11-05 |
 | Added delay | none | from the rule |
 
-1. The row is no higher than today's, so no layout gets costlier. The costliest menu layout read
-   47 % mean and 73 % worst at v2.02.25.
-2. Nothing here is a measurement of the engine. The simulation's own code was timed on the Mac and
-   scaled to about 323,000 cycles a block, 50 % load. That is another program, in double precision
-   with a plain transform done in one block, and it says nothing about the engine's cost. The engine
-   is not trusted for CPU until the box stress run reads its row.
-3. D1 is 512 kB and read 53.4 % after the grain group (2026-11-05), before Deepthroat's 15.4 kB.
-   The card's 33 kB is about 6 % of it. The build prints the figure.
-4. If the stress run reads over 3 % mean or 4 % worst, the engine is reworked for CPU before the card
-   ships.
+1. The row is one point of mean and two points of worst over the old Gate card's. The costliest
+   menu layout read 47 % mean and 73 % worst at v2.02.25 with the Gate card in slot 7. With this
+   card that sums to about 48 % and 75 %, against limits of 75 % and 95 %. The sum is not a reading.
+2. The hand count before the build was 0.9 % mean and 1.6 % worst, and Astra's was 0.9 % and
+   1.8 %. The box read 3.4 and 3.2 times those. A hand count of a transform on the H7 is not a
+   cost; the stress run is.
+3. D1 is 512 kB. The release build prints 74.4 % used with the card in.
+4. No per-card line holds the card (owner 2026-12-04). The layout limits, 75 % mean and 95 % worst
+   on the costliest layout, decide whether a card's cost is acceptable.
 
 ## 10. What the simulation measured
 
@@ -499,7 +498,8 @@ Nothing is open for the owner. The owner then said "go", and the card was built 
 
 ## 14. Not measured
 
-1. CPU and memory on the H7.
+1. The card's cost on any layout but the default, and the costliest layout's block total with this
+   card in it.
 2. Both pots' sweeps in the simulation. The test rows 14 to 17 read them on one room.
 3. His input gain off the screen's mark. Every line but the let-go line is fixed in dBFS.
 4. A drum hit or band spill at the mic in a pause, which can pass the let-go test for one block and
@@ -567,7 +567,7 @@ Where the build differs from the sections above:
 
 1. The detector's answer lands 12 blocks (16 ms) after a frame closes, so calls come about 16 ms
    later than the simulated card's. The port check passed at 12 blocks and failed at 13 or more, on
-   one faint ring in one room. `kAnswerBlocks` holds it.
+   one faint ring in one room. `kAnswerBlocks` holds it. Section 19 moves it to 29 blocks.
 2. The engine keeps shorter histories than the simulated card under the same rules. A track keeps 8
    frames of level, and the faster call keeps 32 blocks of level with a count of quiet blocks.
 3. Timers count blocks. The 60 ms repeat of the faster call is 45 blocks.
@@ -584,7 +584,7 @@ Where the build differs from the sections above:
 10. `pitch_spikes` fails on this Mac when `ctest` runs at background priority, on `main` before this
     work as well. Its clip 3 row reads 17 % over its reference on the slow cores, against 12 %
     allowed. The gate runs `ctest` at normal priority.
-11. Not run: the box stress run for the cost row.
+11. The box stress run for the cost row was not run at v2.02.27. It ran on 2026-12-04 (section 19).
 12. The trend is fitted over 7 frames, 0.26 s, where 5.1 says 0.3 s.
 13. The test for a tone standing alone takes the tone's 2nd to 5th harmonics off the band's power up
     to 12 kHz, while the band's power is summed only to 11 kHz. For a tone over 2.2 kHz a harmonic
@@ -606,5 +606,34 @@ did the following:
    block.
 5. The tests do not hold the answer delay. With the answer at 13 blocks every row still passed, and
    the readings moved by one block at most. So the port check's failure at 13 blocks, on one faint
-   ring in one room, is all that stands behind the choice of 12, and section 8 item 5's "does not
-   move without the check" can no longer be met, because the simulation is gone.
+   ring in one room, was all that stood behind the choice of 12, and the simulation is gone.
+
+## 19. CPU on the box (2026-12-04, v2.02.29)
+
+The card first ran on the box on 2026-12-04. Board 1, 480 MHz, a block is 640,000 cycles.
+
+| Reading | Slot 7 mean | Slot 7 worst |
+|---|---|---|
+| v2.02.28, 11 slices, release image, quiet mic, the other slots as the panel stood | about 18,100 cycles, 2.8 % | 42,913 cycles, 6.7 % |
+| 28 slices, stress run, default layout, every slot on, Adam's clip 3, 2 runs | 20.0k cycles, 3.1 % | 32.4k cycles, 5.1 % |
+| 28 slices, the clip running, 22 s, no toggle flipped | 19.9k cycles, 3.1 % | 31.0k cycles, 4.8 % |
+| 28 slices, quiet mic, 20 s | 19.3k cycles, 3.0 % | 30.0k cycles, 4.7 % |
+
+The stress run's block total was 24.8 % mean and 31.3 % worst with 0 late blocks, and every other
+card read inside its row.
+
+1. The frame's work moved from 11 slices to 28 (`kWorkSlices`), and the answer from 12 blocks to 29
+   (`kAnswerBlocks`), 22.7 ms later. The window now spans slices. Each window slice covers more
+   samples than the blocks since the frame closed have overwritten, and an assert holds that.
+2. `feedback_tame_test` at 29 blocks passed with no gate moved. Dips come 22 to 23 ms later. The
+   first dip on a lone tone moved from 595 to 617 ms (limit 650), the first dip with the toggle
+   flipped up in a howl from 613 to 636 ms, and the return after a noise swell from 628 to 651 ms.
+   No level moved more than 0.1 dB.
+3. Owner 2026-12-04, on the 4 % worst line of section 9: "that is an arbitrary number, 4, and we
+   have plenty of headroom". The line is withdrawn, and the card ships at its measured cost. The
+   row is `kFeedbackTame{4, 6, true}`.
+4. One block of the frame's work still runs near 30,000 cycles, with a quiet mic as well. Even
+   slices would put it near 20,000 by estimate. The slice weights are ratios of Mac timings and do
+   not match the H7's. Evening them needs each stage timed on the box, and it is not chased.
+5. Not run: the stress run against the new row, whose readings sit under it, and any layout but
+   the default.

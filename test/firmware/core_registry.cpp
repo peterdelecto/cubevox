@@ -467,8 +467,8 @@ void checkFeedbackTameRow() {
   applyToggle(Card::FeedbackTame, false, p);
   check(!p.feedbackTame.on, "feedback tame: the toggle clears the engine's on");
   check(cardDesc(Card::FeedbackTame).cost.avg == costs::kFeedbackTame.avg &&
-            cardDesc(Card::FeedbackTame).cost.worst == costs::kFeedbackTame.worst && !cardDesc(Card::FeedbackTame).cost.measured,
-        "feedback tame: the row is its costs.h estimate");
+            cardDesc(Card::FeedbackTame).cost.worst == costs::kFeedbackTame.worst && cardDesc(Card::FeedbackTame).cost.measured,
+        "feedback tame: the row is its costs.h stress-run reading");
 }
 
 // Formant Shift and the Formant follower, alternates for Pitch Shift in slot 3, Lo-fi, an alternate for Distortion in

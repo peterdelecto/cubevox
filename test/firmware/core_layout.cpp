@@ -34,10 +34,9 @@ void checkDefaultLayout() {
     // a board bench of the pair. Pitch Shift's row is the host bench of its rewrite; the stress run reads it
     // only together with the pitch stage. Distortion's row is the llvm-mca model of its stage-major
     // rewrite until a stress run with the Distortion sweeps reads it on the board. The Input gate's row is the
-    // model figure after the gate fix pass, and Feedback Tame's row is a hand count, and both wait for the same run.
+    // model figure after the gate fix pass.
     check(d.cost.measured || layout.card[s] == Card::Autotune || layout.card[s] == Card::PitchShift ||
-              layout.card[s] == Card::Distortion || layout.card[s] == Card::InputGate ||
-              layout.card[s] == Card::FeedbackTame,
+              layout.card[s] == Card::Distortion || layout.card[s] == Card::InputGate,
           "a default layout card's cost comes from the board");
   }
   const LayoutCost sums = layoutCost(layout);
